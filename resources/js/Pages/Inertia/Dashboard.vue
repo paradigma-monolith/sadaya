@@ -29,9 +29,6 @@ import {
   ChartColumn,
   ChartLine,
   Check,
-  Radio,
-  Compass,
-  Zap,
   BarChart3,
   ArrowDown,
   MapPin,
@@ -466,13 +463,9 @@ const trendChartOption = computed(() => {
 // (Feed filter & SINKARKES analytics moved into LiveFeedSection.vue & SinkarkesSection.vue)
 
 // ---------------------------------------------------------------------------
-// INTERACTIVE TACTICAL RADAR, SONAR SCANNER & LIVE TELEMETRY ENGINE
+// LIVE OPERATOR CLOCK
 // ---------------------------------------------------------------------------
-const radarSweepSpeed = ref('normal'); // 'normal' | 'fast'
-const isSonarPinging = ref(false);
-const activeRadarFilter = ref('all'); // 'all' | 'udara' | 'laut'
 const liveTimeStr = ref('');
-const radarAngle = ref(0);
 
 let telemetryTimer = null;
 const updateLiveClock = () => {
@@ -484,7 +477,6 @@ const updateLiveClock = () => {
     second: '2-digit',
     hour12: false,
   }) + ' WIB';
-  radarAngle.value = (radarAngle.value + (radarSweepSpeed.value === 'fast' ? 29 : 13)) % 360;
 };
 
 onMounted(() => {
@@ -497,65 +489,6 @@ onUnmounted(() => {
     clearInterval(telemetryTimer);
     telemetryTimer = null;
   }
-});
-
-const triggerSonarPing = () => {
-  isSonarPinging.value = false;
-  setTimeout(() => {
-    isSonarPinging.value = true;
-    setTimeout(() => {
-      isSonarPinging.value = false;
-    }, 1800);
-  }, 20);
-};
-
-// Compute real geographic bearing & distance from Induk Bandung (-6.8989, 107.6108) for the Circular Sonar Radar
-const radarBlips = computed(() => {
-  const hqLat = -6.8989;
-  const hqLng = 107.6108;
-  const maxRadiusKm = 135; // Max distance in West Java (~Pelabuhanratu / Cirebon)
-
-  return bkkMapMarkers.value
-    .filter((node) => {
-      if (activeRadarFilter.value === 'all') return true;
-      const modaLower = `${node.moda || ''} ${node.type || ''}`.toLowerCase();
-      if (activeRadarFilter.value === 'udara') {
-        return node.is_hq || modaLower.includes('udara') || modaLower.includes('bandara');
-      }
-      return node.is_hq || modaLower.includes('laut') || modaLower.includes('pelabuhan');
-    })
-    .map((node) => {
-      if (node.is_hq || node.no === 1) {
-        return {
-          ...node,
-          x: 50,
-          y: 50,
-          distanceKm: 0,
-          bearingDeg: 0,
-        };
-      }
-
-      const dLatKm = (node.lat - hqLat) * 110.574;
-      const dLngKm = (node.lng - hqLng) * (111.32 * Math.cos((hqLat * Math.PI) / 180));
-      const distanceKm = Math.round(Math.sqrt(dLatKm * dLatKm + dLngKm * dLngKm));
-
-      // Bearing in degrees (0 = North, 90 = East, 180 = South, 270 = West)
-      const rad = Math.atan2(dLngKm, dLatKm);
-      const bearingDeg = Math.round(((rad * 180) / Math.PI + 360) % 360);
-
-      // Normalize radius into 14% .. 42% of radar circle radius (center is 50%, 50%)
-      const normR = Math.min(42, Math.max(14, (distanceKm / maxRadiusKm) * 40));
-      const x = Number((50 + normR * Math.sin(rad)).toFixed(2));
-      const y = Number((50 - normR * Math.cos(rad)).toFixed(2));
-
-      return {
-        ...node,
-        x,
-        y,
-        distanceKm,
-        bearingDeg,
-      };
-    });
 });
 
 // (wilkerRadarOption & modaReadinessRadarOption moved into RadarTelemetryDeck.vue)
@@ -579,15 +512,9 @@ const radarBlips = computed(() => {
         <div class="relative flex flex-wrap items-center justify-between gap-3">
           <!-- Left: Brand Telemetry Emblem & Status -->
           <div class="flex items-center gap-3 min-w-0">
-            <button
-              type="button"
-              @click="triggerSonarPing"
-              aria-label="Pancarkan sinyal ping sonar radar"
-              title="Klik untuk memancarkan sinyal Ping Sonar Radar"
-              class="relative w-9 h-9 rounded-lg bg-[#002B27] hover:bg-[#00201D] flex items-center justify-center shrink-0 border border-[#00A99D]/50 shadow-[0_0_12px_rgba(0,169,157,0.2)] cursor-pointer transition-all hover:scale-105"
-            >
-              <Radio class="w-4 h-4 text-[#99CC33]" />
-            </button>
+            <div class="relative w-9 h-9 rounded-lg bg-[#002B27] flex items-center justify-center shrink-0 border border-[#00A99D]/50 shadow-xs">
+              <MapPin class="w-4 h-4 text-[#99CC33]" />
+            </div>
 
             <div class="min-w-0">
               <div class="flex flex-wrap items-center gap-2">
@@ -599,15 +526,8 @@ const radarBlips = computed(() => {
                   <span>{{ operatorRole }}</span>
                 </span>
                 <span class="hidden md:inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-mono font-semibold bg-[#002B27]/85 text-[#99DFD6] border border-[#00A99D]/35">
-                  <span class="relative flex h-1.5 w-1.5">
-                    <span class="animate-ping absolute inline-flex h-full w-full rounded-full bg-[#99CC33] opacity-75"></span>
-                    <span class="relative inline-flex rounded-full h-1.5 w-1.5 bg-[#99CC33]"></span>
-                  </span>
+                  <span class="w-1.5 h-1.5 rounded-full bg-[#99CC33]"></span>
                   <span>{{ officesList.length || 7 }} WILKER AKTIF</span>
-                </span>
-                <span class="hidden xl:inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-mono font-medium bg-[#002B27]/70 text-slate-200 border border-white/10 tabular-nums">
-                  <Compass class="w-3 h-3 text-[#99CC33]" />
-                  <span>AZM {{ String(radarAngle).padStart(3, '0') }}&deg;</span>
                 </span>
               </div>
               <p class="text-[11px] text-slate-200/90 flex flex-wrap items-center gap-2 truncate mt-0.5">
@@ -652,16 +572,6 @@ const radarBlips = computed(() => {
                 <span>Peta</span>
               </button>
             </div>
-
-            <button
-              type="button"
-              @click="triggerSonarPing"
-              class="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg text-[11px] font-semibold bg-[#99CC33]/15 hover:bg-[#99CC33]/25 text-[#d9f99d] border border-[#99CC33]/40 transition-all cursor-pointer"
-              title="Pancarkan Gelombang Sonar Radar"
-            >
-              <Zap class="w-3.5 h-3.5" :class="isSonarPinging ? 'animate-pulse' : ''" />
-              <span class="hidden sm:inline">Ping</span>
-            </button>
 
             <button
               type="button"
@@ -773,15 +683,10 @@ const radarBlips = computed(() => {
         :bkk-map-markers="bkkMapMarkers"
         :selected-office="selectedOffice"
         :active-map-node="activeMapNode"
-        :radar-blips="radarBlips"
-        :radar-angle="radarAngle"
         :sinkarkes="sinkarkes"
         :max-office-total="maxOfficeTotal"
-        v-model:radar-sweep-speed="radarSweepSpeed"
-        v-model:active-radar-filter="activeRadarFilter"
-        :is-sonar-pinging="isSonarPinging"
         @select-office="selectOffice"
-        @trigger-ping="triggerSonarPing"
+        @jump-pending="jumpToPendingInspections"
       />
 
       <!-- ========================================================================= -->

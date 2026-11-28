@@ -117,6 +117,7 @@ export const computeRadarVectorMetrics = (
     ship: Number(target.ship || 0),
     alat: Number(target.alat || 0),
     obat: Number(target.obat || 0),
+    jenazah: Number(target.jenazah || 0),
     approved: Number(target.approved || 0),
     pending: Number(target.pending || 0),
     linkLatencyMs,
