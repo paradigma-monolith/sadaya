@@ -8,6 +8,7 @@ import { useDebouncedFn } from '@/composables/useDebouncedFn';
 import SharePublicModal from '../components/SharePublicModal.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import ClinicalModal from '@/Components/ClinicalModal.vue';
+import { resolveTravelConsentPhotoUrl } from '../utils/photoUrl';
 import {
   Plane,
   ShieldCheck,
@@ -698,7 +699,7 @@ const deleteInspection = async (id, regNo) => {
                   title="Klik untuk melihat foto resolusi penuh"
                 >
                   <img
-                    :src="foto.url || ('/storage/' + foto.path)"
+                    :src="resolveTravelConsentPhotoUrl(foto)"
                     :alt="foto.category || 'Dokumentasi Lapangan'"
                     class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
                   />
@@ -826,7 +827,7 @@ const deleteInspection = async (id, regNo) => {
 
         <div class="overflow-hidden rounded-2xl flex items-center justify-center bg-black/60 max-h-[75vh]">
           <img
-            :src="selectedPhotoModal.url || ('/storage/' + selectedPhotoModal.path)"
+            :src="resolveTravelConsentPhotoUrl(selectedPhotoModal)"
             :alt="selectedPhotoModal.category"
             class="max-h-[75vh] w-auto max-w-full object-contain"
           />

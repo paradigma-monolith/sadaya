@@ -283,8 +283,14 @@
             @foreach($inspection->foto_dokumentasi as $foto)
             <div style="background: #ffffff; border: 1px solid #e2e8f0; border-radius: 12px; overflow: hidden; box-shadow: 0 2px 6px rgba(0,0,0,0.04);">
                 <div style="position: relative; width: 100%; height: 120px; background: #0f172a;">
-                    <a href="{{ $foto['url'] ?? asset($foto['path']) }}" target="_blank" title="Klik untuk memperbesar">
-                        <img src="{{ $foto['url'] ?? asset($foto['path']) }}" alt="Foto Dokumentasi" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null;this.src='/images/photo-placeholder.png';">
+                    @php
+                        $rawFotoAircraft = ltrim((string) ($foto['path'] ?? $foto['url'] ?? ''), '/');
+                        $fotoAircraftUrl = (str_starts_with($rawFotoAircraft, 'http://') || str_starts_with($rawFotoAircraft, 'https://'))
+                            ? $rawFotoAircraft
+                            : asset(str_starts_with($rawFotoAircraft, 'storage/') ? $rawFotoAircraft : 'storage/' . $rawFotoAircraft);
+                    @endphp
+                    <a href="{{ $fotoAircraftUrl }}" target="_blank" title="Klik untuk memperbesar">
+                        <img src="{{ $fotoAircraftUrl }}" alt="Foto Dokumentasi" style="width: 100%; height: 100%; object-fit: cover; display: block;" onerror="this.onerror=null;this.src='/images/photo-placeholder.png';">
                     </a>
                     @if(!empty($foto['latitude']) && !empty($foto['longitude']))
                     <div style="position: absolute; bottom: 0; left: 0; right: 0; background: rgba(15, 23, 42, 0.85); color: #ffffff; font-family: monospace; font-size: 9px; padding: 3px 6px; pointer-events: none;">

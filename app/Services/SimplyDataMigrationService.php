@@ -832,6 +832,11 @@ class SimplyDataMigrationService
                 $tanggal = date('Y-m-d', strtotime($row['tanggal'] ?: $dateCreated));
                 $waktu = !empty($row['waktu']) ? substr($row['waktu'], 0, 5) : '00:00';
 
+                $fotoPath = !empty($row['foto_geotagging']) ? ltrim((string) $row['foto_geotagging'], '/') : null;
+                if ($fotoPath) {
+                    $this->syncSimplyMediaFile($fotoPath);
+                }
+
                 return [
                     'registration_no' => $regNo,
                     'pemilik' => strtoupper(trim($row['pemilik'] ?? 'OPERATOR PESAWAT')),
@@ -854,7 +859,11 @@ class SimplyDataMigrationService
                     'petugas_kabin_ttd' => $row['petugas_kabin_ttd'] ?? null,
                     'petugas_bkk_nama' => $row['petugas_bkk_nama'] ?? 'Petugas Karantina',
                     'petugas_bkk_ttd' => $row['petugas_bkk_ttd'] ?? null,
-                    'foto_dokumentasi' => !empty($row['foto_geotagging']) ? json_encode([['path' => $row['foto_geotagging']]]) : null,
+                    'foto_dokumentasi' => $fotoPath ? json_encode([[
+                        'path' => $fotoPath,
+                        'url' => '/storage/' . $fotoPath,
+                        'category' => 'Dokumentasi Geotagging (Simply)',
+                    ]]) : null,
                     'status' => !empty($row['petugas_bkk_ttd']) ? 'approved' : 'submitted',
                     'created_at' => date('Y-m-d H:i:s', $timestamp),
                     'updated_at' => date('Y-m-d H:i:s', $timestamp),
@@ -864,6 +873,10 @@ class SimplyDataMigrationService
             case 'medical_obat':
                 $type = ($module === 'medical_alat') ? 'alat' : 'obat';
                 $regNo = sprintf('MED-%s-%s-%05d', strtoupper($type), date('Ymd', $timestamp), $id);
+                $fotoMedPath = !empty($row['foto_geotagging']) ? ltrim((string) $row['foto_geotagging'], '/') : null;
+                if ($fotoMedPath) {
+                    $this->syncSimplyMediaFile($fotoMedPath);
+                }
 
                 return [
                     'registration_no' => $regNo,
@@ -875,7 +888,7 @@ class SimplyDataMigrationService
                     'no_kontak' => $row['no_kontak'] ?? null,
                     'items_p3k' => $this->ensureJson($row['items_p3k'] ?? null),
                     'items_emergensi' => $this->ensureJson($row['items_emergensi'] ?? null),
-                    'foto_geotagging' => $row['foto_geotagging'] ?? null,
+                    'foto_geotagging' => $fotoMedPath,
                     'crew_nama' => $row['crew_nama'] ?? 'Awak Kabin',
                     'crew_ttd' => $row['crew_ttd'] ?? null,
                     'pelapor_nama' => $row['pelapor_nama'] ?? 'Petugas BKK',
@@ -890,6 +903,10 @@ class SimplyDataMigrationService
                 $regNo = sprintf('SSCC-%s-%05d', date('Ymd', strtotime($row['tanggal'] ?: $dateCreated)), $id);
                 $tanggal = date('Y-m-d', strtotime($row['tanggal'] ?: $dateCreated));
                 $pelabuhan = (new ShipSurveillanceImportService())->normalizePort($row['pelabuhan'] ?? 'Wilayah Kerja Patimban');
+                $fotoShipPath = !empty($row['foto_geotagging']) ? ltrim((string) $row['foto_geotagging'], '/') : null;
+                if ($fotoShipPath) {
+                    $this->syncSimplyMediaFile($fotoShipPath);
+                }
 
                 return [
                     'registration_no' => $regNo,
@@ -909,7 +926,7 @@ class SimplyDataMigrationService
                     'pejabat_penerbit' => $row['pejabat_penerbit'] ?? null,
                     'keterangan' => $row['keterangan'] ?? null,
                     'tanda_tangan' => $row['tanda_tangan'] ?? null,
-                    'foto_geotagging' => $row['foto_geotagging'] ?? null,
+                    'foto_geotagging' => $fotoShipPath,
                     'status' => !empty($row['tanda_tangan']) ? 'verified' : 'submitted',
                     'created_at' => date('Y-m-d H:i:s', $timestamp),
                     'updated_at' => date('Y-m-d H:i:s', $timestamp),
@@ -1990,6 +2007,217 @@ class SimplyDataMigrationService
             }
         }
         return $raw;
+    }
+
+    /**
+     * Normalize a relative media path from Simply or Sadaya storage.
+     */
+    public function normalizeSimplyMediaPath(?string $path): ?string
+    {
+        if (!$path) {
+            return null;
+        }
+        $clean = ltrim(str_replace('\\', '/', trim($path)), '/');
+        if ($clean === '' || str_contains($clean, '..')) {
+            return null;
+        }
+        if (str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://') || str_starts_with($clean, 'data:')) {
+            return $clean;
+        }
+        if (str_starts_with($clean, 'storage/')) {
+            $clean = substr($clean, 8);
+        }
+        return $clean !== '' ? $clean : null;
+    }
+
+    /**
+     * Ensure a Simply media file exists inside Sadaya's public disk (storage/app/public).
+     */
+    public function syncSimplyMediaFile(?string $relativePath, ?string $customSourceRoot = null): bool
+    {
+        $cleanPath = $this->normalizeSimplyMediaPath($relativePath);
+        if (!$cleanPath || str_starts_with($cleanPath, 'http://') || str_starts_with($cleanPath, 'https://') || str_starts_with($cleanPath, 'data:')) {
+            return false;
+        }
+
+        $destPath = storage_path('app/public/' . $cleanPath);
+        if (is_file($destPath) && filesize($destPath) > 0) {
+            return true;
+        }
+
+        $destDir = dirname($destPath);
+        if (!is_dir($destDir)) {
+            @mkdir($destDir, 0775, true);
+        }
+
+        foreach ($this->getSimplySourceRoots($customSourceRoot) as $root) {
+            $srcPath = rtrim($root, '/\\') . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $cleanPath);
+            if (is_file($srcPath) && is_readable($srcPath)) {
+                if (@copy($srcPath, $destPath)) {
+                    return true;
+                }
+            }
+        }
+
+        if (!app()->runningUnitTests()) {
+            $baseUrl = rtrim((string) config('services.simply.base_url', env('SIMPLY_BASE_URL', 'https://simply.bkkbandung.net')), '/');
+            if ($baseUrl !== '') {
+                try {
+                    $response = \Illuminate\Support\Facades\Http::timeout(10)->get($baseUrl . '/' . $cleanPath);
+                    if ($response->successful() && strlen($response->body()) > 0) {
+                        @file_put_contents($destPath, $response->body());
+                        return is_file($destPath) && filesize($destPath) > 0;
+                    }
+                } catch (Throwable $e) {
+                    Log::warning("Gagal mengunduh media Simply {$cleanPath}: " . $e->getMessage());
+                }
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * Sync all Travel Consent geotagging photos from Simply into Sadaya storage and normalize aircraft photo URLs.
+     */
+    public function syncTravelConsentGeotaggingPhotos(?string $customSourceRoot = null): array
+    {
+        $stats = [
+            'synced_from_records' => 0,
+            'already_present' => 0,
+            'missing' => 0,
+            'copied_from_scan' => 0,
+            'aircraft_urls_normalized' => 0,
+        ];
+
+        $syncPath = function (?string $rawPath) use (&$stats, $customSourceRoot): void {
+            $clean = $this->normalizeSimplyMediaPath($rawPath);
+            if (!$clean || str_starts_with($clean, 'http://') || str_starts_with($clean, 'https://') || str_starts_with($clean, 'data:')) {
+                return;
+            }
+            $destPath = storage_path('app/public/' . $clean);
+            if (is_file($destPath) && filesize($destPath) > 0) {
+                $stats['already_present']++;
+                return;
+            }
+            if ($this->syncSimplyMediaFile($clean, $customSourceRoot)) {
+                $stats['synced_from_records']++;
+            } else {
+                $stats['missing']++;
+            }
+        };
+
+        \App\Models\ShipSanitationInspection::whereNotNull('foto_geotagging')
+            ->select(['id', 'foto_geotagging'])
+            ->cursor()
+            ->each(function ($row) use ($syncPath): void {
+                $syncPath($row->foto_geotagging);
+            });
+
+        \App\Models\FlightMedicalInspection::whereNotNull('foto_geotagging')
+            ->select(['id', 'foto_geotagging'])
+            ->cursor()
+            ->each(function ($row) use ($syncPath): void {
+                $syncPath($row->foto_geotagging);
+            });
+
+        \App\Models\AircraftSanitationInspection::whereNotNull('foto_dokumentasi')
+            ->select(['id', 'foto_dokumentasi'])
+            ->cursor()
+            ->each(function ($row) use (&$stats, $syncPath): void {
+                $photos = $row->foto_dokumentasi;
+                if (is_string($photos)) {
+                    $photos = json_decode($photos, true);
+                }
+                if (!is_array($photos)) {
+                    return;
+                }
+                $changed = false;
+                foreach ($photos as $idx => $entry) {
+                    if (is_string($entry)) {
+                        $syncPath($entry);
+                        $clean = $this->normalizeSimplyMediaPath($entry);
+                        if ($clean && !str_starts_with($clean, 'http')) {
+                            $photos[$idx] = [
+                                'path' => $clean,
+                                'url' => '/storage/' . $clean,
+                            ];
+                            $changed = true;
+                        }
+                        continue;
+                    }
+                    if (!is_array($entry)) {
+                        continue;
+                    }
+                    $rawPath = $entry['path'] ?? $entry['url'] ?? null;
+                    $syncPath($rawPath);
+                    $clean = $this->normalizeSimplyMediaPath($entry['path'] ?? null);
+                    if ($clean && !str_starts_with($clean, 'http')) {
+                        $expectedUrl = '/storage/' . $clean;
+                        if (($entry['url'] ?? null) !== $expectedUrl) {
+                            $photos[$idx]['path'] = $clean;
+                            $photos[$idx]['url'] = $expectedUrl;
+                            $changed = true;
+                        }
+                    }
+                }
+                if ($changed) {
+                    $row->foto_dokumentasi = $photos;
+                    $row->save();
+                    $stats['aircraft_urls_normalized']++;
+                }
+            });
+
+        foreach ($this->getSimplySourceRoots($customSourceRoot) as $root) {
+            $geotagDir = rtrim($root, '/\\') . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'travel_consent' . DIRECTORY_SEPARATOR . 'geotagging';
+            if (!is_dir($geotagDir)) {
+                continue;
+            }
+            $files = @scandir($geotagDir);
+            if (!is_array($files)) {
+                continue;
+            }
+            foreach ($files as $file) {
+                if ($file === '.' || $file === '..') {
+                    continue;
+                }
+                $fullPath = $geotagDir . DIRECTORY_SEPARATOR . $file;
+                if (!is_file($fullPath)) {
+                    continue;
+                }
+                $rel = 'uploads/travel_consent/geotagging/' . $file;
+                $dest = storage_path('app/public/' . $rel);
+                if (!is_file($dest) || filesize($dest) === 0) {
+                    if ($this->syncSimplyMediaFile($rel, $root)) {
+                        $stats['copied_from_scan']++;
+                    }
+                }
+            }
+        }
+
+        return $stats;
+    }
+
+    private function getSimplySourceRoots(?string $customSourceRoot = null): array
+    {
+        $candidates = [
+            $customSourceRoot,
+            config('services.simply.public_path'),
+            env('SIMPLY_PUBLIC_PATH'),
+            '/home/bkkr3927/public_html/simply.bkkbandung.net',
+            base_path('../simply'),
+            base_path('../simply/public'),
+            base_path('../../simply'),
+        ];
+
+        $roots = [];
+        foreach ($candidates as $candidate) {
+            $trimmed = is_string($candidate) ? trim($candidate) : '';
+            if ($trimmed !== '' && is_dir($trimmed) && !in_array($trimmed, $roots, true)) {
+                $roots[] = $trimmed;
+            }
+        }
+        return $roots;
     }
 }
 

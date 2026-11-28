@@ -1,7 +1,8 @@
 <script setup>
 import { ref, watch } from 'vue';
 import ClinicalModal from '@/Components/ClinicalModal.vue';
-import { Check, Info, Plane, ShieldCheck, X } from 'lucide-vue-next';
+import { Camera, Check, Info, MapPin, Plane, ShieldCheck, X } from 'lucide-vue-next';
+import { resolveTravelConsentPhotoUrl } from '../utils/photoUrl';
 
 const props = defineProps({
   open: {
@@ -216,6 +217,48 @@ const handleSubmit = () => {
                 <p v-else class="text-slate-400 text-center italic py-4">Tidak ada tanda tangan</p>
               </div>
               <p class="text-[10px] text-slate-400 text-center">{{ item.pelapor_nama }}</p>
+            </div>
+          </div>
+
+          <div v-if="item.foto_geotagging || (item.latitude && item.longitude)" class="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex items-center justify-between flex-wrap gap-2">
+              <div class="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                <Camera class="w-4 h-4 text-sky-600" />
+                <span>Dokumentasi Foto Geotagging Lapangan</span>
+              </div>
+              <a
+                v-if="item.latitude && item.longitude"
+                :href="`https://www.google.com/maps?q=${item.latitude},${item.longitude}`"
+                target="_blank"
+                class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800"
+              >
+                <MapPin class="w-3.5 h-3.5 text-emerald-600" />
+                <span>{{ Number(item.latitude).toFixed(6) }}, {{ Number(item.longitude).toFixed(6) }} (Peta ↗)</span>
+              </a>
+            </div>
+            <div v-if="item.foto_geotagging" class="flex flex-col sm:flex-row items-start gap-4">
+              <a
+                :href="resolveTravelConsentPhotoUrl(item.foto_geotagging)"
+                target="_blank"
+                class="w-full sm:w-56 h-36 rounded-xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-700 shrink-0 block"
+              >
+                <img
+                  :src="resolveTravelConsentPhotoUrl(item.foto_geotagging)"
+                  alt="Foto Geotagging P3K Penerbangan"
+                  class="w-full h-full object-cover"
+                />
+              </a>
+              <div class="text-[11px] text-slate-500 dark:text-slate-400 space-y-1">
+                <div class="font-semibold text-slate-700 dark:text-slate-200">{{ item.lokasi_geotag || 'Lokasi Pemeriksaan Bandara' }}</div>
+                <div class="font-mono break-all text-[10.5px]">{{ item.foto_geotagging }}</div>
+                <a
+                  :href="resolveTravelConsentPhotoUrl(item.foto_geotagging)"
+                  target="_blank"
+                  class="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 font-semibold hover:underline"
+                >
+                  Buka Foto Resolusi Penuh ↗
+                </a>
+              </div>
             </div>
           </div>
 

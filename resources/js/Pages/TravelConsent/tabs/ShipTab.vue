@@ -27,7 +27,9 @@ import {
   Check,
   Info,
   Link2,
+  Camera,
 } from 'lucide-vue-next';
+import { resolveTravelConsentPhotoUrl } from '../utils/photoUrl';
 
 const props = defineProps({
   inspections: {
@@ -100,6 +102,7 @@ const resetFilter = () => {
 
 const activeInspection = ref(null);
 const showDetailModal = ref(false);
+const selectedPhotoUrl = ref(null);
 const showShareModal = ref(false);
 const shareTarget = ref(null);
 const activeModalTab = ref('overview'); // 'overview' | 'checklist' | 'verify'
@@ -490,8 +493,15 @@ const deleteInspection = async (id, regNo, shipName) => {
                     {{ item.bendera }}
                   </span>
                 </div>
-                <div class="text-[11px] text-slate-500 mt-0.5">
-                  {{ item.detail_jenis_kapal || item.jenis_kapal || 'General Cargo' }} &bull; {{ item.berat_gt ? Number(item.berat_gt).toLocaleString() + ' GT' : '-' }}
+                <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                  <span>{{ item.detail_jenis_kapal || item.jenis_kapal || 'General Cargo' }} &bull; {{ item.berat_gt ? Number(item.berat_gt).toLocaleString() + ' GT' : '-' }}</span>
+                  <span
+                    v-if="item.foto_geotagging"
+                    class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/60"
+                    title="Memiliki bukti foto geotagging"
+                  >
+                    <Camera class="w-2.5 h-2.5" /> Foto
+                  </span>
                 </div>
               </td>
 
@@ -751,6 +761,57 @@ const deleteInspection = async (id, regNo, shipName) => {
               </p>
             </div>
 
+            <div class="p-4 rounded-2xl bg-slate-50/70 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800 space-y-3">
+              <div class="flex items-center justify-between flex-wrap gap-2">
+                <div class="flex items-center gap-2 font-bold text-slate-900 dark:text-white">
+                  <Camera class="w-4 h-4 text-sky-600" />
+                  <span>Dokumentasi Foto Geotagging Lapangan</span>
+                </div>
+                <a
+                  v-if="activeInspection.latitude && activeInspection.longitude"
+                  :href="`https://www.google.com/maps?q=${activeInspection.latitude},${activeInspection.longitude}`"
+                  target="_blank"
+                  class="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 hover:bg-emerald-100"
+                >
+                  <MapPin class="w-3.5 h-3.5 text-emerald-600" />
+                  <span>{{ Number(activeInspection.latitude).toFixed(6) }}, {{ Number(activeInspection.longitude).toFixed(6) }} (Peta ↗)</span>
+                </a>
+              </div>
+
+              <div v-if="activeInspection.lokasi_geotag" class="text-[11px] text-slate-500">
+                Lokasi: <span class="font-semibold text-slate-700 dark:text-slate-300">{{ activeInspection.lokasi_geotag }}</span>
+              </div>
+
+              <div v-if="activeInspection.foto_geotagging" class="flex flex-col sm:flex-row items-start gap-4">
+                <button
+                  type="button"
+                  @click="selectedPhotoUrl = resolveTravelConsentPhotoUrl(activeInspection.foto_geotagging)"
+                  aria-label="Perbesar foto geotagging inspeksi kapal"
+                  class="group relative w-full sm:w-64 h-44 rounded-xl overflow-hidden bg-slate-950 border border-slate-200 dark:border-slate-700 cursor-pointer shrink-0"
+                >
+                  <img
+                    :src="resolveTravelConsentPhotoUrl(activeInspection.foto_geotagging)"
+                    alt="Foto Geotagging Sanitasi Kapal"
+                    class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-200"
+                  />
+                </button>
+                <div class="text-[11px] text-slate-500 dark:text-slate-400 space-y-1.5">
+                  <div class="font-semibold text-slate-700 dark:text-slate-200">Bukti Foto Lapangan Geotagging</div>
+                  <div class="font-mono break-all text-[10.5px]">{{ activeInspection.foto_geotagging }}</div>
+                  <a
+                    :href="resolveTravelConsentPhotoUrl(activeInspection.foto_geotagging)"
+                    target="_blank"
+                    class="inline-flex items-center gap-1 text-sky-600 dark:text-sky-400 font-semibold hover:underline"
+                  >
+                    Buka Foto Resolusi Penuh ↗
+                  </a>
+                </div>
+              </div>
+              <div v-else class="text-[11px] text-slate-400 italic py-3 text-center bg-white dark:bg-slate-900 rounded-xl border border-dashed border-slate-200 dark:border-slate-800">
+                Belum ada foto geotagging yang dilampirkan pada inspeksi kapal ini.
+              </div>
+            </div>
+
             <div v-if="activeInspection.tanda_tangan" class="p-4 rounded-2xl bg-white dark:bg-slate-950 border border-slate-200 dark:border-slate-800">
               <h5 class="font-bold text-slate-800 dark:text-slate-200 mb-2">Tanda Tangan Digital Pemeriksa Sanitasi:</h5>
               <div class="p-2 border border-slate-200 dark:border-slate-700 rounded-xl bg-white inline-block">
@@ -883,6 +944,31 @@ const deleteInspection = async (id, regNo, shipName) => {
               <span>{{ isSubmittingStatus ? 'Menyimpan...' : 'Simpan Pembaruan' }}</span>
             </button>
           </div>
+        </div>
+      </div>
+    </ClinicalModal>
+
+    <!-- Lightbox Photo Modal -->
+    <ClinicalModal
+      :open="Boolean(selectedPhotoUrl)"
+      title="Foto Geotagging Sanitasi Kapal"
+      max-width="max-w-4xl"
+      overlay-class="z-[60] bg-slate-950/85 backdrop-blur-md"
+      content-class="z-[60] max-h-[92vh] overflow-y-auto"
+      @close="selectedPhotoUrl = null"
+    >
+      <div v-if="selectedPhotoUrl" class="relative w-full max-h-[90vh] bg-slate-900 border border-slate-800 rounded-3xl overflow-hidden p-3 shadow-2xl flex flex-col">
+        <button
+          type="button"
+          @click="selectedPhotoUrl = null"
+          aria-label="Tutup tampilan foto"
+          title="Tutup"
+          class="absolute top-4 right-4 z-20 p-2 rounded-xl bg-slate-800/80 hover:bg-slate-700 text-white transition-colors cursor-pointer"
+        >
+          <X class="w-5 h-5" />
+        </button>
+        <div class="overflow-hidden rounded-2xl flex items-center justify-center bg-black/60 max-h-[78vh]">
+          <img :src="selectedPhotoUrl" alt="Foto Geotagging Sanitasi Kapal" class="max-h-[78vh] w-auto max-w-full object-contain" />
         </div>
       </div>
     </ClinicalModal>

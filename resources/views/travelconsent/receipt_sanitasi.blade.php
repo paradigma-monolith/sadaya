@@ -342,11 +342,17 @@
         <!-- LAMPIRAN: BUKTI FOTO GEOTAGGING                -->
         <!-- ============================================== -->
         @if($inspection->foto_geotagging)
+        @php
+            $rawFotoSanitasi = ltrim((string) $inspection->foto_geotagging, '/');
+            $fotoSanitasiUrl = (str_starts_with($rawFotoSanitasi, 'http://') || str_starts_with($rawFotoSanitasi, 'https://'))
+                ? $rawFotoSanitasi
+                : asset(str_starts_with($rawFotoSanitasi, 'storage/') ? $rawFotoSanitasi : 'storage/' . $rawFotoSanitasi);
+        @endphp
         <div class="mt-4 text-center" style="page-break-inside: avoid;">
             <p class="font-weight-bold mb-2" style="font-size: 13px;"><u>Lampiran: Bukti Foto Geotagging</u></p>
-            <a href="{{ asset($inspection->foto_geotagging) }}" target="_blank" class="d-inline-block">
+            <a href="{{ $fotoSanitasiUrl }}" target="_blank" class="d-inline-block">
                 <img 
-                    src="{{ asset($inspection->foto_geotagging) }}" 
+                    src="{{ $fotoSanitasiUrl }}" 
                     style="max-height: 520px; max-width: 100%; border: 1px solid #dee2e6; border-radius: 6px; padding: 4px; box-shadow: 0 2px 8px rgba(0,0,0,0.06);" 
                     alt="Bukti Foto Geotagging" 
                     onerror="this.onerror=null;this.src='/images/photo-placeholder.png';"

@@ -218,9 +218,15 @@
                 <span>📸</span> Dokumentasi Foto Lapangan &amp; Geotagging
             </h3>
             <div class="flex flex-col sm:flex-row gap-3 sm:gap-4 items-start bg-slate-50 p-3 sm:p-4 rounded-xl sm:rounded-2xl border border-slate-200">
-                <a href="{{ asset($inspection->foto_geotagging) }}" target="_blank" class="w-full sm:w-auto shrink-0 group">
+                @php
+                    $rawFotoObat = ltrim((string) $inspection->foto_geotagging, '/');
+                    $fotoObatUrl = (str_starts_with($rawFotoObat, 'http://') || str_starts_with($rawFotoObat, 'https://'))
+                        ? $rawFotoObat
+                        : asset(str_starts_with($rawFotoObat, 'storage/') ? $rawFotoObat : 'storage/' . $rawFotoObat);
+                @endphp
+                <a href="{{ $fotoObatUrl }}" target="_blank" class="w-full sm:w-auto shrink-0 group">
                     <img 
-                        src="{{ asset($inspection->foto_geotagging) }}" 
+                        src="{{ $fotoObatUrl }}" 
                         alt="Foto Geotagging" 
                         class="w-full sm:w-48 h-40 sm:h-32 object-cover rounded-xl border border-slate-300 shadow-2xs group-hover:opacity-90 transition-opacity"
                         onerror="this.onerror=null;this.src='/images/photo-placeholder.png';"

@@ -343,4 +343,108 @@ class TravelConsentHubTest extends TestCase
             'id' => $inspection->id,
         ]);
     }
+
+    public function test_simply_travel_consent_geotagging_photos_sync_and_render_on_receipts(): void
+    {
+        $tempSourceRoot = storage_path('framework/testing/simply_media_test_' . uniqid());
+        $sourceGeotagDir = $tempSourceRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'travel_consent' . DIRECTORY_SEPARATOR . 'geotagging';
+        mkdir($sourceGeotagDir, 0775, true);
+
+        $shipRel = 'uploads/travel_consent/geotagging/test_ship_' . uniqid() . '.jpeg';
+        $alatRel = 'uploads/travel_consent/geotagging/test_alat_' . uniqid() . '.jpg';
+        $airRel = 'uploads/travel_consent/geotagging/test_air_' . uniqid() . '.png';
+
+        file_put_contents($tempSourceRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $shipRel), 'fake-jpeg-ship');
+        file_put_contents($tempSourceRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $alatRel), 'fake-jpg-alat');
+        file_put_contents($tempSourceRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $airRel), 'fake-png-air');
+
+        $shipDest = storage_path('app/public/' . str_replace('/', DIRECTORY_SEPARATOR, $shipRel));
+        $alatDest = storage_path('app/public/' . str_replace('/', DIRECTORY_SEPARATOR, $alatRel));
+        $airDest = storage_path('app/public/' . str_replace('/', DIRECTORY_SEPARATOR, $airRel));
+
+        try {
+            $ship = ShipSanitationInspection::create([
+                'registration_no' => 'BKK-KPL-TEST-GEO1',
+                'pelabuhan' => 'Pelabuhan Cirebon',
+                'tanggal' => '2026-11-28',
+                'sertifikat_mencatat' => 'Pembebasan',
+                'imo_no' => 'IMO9999999',
+                'jenis_kapal' => 'Cargo',
+                'nama_kapal' => 'KM Nusantara Test',
+                'bendera' => 'Indonesia',
+                'berat_gt' => 1500,
+                'nama_pemeriksa' => 'Petugas Uji',
+                'status' => 'approved',
+                'foto_geotagging' => $shipRel,
+            ]);
+
+            $alat = FlightMedicalInspection::create([
+                'registration_no' => 'BKK-ALK-TEST-GEO1',
+                'type' => 'alat',
+                'embarkasi' => 'Kertajati (KJT)',
+                'nomor_kloter' => 'KJT-01',
+                'penerbangan_haji_h' => '1447',
+                'penerbangan_haji_m' => '2026',
+                'items_p3k' => [],
+                'items_emergensi' => [],
+                'pelapor_nama' => 'Dr. Uji',
+                'crew_nama' => 'Crew Uji',
+                'status' => 'approved',
+                'foto_geotagging' => $alatRel,
+            ]);
+
+            $aircraft = AircraftSanitationInspection::create([
+                'registration_no' => 'BKK-PSW-TEST-GEO1',
+                'pemilik' => 'Garuda Indonesia',
+                'tanda_kebangsaan' => 'PK-GIA',
+                'tanggal' => '2026-11-28',
+                'waktu' => '08:00',
+                'kesimpulan' => 'layak',
+                'petugas_kabin_nama' => 'Crew Pesawat',
+                'petugas_bkk_nama' => 'Petugas Pesawat',
+                'status' => 'approved',
+                'foto_dokumentasi' => [
+                    ['path' => $airRel],
+                ],
+            ]);
+
+            $this->artisan('simply:sync-travel-consent-photos', ['--source' => $tempSourceRoot])
+                ->assertExitCode(0);
+
+            $this->assertFileExists($shipDest);
+            $this->assertFileExists($alatDest);
+            $this->assertFileExists($airDest);
+
+            $aircraft->refresh();
+            $this->assertSame('/storage/' . $airRel, $aircraft->foto_dokumentasi[0]['url'] ?? null);
+
+            $this->get("/travelconsent/receipt_sanitasi/{$ship->registration_no}")
+                ->assertStatus(200)
+                ->assertSee('/storage/' . $shipRel, false);
+
+            $this->get("/travelconsent/receipt_alat/{$alat->registration_no}")
+                ->assertStatus(200)
+                ->assertSee('/storage/' . $alatRel, false);
+
+            $this->get("/travelconsent/receipt/{$aircraft->registration_no}")
+                ->assertStatus(200)
+                ->assertSee('/storage/' . $airRel, false);
+        } finally {
+            foreach ([$shipDest, $alatDest, $airDest] as $f) {
+                if (is_file($f)) {
+                    @unlink($f);
+                }
+            }
+            foreach ([$shipRel, $alatRel, $airRel] as $rel) {
+                $src = $tempSourceRoot . DIRECTORY_SEPARATOR . str_replace('/', DIRECTORY_SEPARATOR, $rel);
+                if (is_file($src)) {
+                    @unlink($src);
+                }
+            }
+            @rmdir($sourceGeotagDir);
+            @rmdir($tempSourceRoot . DIRECTORY_SEPARATOR . 'uploads' . DIRECTORY_SEPARATOR . 'travel_consent');
+            @rmdir($tempSourceRoot . DIRECTORY_SEPARATOR . 'uploads');
+            @rmdir($tempSourceRoot);
+        }
+    }
 }

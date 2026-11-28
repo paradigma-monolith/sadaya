@@ -24,6 +24,7 @@ import {
   MapPin,
   Plane,
   Link2,
+  Camera,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -535,9 +536,18 @@ const countUsed = (items) => {
 
               <td class="px-4 py-2.5">
                 <div class="font-bold text-slate-900">{{ item.nomor_kloter }}</div>
-                <div class="text-[11px] text-slate-500 mt-0.5 flex items-center gap-1">
-                  <MapPin class="w-3 h-3" :class="cfg.iconClass" />
-                  <span>{{ item.embarkasi }}</span>
+                <div class="text-[11px] text-slate-500 mt-0.5 flex flex-wrap items-center gap-1.5">
+                  <span class="inline-flex items-center gap-1">
+                    <MapPin class="w-3 h-3" :class="cfg.iconClass" />
+                    <span>{{ item.embarkasi }}</span>
+                  </span>
+                  <span
+                    v-if="item.foto_geotagging"
+                    class="inline-flex items-center gap-1 text-[10px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 dark:bg-emerald-950/30 dark:text-emerald-300 dark:border-emerald-800/60"
+                    title="Memiliki bukti foto geotagging"
+                  >
+                    <Camera class="w-2.5 h-2.5" /> Foto
+                  </span>
                 </div>
               </td>
 
