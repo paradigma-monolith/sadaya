@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\AircraftSanitationInspection;
 use App\Models\FlightMedicalInspection;
+use App\Models\JenazahTransportInspection;
 use App\Models\ShipSanitationInspection;
 use App\Models\User;
 use Database\Seeders\RolesAndPermissionsSeeder;
@@ -45,10 +46,12 @@ class TravelConsentHubTest extends TestCase
                 ->has('alat.stats')
                 ->has('obat.inspections.data')
                 ->has('obat.stats')
+                ->has('jenazah.inspections.data')
+                ->has('jenazah.stats')
                 ->has('summary')
             );
 
-        foreach (['aircraft', 'ship', 'alat', 'obat'] as $tab) {
+        foreach (['aircraft', 'ship', 'alat', 'obat', 'jenazah'] as $tab) {
             $this->actingAs($this->admin)
                 ->get("/travel-consent/{$tab}")
                 ->assertStatus(200)
@@ -79,6 +82,7 @@ class TravelConsentHubTest extends TestCase
             '/ship-inspections' => 'ship',
             '/flight-medical-inspections/alat' => 'alat',
             '/flight-medical-inspections/obat' => 'obat',
+            '/jenazah-inspections' => 'jenazah',
         ];
 
         foreach ($legacyMap as $url => $expectedTab) {
@@ -241,6 +245,102 @@ class TravelConsentHubTest extends TestCase
         $this->assertDatabaseHas('flight_medical_inspections', [
             'id' => $alat->id,
             'status' => 'approved',
+        ]);
+    }
+
+    public function test_public_jenazah_form_submission_receipt_pdf_and_admin_workflow(): void
+    {
+        $this->get('/travelconsent/home')
+            ->assertStatus(200)
+            ->assertSee('Izin Angkut Jenazah');
+
+        $this->get('/travelconsent/public_jenazah')
+            ->assertStatus(200)
+            ->assertSee('CHECKLIST DOKUMEN PERSYARATAN');
+
+        $payload = [
+            'jenis_muatan' => 'jenazah',
+            'wilker' => 'POS Bandara Husen Sastranegara',
+            'nama' => 'Alm. Budi Santoso',
+            'nik' => '3273010101700001',
+            'tanggal_lahir' => '1970-01-01',
+            'jenis_kelamin' => 'L',
+            'sebab_kematian' => 'bukan_penyakit_menular',
+            'sebab_kematian_keterangan' => 'Henti Jantung',
+            'kebangsaan' => 'Indonesia',
+            'alamat_terakhir' => 'Jl. Braga No. 10, Kota Bandung',
+            'tempat_meninggal' => 'RSUP Dr. Hasan Sadikin Bandung',
+            'berangkat_dari' => 'Bandung, Husein Sastranegara',
+            'tujuan_ke' => 'Medan, Kualanamu',
+            'kelengkapan_dokumen' => [
+                'surat_kematian_rs' => ['status' => 'ada', 'tanggal_dokumen' => '2026-11-28'],
+                'surat_formalin' => ['status' => 'ada', 'tanggal_dokumen' => '2026-11-28'],
+                'surat_krematorium' => ['status' => 'tidak_ada', 'tanggal_dokumen' => null],
+                'surat_pemindahan_kerangka' => ['status' => 'tidak_ada', 'tanggal_dokumen' => null],
+                'surat_kepolisian' => ['status' => 'ada', 'tanggal_dokumen' => '2026-11-28'],
+            ],
+            'pemetian_memenuhi_syarat' => 'ya',
+            'kota_pemeriksaan' => 'Bandung',
+            'tanggal_pemeriksaan' => '2026-11-28',
+            'petugas_pemeriksa_nama' => 'dr. Rina Karantina',
+            'petugas_pemeriksa_nip' => '198801012015032001',
+            'petugas_pemeriksa_ttd' => 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==',
+        ];
+
+        $submitRes = $this->postJson('/travelconsent/submit_jenazah', $payload);
+        $submitRes->assertStatus(200)
+            ->assertJsonPath('success', true);
+
+        $regNo = $submitRes->json('registration_no');
+        $this->assertNotEmpty($regNo);
+        $this->assertStringStartsWith('BKK-JNZ-', $regNo);
+
+        $inspection = JenazahTransportInspection::where('registration_no', $regNo)->firstOrFail();
+        $this->assertSame('ada', $inspection->kelengkapan_dokumen['surat_kematian_rs']['status']);
+        $this->assertSame('tidak_ada', $inspection->kelengkapan_dokumen['surat_krematorium']['status']);
+
+        // Public receipt & official A4 PDF stream
+        $this->get("/travelconsent/receipt_jenazah/{$regNo}")
+            ->assertStatus(200)
+            ->assertSee('Alm. Budi Santoso')
+            ->assertSee($regNo);
+
+        $pdfRes = $this->get("/travelconsent/pdf_jenazah/{$regNo}");
+        $pdfRes->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
+
+        // Admin verification, PDF download, Excel export, and soft delete
+        $this->actingAs($this->admin)
+            ->from('/travel-consent/jenazah')
+            ->put("/jenazah-inspections/{$inspection->id}/status", [
+                'status' => 'approved',
+                'pemetian_memenuhi_syarat' => 'ya',
+                'catatan_rekomendasi' => 'Seluruh dokumen dan peti jenazah memenuhi syarat karantina.',
+            ])
+            ->assertRedirect('/travel-consent/jenazah')
+            ->assertSessionHas('success');
+
+        $this->assertDatabaseHas('jenazah_transport_inspections', [
+            'id' => $inspection->id,
+            'status' => 'approved',
+            'verified_by' => $this->admin->id,
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get("/jenazah-inspections/{$inspection->id}/pdf")
+            ->assertStatus(200);
+
+        $this->actingAs($this->admin)
+            ->get('/jenazah-inspections/export?format=csv')
+            ->assertStatus(200);
+
+        $this->actingAs($this->admin)
+            ->from('/travel-consent/jenazah')
+            ->delete("/jenazah-inspections/{$inspection->id}")
+            ->assertRedirect('/travel-consent/jenazah');
+
+        $this->assertSoftDeleted('jenazah_transport_inspections', [
+            'id' => $inspection->id,
         ]);
     }
 }

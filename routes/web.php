@@ -9,6 +9,7 @@ use App\Http\Controllers\DataMigrationController;
 use App\Http\Controllers\ExportController;
 use App\Http\Controllers\FlightMedicalInspectionController;
 use App\Http\Controllers\Inertia\DashboardController;
+use App\Http\Controllers\JenazahInspectionController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PrlController;
 use App\Http\Controllers\ProfileController;
@@ -52,11 +53,13 @@ Route::redirect('/public_aircraft', '/travelconsent/public_aircraft');
 Route::redirect('/public_sanitasi', '/travelconsent/public_sanitasi');
 Route::redirect('/public_alat', '/travelconsent/public_alat');
 Route::redirect('/public_obat', '/travelconsent/public_obat');
+Route::redirect('/public_jenazah', '/travelconsent/public_jenazah');
 Route::redirect('/aircraft', '/travelconsent/public_aircraft');
 Route::redirect('/sanitasi', '/travelconsent/public_sanitasi');
 Route::redirect('/kapal', '/travelconsent/public_sanitasi');
 Route::redirect('/alkes', '/travelconsent/public_alat');
 Route::redirect('/obat', '/travelconsent/public_obat');
+Route::redirect('/jenazah', '/travelconsent/public_jenazah');
 Route::redirect('/quarantine', '/ship-surveillance/assessment/domestic');
 Route::redirect('/quarantine/english', '/ship-surveillance/assessment/international');
 Route::redirect('/selfassessment', '/ship-surveillance/portal');
@@ -109,6 +112,15 @@ Route::prefix('travelconsent')->name('travelconsent.')->group(function () {
         ->middleware('throttle:public-submit')
         ->name('submit_obat');
     Route::get('/receipt_obat/{registration_no}', [TravelConsentController::class, 'receiptObat'])->name('receipt_obat');
+
+    // Checklist Dokumen Persyaratan Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah
+    Route::get('/public_jenazah', [TravelConsentController::class, 'publicJenazah'])->name('public_jenazah');
+    Route::get('/jenazah', [TravelConsentController::class, 'publicJenazah'])->name('jenazah');
+    Route::post('/submit_jenazah', [TravelConsentController::class, 'submitJenazah'])
+        ->middleware('throttle:public-submit')
+        ->name('submit_jenazah');
+    Route::get('/receipt_jenazah/{registration_no}', [TravelConsentController::class, 'receiptJenazah'])->name('receipt_jenazah');
+    Route::get('/pdf_jenazah/{registration_no}', [TravelConsentController::class, 'downloadPdfJenazah'])->name('pdf_jenazah');
 });
 
 // --- Logout Route (GET & POST) ---
@@ -144,6 +156,7 @@ Route::middleware('auth')->group(function () {
         Route::get('/ship', [TravelConsentHubController::class, 'shipTab'])->name('ship');
         Route::get('/alat', [TravelConsentHubController::class, 'alatTab'])->name('alat');
         Route::get('/obat', [TravelConsentHubController::class, 'obatTab'])->name('obat');
+        Route::get('/jenazah', [TravelConsentHubController::class, 'jenazahTab'])->name('jenazah');
     });
 
     // Aircraft Sanitation Inspection Management
@@ -172,6 +185,15 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', [ShipInspectionController::class, 'destroy'])->name('destroy');
         Route::get('/export', [ShipInspectionController::class, 'export'])->name('export');
         Route::get('/{id}/pdf', [ShipInspectionController::class, 'downloadPdf'])->name('pdf');
+    });
+
+    // Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah Management
+    Route::prefix('jenazah-inspections')->name('jenazah-inspections.')->group(function () {
+        Route::get('/', [JenazahInspectionController::class, 'index'])->name('index');
+        Route::put('/{id}/status', [JenazahInspectionController::class, 'updateStatus'])->name('updateStatus');
+        Route::delete('/{id}', [JenazahInspectionController::class, 'destroy'])->name('destroy');
+        Route::get('/export', [JenazahInspectionController::class, 'export'])->name('export');
+        Route::get('/{id}/pdf', [JenazahInspectionController::class, 'downloadPdf'])->name('pdf');
     });
 
     // Pengawasan Kekarantinaan Kedatangan Kapal (Maritime Declaration of Health / MDH)

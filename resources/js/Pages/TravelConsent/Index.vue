@@ -6,6 +6,7 @@ import ClinicalSkeleton from '../../Components/ClinicalSkeleton.vue';
 import AircraftTab from './tabs/AircraftTab.vue';
 import ShipTab from './tabs/ShipTab.vue';
 import FlightMedicalTab from './tabs/FlightMedicalTab.vue';
+import JenazahTab from './tabs/JenazahTab.vue';
 import {
   FileCheck,
   Globe,
@@ -13,6 +14,7 @@ import {
   Anchor,
   BriefcaseMedical,
   Pill,
+  ClipboardCheck,
   ExternalLink,
   Ship,
 } from 'lucide-vue-next';
@@ -38,13 +40,17 @@ const props = defineProps({
     type: Object,
     required: true,
   },
+  jenazah: {
+    type: Object,
+    required: true,
+  },
   summary: {
     type: Object,
     default: () => ({ total_records: 0, pending_verification: 0 }),
   },
 });
 
-const VALID_TABS = ['aircraft', 'ship', 'alat', 'obat'];
+const VALID_TABS = ['aircraft', 'ship', 'alat', 'obat', 'jenazah'];
 const currentTab = ref(VALID_TABS.includes(props.active_tab) ? props.active_tab : 'aircraft');
 const isLoading = ref(false);
 let unbindStart = null;
@@ -112,6 +118,13 @@ const tabs = computed(() => [
     count: props.obat?.stats?.total ?? 0,
     pending: props.obat?.stats?.submitted_count ?? 0,
   },
+  {
+    id: 'jenazah',
+    label: 'Izin Angkut Jenazah',
+    icon: ClipboardCheck,
+    count: props.jenazah?.stats?.total ?? 0,
+    pending: props.jenazah?.stats?.pending_count ?? 0,
+  },
 ]);
 </script>
 
@@ -138,7 +151,7 @@ const tabs = computed(() => [
               </span>
             </div>
             <p class="text-[11px] text-slate-200/85 truncate mt-0.5">
-              Data Inspeksi Pesawat, Sanitasi Kapal (SSCC/SSCEC), serta Pemakaian Alkes &amp; Obat P3K Penerbangan.
+              Data Inspeksi Pesawat, Sanitasi Kapal (SSCC/SSCEC), Alkes &amp; Obat P3K, serta Izin Angkut Jenazah.
             </p>
           </div>
         </div>
@@ -218,6 +231,14 @@ const tabs = computed(() => [
         :filters="obat.filters"
         :stats="obat.stats"
         :embarkasi-list="obat.embarkasiList"
+      />
+
+      <JenazahTab
+        v-else-if="currentTab === 'jenazah'"
+        :inspections="jenazah.inspections"
+        :filters="jenazah.filters"
+        :stats="jenazah.stats"
+        :document-items="jenazah.document_items"
       />
 
     </main>

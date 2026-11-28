@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Inertia;
 use App\Http\Controllers\Controller;
 use App\Models\AircraftSanitationInspection;
 use App\Models\FlightMedicalInspection;
+use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
 use App\Models\LoginHistory;
 use App\Models\ShipSanitationInspection;
@@ -222,6 +223,7 @@ class DashboardController extends Controller
         'ship' => ['label' => 'Sanitasi Kapal', 'moda' => 'laut', 'url' => '/travel-consent/ship'],
         'alat' => ['label' => 'Alkes Pesawat', 'moda' => 'udara', 'url' => '/travel-consent/alat'],
         'obat' => ['label' => 'Obat P3K Pesawat', 'moda' => 'udara', 'url' => '/travel-consent/obat'],
+        'jenazah' => ['label' => 'Izin Angkut Jenazah', 'moda' => 'udara', 'url' => '/travel-consent/jenazah'],
     ];
 
     /**
@@ -388,6 +390,28 @@ class DashboardController extends Controller
             }
         }
 
+        if (Schema::hasTable('jenazah_transport_inspections')) {
+            $jenazahRows = JenazahTransportInspection::query()
+                ->select(['id', 'registration_no', 'nama', 'berangkat_dari', 'tujuan_ke', 'wilker', 'lokasi_geotag', 'tanggal_pemeriksaan', 'pemetian_memenuhi_syarat', 'status', 'petugas_pemeriksa_nama', 'created_at'])
+                ->get();
+
+            foreach ($jenazahRows as $r) {
+                $records->push([
+                    'module' => 'jenazah',
+                    'id' => $r->id,
+                    'registration_no' => $r->registration_no,
+                    'subject' => trim(($r->nama ?: '-').($r->tujuan_ke ? " · {$r->tujuan_ke}" : '')),
+                    'officer' => $r->petugas_pemeriksa_nama,
+                    'date' => $r->tanggal_pemeriksaan ? Carbon::parse($r->tanggal_pemeriksaan) : Carbon::parse($r->created_at),
+                    'created_at' => Carbon::parse($r->created_at),
+                    'status' => $r->status ?: 'submitted',
+                    'result' => $r->pemetian_memenuhi_syarat === 'tidak' ? 'Peti Tdk Syarat' : 'Memenuhi Syarat',
+                    'result_ok' => $r->pemetian_memenuhi_syarat !== 'tidak',
+                    'office_no' => $this->resolveOfficeNo($r->wilker ?: $r->berangkat_dari ?: $r->lokasi_geotag, $offices),
+                ]);
+            }
+        }
+
         // ------------------------------------------------------------------
         // 2. Headline KPIs
         // ------------------------------------------------------------------
@@ -508,7 +532,7 @@ class DashboardController extends Controller
         // ------------------------------------------------------------------
         // 4. Daily trend (last 30 days) per module
         // ------------------------------------------------------------------
-        $trend = ['dates' => [], 'iso' => [], 'aircraft' => [], 'ship' => [], 'alat' => [], 'obat' => [], 'total' => []];
+        $trend = ['dates' => [], 'iso' => [], 'aircraft' => [], 'ship' => [], 'alat' => [], 'obat' => [], 'jenazah' => [], 'total' => []];
         $byDay = $records->groupBy(fn ($r) => $r['date']->toDateString());
         for ($i = $periodDays - 1; $i >= 0; $i--) {
             $day = $today->copy()->subDays($i);
@@ -516,7 +540,7 @@ class DashboardController extends Controller
             $dayRecords = $byDay->get($iso, collect());
             $trend['dates'][] = $day->translatedFormat('d M');
             $trend['iso'][] = $iso;
-            foreach (['aircraft', 'ship', 'alat', 'obat'] as $m) {
+            foreach (['aircraft', 'ship', 'alat', 'obat', 'jenazah'] as $m) {
                 $trend[$m][] = $dayRecords->where('module', $m)->count();
             }
             $trend['total'][] = $dayRecords->count();
@@ -549,6 +573,7 @@ class DashboardController extends Controller
                 'ship' => $set->where('module', 'ship')->count(),
                 'alat' => $set->where('module', 'alat')->count(),
                 'obat' => $set->where('module', 'obat')->count(),
+                'jenazah' => $set->where('module', 'jenazah')->count(),
                 'pending' => $set->where('status', 'submitted')->count(),
                 'approved' => $set->where('status', 'approved')->count(),
                 'last_date' => $last ? $last['date']->translatedFormat('d M Y') : null,

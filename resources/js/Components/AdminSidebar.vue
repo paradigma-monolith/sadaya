@@ -213,11 +213,13 @@ const navSections = computed(() => {
             props.currentRoute === 'aircraft-inspections' ||
             props.currentRoute === 'aircraft-index' ||
             props.currentRoute === 'ship-inspections' ||
+            props.currentRoute === 'jenazah-inspections' ||
             props.currentRoute === 'flight-medical-alat' ||
             props.currentRoute === 'flight-medical-obat' ||
             currentPath.includes('/travel-consent') ||
             currentPath.includes('/aircraft-inspections') ||
             currentPath.includes('/ship-inspections') ||
+            currentPath.includes('/jenazah-inspections') ||
             currentPath.includes('/flight-medical-inspections'),
         },
         {

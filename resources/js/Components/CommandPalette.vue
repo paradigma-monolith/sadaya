@@ -142,6 +142,14 @@ const defaultActions = computed(() => [
     action: () => navigateTo('/travel-consent/obat'),
   },
   {
+    id: 'nav-jenazah-inspections',
+    title: 'Travel Consent — Izin Angkut Jenazah',
+    subtitle: 'Checklist dokumen persyaratan pengangkutan jenazah, abu & kerangka',
+    category: 'Alat Angkut & Barang',
+    icon: ClipboardCheck,
+    action: () => navigateTo('/travel-consent/jenazah'),
+  },
+  {
     id: 'nav-sanitasi',
     title: 'Sanitasi Lingkungan (TPP, SAB, HSBU)',
     subtitle: 'Pengawasan tempat pengolahan pangan, air bersih & gedung perkantoran',

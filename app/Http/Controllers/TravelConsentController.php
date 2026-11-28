@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\AircraftSanitationInspection;
 use App\Models\FlightMedicalInspection;
+use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
 use App\Models\ShipSanitationInspection;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -685,5 +686,179 @@ class TravelConsentController extends Controller
         return view('travelconsent.receipt_obat', [
             'inspection' => $inspection,
         ]);
+    }
+
+    /**
+     * Show public form for Checklist Dokumen Persyaratan Izin Angkut Jenazah / Abu / Kerangka.
+     */
+    public function publicJenazah()
+    {
+        return view('travelconsent.public_jenazah', [
+            'today' => now()->format('Y-m-d'),
+            'offices' => $this->getKantorWilkers(),
+            'documentItems' => JenazahTransportInspection::DOCUMENT_ITEMS,
+            'jenisMuatanLabels' => JenazahTransportInspection::JENIS_MUATAN_LABELS,
+        ]);
+    }
+
+    /**
+     * Handle public submission for Izin Angkut Jenazah / Abu / Kerangka.
+     */
+    public function submitJenazah(Request $request)
+    {
+        $validated = $request->validate([
+            'jenis_muatan' => ['required', 'string', 'in:jenazah,abu_jenazah,kerangka_jenazah'],
+            'wilker' => ['nullable', 'string', 'max:150'],
+            'nama' => ['required', 'string', 'max:255'],
+            'nik' => ['nullable', 'string', 'max:64'],
+            'tanggal_lahir' => ['nullable', 'date'],
+            'jenis_kelamin' => ['required', 'string', 'in:L,P'],
+            'sebab_kematian' => ['required', 'string', 'in:penyakit_menular,bukan_penyakit_menular'],
+            'sebab_kematian_keterangan' => ['nullable', 'string', 'max:500'],
+            'kebangsaan' => ['required', 'string', 'max:100'],
+            'alamat_terakhir' => ['nullable', 'string', 'max:1000'],
+            'tempat_meninggal' => ['nullable', 'string', 'max:255'],
+            'berangkat_dari' => ['required', 'string', 'max:255'],
+            'tujuan_ke' => ['required', 'string', 'max:255'],
+            'kelengkapan_dokumen' => ['required', 'array'],
+            'pemetian_memenuhi_syarat' => ['required', 'string', 'in:ya,tidak'],
+            'kota_pemeriksaan' => ['nullable', 'string', 'max:100'],
+            'tanggal_pemeriksaan' => ['required', 'date'],
+            'petugas_pemeriksa_nama' => ['required', 'string', 'max:255'],
+            'petugas_pemeriksa_nip' => ['nullable', 'string', 'max:64'],
+            'petugas_pemeriksa_ttd' => ['nullable', 'string'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'lokasi_geotag' => ['nullable', 'string', 'max:255'],
+            'foto_dokumentasi' => ['nullable', 'array'],
+            'foto_dokumentasi.*' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:12288'],
+            'foto_kategori' => ['nullable', 'array'],
+            'foto_latitudes' => ['nullable', 'array'],
+            'foto_longitudes' => ['nullable', 'array'],
+            'foto_accuracies' => ['nullable', 'array'],
+        ]);
+
+        // Normalize 5 required document checklist items
+        $rawDocs = is_array($validated['kelengkapan_dokumen']) ? $validated['kelengkapan_dokumen'] : [];
+        $normalizedDocs = [];
+        foreach (JenazahTransportInspection::DOCUMENT_ITEMS as $key => $label) {
+            $entry = is_array($rawDocs[$key] ?? null) ? $rawDocs[$key] : [];
+            $status = in_array($entry['status'] ?? null, ['ada', 'tidak_ada'], true)
+                ? $entry['status']
+                : 'tidak_ada';
+            $tanggalDokumen = !empty($entry['tanggal_dokumen']) ? (string) $entry['tanggal_dokumen'] : null;
+
+            $normalizedDocs[$key] = [
+                'label' => $label,
+                'status' => $status,
+                'tanggal_dokumen' => $status === 'ada' ? $tanggalDokumen : $tanggalDokumen,
+            ];
+        }
+        $validated['kelengkapan_dokumen'] = $normalizedDocs;
+        $validated['kota_pemeriksaan'] = !empty($validated['kota_pemeriksaan']) ? $validated['kota_pemeriksaan'] : 'Bandung';
+
+        // Process optional geotagged photo uploads
+        $uploadedPhotos = [];
+        if ($request->hasFile('foto_dokumentasi')) {
+            $categories = $request->input('foto_kategori', []);
+            $photoLats = $request->input('foto_latitudes', []);
+            $photoLngs = $request->input('foto_longitudes', []);
+            $photoAccuracies = $request->input('foto_accuracies', []);
+
+            foreach ($request->file('foto_dokumentasi') as $index => $file) {
+                if ($file && $file->isValid()) {
+                    $ext = $file->getClientOriginalExtension() ?: 'jpg';
+                    $cleanName = 'jenazah_' . date('Ymd_His') . '_' . Str::random(8) . '.' . strtolower($ext);
+                    $path = $file->storeAs('jenazah_inspections', $cleanName, 'public');
+
+                    $pLat = $photoLats[$index] ?? $validated['latitude'] ?? null;
+                    $pLng = $photoLngs[$index] ?? $validated['longitude'] ?? null;
+                    $pAcc = $photoAccuracies[$index] ?? null;
+
+                    if ((empty($pLat) || empty($pLng)) && function_exists('exif_read_data')) {
+                        try {
+                            $exif = @exif_read_data($file->getRealPath());
+                            if ($exif && isset($exif['GPSLatitude']) && isset($exif['GPSLongitude'])) {
+                                $extracted = $this->extractGpsFromExif($exif);
+                                if ($extracted) {
+                                    $pLat = $pLat ?: $extracted['latitude'];
+                                    $pLng = $pLng ?: $extracted['longitude'];
+                                }
+                            }
+                        } catch (\Throwable $e) {
+                            // ignore exif parse error
+                        }
+                    }
+
+                    $uploadedPhotos[] = [
+                        'path' => $path,
+                        'url' => Storage::url($path),
+                        'original_name' => $file->getClientOriginalName(),
+                        'size' => $file->getSize(),
+                        'category' => $categories[$index] ?? 'Dokumentasi Pemeriksaan Jenazah',
+                        'latitude' => $pLat !== null && $pLat !== '' ? (float) $pLat : null,
+                        'longitude' => $pLng !== null && $pLng !== '' ? (float) $pLng : null,
+                        'accuracy' => $pAcc !== null && $pAcc !== '' ? (float) $pAcc : null,
+                        'captured_at' => now()->toIso8601String(),
+                    ];
+
+                    if (empty($validated['latitude']) && $pLat) {
+                        $validated['latitude'] = (float) $pLat;
+                    }
+                    if (empty($validated['longitude']) && $pLng) {
+                        $validated['longitude'] = (float) $pLng;
+                    }
+                }
+            }
+        }
+
+        $validated['foto_dokumentasi'] = !empty($uploadedPhotos) ? $uploadedPhotos : null;
+        $validated['status'] = 'submitted';
+
+        $inspection = JenazahTransportInspection::create($validated);
+
+        if ($request->wantsJson() || $request->ajax()) {
+            return response()->json([
+                'success' => true,
+                'message' => 'Checklist dokumen persyaratan izin angkut jenazah berhasil disimpan.',
+                'registration_no' => $inspection->registration_no,
+                'receipt_url' => route('travelconsent.receipt_jenazah', $inspection->registration_no),
+                'pdf_url' => route('travelconsent.pdf_jenazah', $inspection->registration_no),
+            ]);
+        }
+
+        return redirect()->route('travelconsent.receipt_jenazah', $inspection->registration_no)
+            ->with('success', 'Checklist dokumen persyaratan izin angkut jenazah berhasil disubmit.');
+    }
+
+    /**
+     * Show public receipt for Izin Angkut Jenazah submission.
+     */
+    public function receiptJenazah(string $registration_no)
+    {
+        $inspection = JenazahTransportInspection::where('registration_no', $registration_no)->firstOrFail();
+
+        return view('travelconsent.receipt_jenazah', [
+            'inspection' => $inspection,
+            'documentItems' => JenazahTransportInspection::DOCUMENT_ITEMS,
+        ]);
+    }
+
+    /**
+     * Stream official A4 PDF checklist for public/officer link.
+     */
+    public function downloadPdfJenazah(string $registration_no)
+    {
+        $inspection = JenazahTransportInspection::where('registration_no', $registration_no)->firstOrFail();
+
+        $pdf = Pdf::loadView('pdf.jenazah-inspection-pdf', [
+            'inspection' => $inspection,
+        ])
+            ->setPaper('a4', 'portrait')
+            ->setOption(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true]);
+
+        $fileName = 'IZIN_ANGKUT_JENAZAH_' . str_replace('-', '_', $inspection->registration_no) . '.pdf';
+
+        return $pdf->stream($fileName);
     }
 }
