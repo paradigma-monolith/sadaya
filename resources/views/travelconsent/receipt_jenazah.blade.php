@@ -196,6 +196,33 @@
             </tbody>
         </table>
 
+        @if(!empty($inspection->foto_dokumentasi) && is_array($inspection->foto_dokumentasi) && count($inspection->foto_dokumentasi) > 0)
+        <div style="margin-bottom: 18px; text-align: left;">
+            <div style="font-size: 13px; font-weight: 800; color: #0f172a; margin-bottom: 10px;">
+                Dokumentasi Foto Geotagging ({{ count($inspection->foto_dokumentasi) }} Foto)
+            </div>
+            <div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px;">
+                @foreach($inspection->foto_dokumentasi as $foto)
+                <div style="background: #ffffff; border: 1px solid #cbd5e1; border-radius: 12px; overflow: hidden;">
+                    <div style="position: relative; width: 100%; height: 115px; background: #0f172a;">
+                        <a href="{{ $foto['url'] ?? asset('storage/' . ($foto['path'] ?? '')) }}" target="_blank">
+                            <img src="{{ $foto['url'] ?? asset('storage/' . ($foto['path'] ?? '')) }}" alt="Foto Dokumentasi" style="width: 100%; height: 100%; object-fit: cover; display: block;">
+                        </a>
+                        @if(!empty($foto['latitude']) && !empty($foto['longitude']))
+                        <div style="position: absolute; bottom: 0; left: 0; right: 0; background: rgba(15, 23, 42, 0.85); color: #ffffff; font-family: monospace; font-size: 9px; padding: 3px 6px;">
+                            📍 {{ number_format($foto['latitude'], 5) }}, {{ number_format($foto['longitude'], 5) }}
+                        </div>
+                        @endif
+                    </div>
+                    <div style="padding: 7px 9px; font-size: 11px; font-weight: 600; color: #166534; background: #f8fafc;">
+                        {{ $foto['category'] ?? 'Dokumentasi Lapangan' }}
+                    </div>
+                </div>
+                @endforeach
+            </div>
+        </div>
+        @endif
+
         <div class="btn-row">
             <a href="{{ route('travelconsent.pdf_jenazah', $inspection->registration_no) }}" target="_blank" class="btn btn-primary">
                 <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
