@@ -24,6 +24,7 @@ import {
   CheckCircle,
   Eye,
   ShieldCheck,
+  ClipboardCheck,
   Trash2,
 } from 'lucide-vue-next';
 
@@ -42,7 +43,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['open-detail', 'open-verify']);
+const emit = defineEmits(['open-detail', 'open-verify', 'open-inspect']);
 
 const { formatDate } = useDate();
 
@@ -353,6 +354,15 @@ const deleteItem = async (item) => {
               </button>
               <button
                 type="button"
+                @click="emit('open-inspect', item)"
+                class="p-1.5 text-slate-600 hover:text-amber-600 dark:text-slate-400 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 rounded-lg transition cursor-pointer"
+                title="Isi 4 Form Pemeriksaan Kapal"
+                :aria-label="`Isi form pemeriksaan ${item.nama_kapal}`"
+              >
+                <ClipboardCheck class="w-4 h-4" />
+              </button>
+              <button
+                type="button"
                 @click="deleteItem(item)"
                 class="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-900/30 rounded-lg transition cursor-pointer"
                 title="Hapus Data"
@@ -535,8 +545,19 @@ const deleteItem = async (item) => {
                     @click="emit('open-verify', item)"
                     class="p-1.5 text-slate-600 hover:text-emerald-600 dark:text-slate-400 dark:hover:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-900/30 rounded-lg transition cursor-pointer"
                     title="Verifikasi Rekomendasi Sandar / Karantina"
+                    :aria-label="`Verifikasi ${item.nama_kapal}`"
                   >
                     <ShieldCheck class="w-4 h-4" />
+                  </button>
+
+                  <button
+                    type="button"
+                    @click="emit('open-inspect', item)"
+                    class="p-1.5 text-slate-600 hover:text-amber-600 dark:text-slate-400 dark:hover:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-900/30 rounded-lg transition cursor-pointer"
+                    title="Isi 4 Form Pemeriksaan Kapal"
+                    :aria-label="`Isi form pemeriksaan ${item.nama_kapal}`"
+                  >
+                    <ClipboardCheck class="w-4 h-4" />
                   </button>
 
                   <button

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\ShipBoardingInspection;
 use App\Models\ShipHealthSurveillance;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -184,12 +185,123 @@ class ShipSurveillanceAssessmentTest extends TestCase
             );
 
         $this->actingAs($user)
+            ->get('/ship-surveillance?tab=pemeriksaan')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('ShipSurveillance/Index')
+                ->where('active_tab', 'pemeriksaan')
+                ->has('boarding_data.stats')
+            );
+
+        $this->actingAs($user)
             ->get('/ship-surveillance?tab=unknown-tab')
             ->assertStatus(200)
             ->assertInertia(fn (Assert $page) => $page
                 ->component('ShipSurveillance/Index')
                 ->where('active_tab', 'data')
             );
+    }
+
+    public function test_tangkap_four_boarding_inspection_forms_crud_and_pdf_generation(): void
+    {
+        $user = User::factory()->create();
+
+        $arrival = ShipHealthSurveillance::create([
+            'registration_no' => 'TKP-ARR-TEST-01',
+            'nama_kapal' => 'MT. DDELPHINUS 12',
+            'datang_dari' => 'PENGERANG, MALAYSIA',
+            'origin_country' => 'Malaysia',
+            'pelabuhan' => 'Wilayah Kerja Indramayu',
+            'gross_tonnage' => 26329,
+            'jml_crew' => 24,
+            'kategori' => 'Luar Negeri',
+            'skoring' => 20,
+            'kresiko' => 'TINGGI',
+            'hasil_status' => 'ZONA KARANTINA',
+            'estimasi_pnbp' => 500000,
+            'status_verifikasi' => 'pending',
+            'tanggal_kedatangan' => '2026-11-28',
+        ]);
+
+        $formPayloads = [
+            'dokumen_kesehatan' => [
+                'dokumen' => [
+                    'mdh' => ['status' => 'ada', 'kondisi_berlaku' => 'SEHAT', 'keterangan' => 'Lengkap'],
+                    'sscec' => ['status' => 'ada', 'tempat_terbit' => 'Singapore', 'tanggal_terbit' => '2026-06-01', 'berlaku_sd' => '2026-12-01', 'kondisi_berlaku' => 'BERLAKU'],
+                ],
+                'rekomendasi_dokumen' => 'phqc',
+                'petugas_pemeriksa' => [['nama' => 'Petugas Satu', 'nip' => '198901012015031001']],
+            ],
+            'hygiene_sanitasi' => [
+                'pengamatan' => [
+                    'ruangan_perwira' => ['nilai' => 'V', 'keterangan' => 'Bersih'],
+                    'ruangan_dapur' => ['nilai' => 'V', 'keterangan' => 'Terawat'],
+                ],
+                'kesimpulan' => 'baik',
+                'muatan_rows' => [['bongkar' => '0', 'muat' => '1500 MT', 'pemilik' => 'Pertamina']],
+            ],
+            'obat_p3k' => [
+                'tempat_penyimpanan' => 'ada',
+                'box_obat' => ['ya_no' => 'ya', 'protect_from_light' => true, 'easy_to_reach' => true],
+                'items' => ['antibiotik' => ['jumlah' => 'cukup', 'exp_date' => 'ya', 'kondisi' => 'baik', 'petunjuk' => 'ada']],
+                'kesehatan_abk' => ['jml_abk' => 24, 'abk_sehat' => 24, 'abk_sakit' => 0, 'jml_penumpang' => 0, 'penumpang_sehat' => 0, 'penumpang_sakit' => 0, 'vaccination' => 'ada'],
+                'rekomendasi_p3k' => 'diterbitkan',
+            ],
+            'kutu_busuk' => [
+                'kategori_lokasi' => 'kapal',
+                'lokasi_spesifik' => 'Ruang Tidur ABK',
+                'item_yang_diperiksa' => 'Kasur Matras & Cabin',
+                'tanda_keberadaan' => ['telur' => false, 'darah' => false, 'feses' => false, 'kulit' => false, 'kutu_hidup' => false, 'orang_digigit' => false],
+                'items' => [1 => ['ditemukan' => 'tidak', 'keterangan' => 'Bersih']],
+                'hasil' => 'Nihil kutu busuk',
+                'rekomendasi_tindakan' => 'Pertahankan kebersihan kabin',
+            ],
+        ];
+
+        $createdIds = [];
+        foreach ($formPayloads as $formType => $payload) {
+            $this->actingAs($user)
+                ->post('/ship-surveillance/boarding-inspections', [
+                    'ship_health_surveillance_id' => $arrival->id,
+                    'form_type' => $formType,
+                    'nama_kapal' => 'MT. DDELPHINUS 12',
+                    'bendera' => 'PANAMA',
+                    'besar_kapal_grt' => 26329,
+                    'tanda_pendaftaran_imo' => '9359375',
+                    'pemilik_kapal' => 'DELTA DELPHINUS JOINT STOCK CO.',
+                    'agen_kapal' => 'PTK',
+                    'nama_kapten' => 'CAPT. LE VAN DUAN',
+                    'pelabuhan_asal' => 'PENGERANG, MALAYSIA',
+                    'pelabuhan_pemeriksaan' => 'Wilayah Kerja Indramayu',
+                    'tanggal_diperiksa' => '2026-11-28',
+                    'abk_ri' => 24,
+                    'kota_pemeriksaan' => 'Indramayu',
+                    'nama_pemeriksa' => 'Petugas BKK Indramayu',
+                    'payload' => json_encode($payload),
+                ])
+                ->assertRedirect('/ship-surveillance?tab=pemeriksaan')
+                ->assertSessionHas('success');
+
+            $created = ShipBoardingInspection::where('form_type', $formType)->latest('id')->firstOrFail();
+            $createdIds[] = $created->id;
+
+            $pdfRes = $this->actingAs($user)
+                ->get("/ship-surveillance/boarding-inspections/{$created->id}/pdf");
+            $pdfRes->assertStatus(200);
+            $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
+        }
+
+        $this->assertCount(4, $createdIds);
+
+        $this->actingAs($user)
+            ->get('/ship-surveillance/boarding-inspections/export?format=csv')
+            ->assertStatus(200);
+
+        $this->actingAs($user)
+            ->delete("/ship-surveillance/boarding-inspections/{$createdIds[0]}")
+            ->assertRedirect('/ship-surveillance?tab=pemeriksaan');
+
+        $this->assertSoftDeleted('ship_boarding_inspections', ['id' => $createdIds[0]]);
     }
 }
 

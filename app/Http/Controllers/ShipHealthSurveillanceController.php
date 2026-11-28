@@ -6,6 +6,7 @@ use App\Http\Requests\ShipSurveillance\SubmitAssessmentRequest;
 use App\Models\KantorWilker;
 use App\Models\QuarantineCountry;
 use App\Models\QuarantineCountryImportLog;
+use App\Models\ShipBoardingInspection;
 use App\Models\ShipHealthSurveillance;
 use App\Services\RedZonePdfImportService;
 use App\Services\ShipSurveillanceImportService;
@@ -37,7 +38,7 @@ class ShipHealthSurveillanceController extends Controller
         $selectedQuarter = (int) $request->input('triwulan', ceil(date('n') / 3));
         $selectedYear = (int) $request->input('tahun', date('Y'));
         $activeTab = $request->input('tab', 'data');
-        if (! in_array($activeTab, ['data', 'laporan', 'red-zones'], true)) {
+        if (! in_array($activeTab, ['data', 'pemeriksaan', 'laporan', 'red-zones'], true)) {
             $activeTab = 'data';
         }
 
@@ -219,7 +220,82 @@ class ShipHealthSurveillanceController extends Controller
             ],
             'quarantine_questions' => ShipHealthSurveillance::QUARANTINE_QUESTIONS,
             'red_zones_data' => $this->buildRedZonesPayload(),
+            'boarding_data' => $this->buildBoardingData($request),
         ]);
+    }
+
+    /**
+     * Build paginated TANGKAP ship boarding inspections dataset and stats.
+     */
+    protected function buildBoardingData(Request $request): array
+    {
+        if (! Schema::hasTable('ship_boarding_inspections')) {
+            return [
+                'inspections' => ['data' => [], 'total' => 0, 'current_page' => 1, 'last_page' => 1, 'links' => []],
+                'filters' => ['search' => '', 'form_type' => '', 'pelabuhan' => ''],
+                'stats' => [
+                    'total' => 0,
+                    'dokumen_kesehatan' => 0,
+                    'hygiene_sanitasi' => 0,
+                    'obat_p3k' => 0,
+                    'kutu_busuk' => 0,
+                ],
+                'arrival_options' => [],
+            ];
+        }
+
+        $bSearch = $request->input('b_search');
+        $bType = $request->input('b_form_type');
+        $bPelabuhan = $request->input('b_pelabuhan');
+
+        $query = ShipBoardingInspection::with('surveillance:id,registration_no,nama_kapal,pelabuhan,datang_dari,origin_country,gross_tonnage,jml_crew,tanggal_kedatangan')
+            ->latest('tanggal_diperiksa')
+            ->latest('id');
+
+        if ($bSearch) {
+            $query->search($bSearch);
+        }
+        if ($bType) {
+            $query->filterFormType($bType);
+        }
+        if ($bPelabuhan) {
+            $query->filterPelabuhan($bPelabuhan);
+        }
+
+        $inspections = $query->paginate(10, ['*'], 'page_boarding')->withQueryString();
+
+        $arrivalOptions = ShipHealthSurveillance::query()
+            ->latest('tanggal_kedatangan')
+            ->latest('id')
+            ->take(50)
+            ->get([
+                'id',
+                'registration_no',
+                'nama_kapal',
+                'datang_dari',
+                'origin_country',
+                'pelabuhan',
+                'gross_tonnage',
+                'jml_crew',
+                'tanggal_kedatangan',
+            ]);
+
+        return [
+            'inspections' => $inspections,
+            'filters' => [
+                'search' => $bSearch,
+                'form_type' => $bType,
+                'pelabuhan' => $bPelabuhan,
+            ],
+            'stats' => [
+                'total' => ShipBoardingInspection::count(),
+                'dokumen_kesehatan' => ShipBoardingInspection::where('form_type', 'dokumen_kesehatan')->count(),
+                'hygiene_sanitasi' => ShipBoardingInspection::where('form_type', 'hygiene_sanitasi')->count(),
+                'obat_p3k' => ShipBoardingInspection::where('form_type', 'obat_p3k')->count(),
+                'kutu_busuk' => ShipBoardingInspection::where('form_type', 'kutu_busuk')->count(),
+            ],
+            'arrival_options' => $arrivalOptions,
+        ];
     }
 
     /**

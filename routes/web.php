@@ -13,6 +13,7 @@ use App\Http\Controllers\JenazahInspectionController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PrlController;
 use App\Http\Controllers\ProfileController;
+use App\Http\Controllers\ShipBoardingInspectionController;
 use App\Http\Controllers\ShipHealthSurveillanceController;
 use App\Http\Controllers\ShipInspectionController;
 use App\Http\Controllers\SinkarkesController;
@@ -212,6 +213,15 @@ Route::middleware('auth')->group(function () {
             Route::post('/country', [ShipHealthSurveillanceController::class, 'storeRedZoneCountry'])->name('store');
             Route::patch('/{country}/toggle', [ShipHealthSurveillanceController::class, 'toggleRedZoneCountry'])->whereNumber('country')->name('toggle');
             Route::post('/reset', [ShipHealthSurveillanceController::class, 'resetRedZoneDefaults'])->name('reset');
+        });
+
+        // 4 Formulir Pemeriksaan Lapangan Kapal TANGKAP
+        Route::prefix('boarding-inspections')->name('boarding.')->group(function () {
+            Route::get('/export', [ShipBoardingInspectionController::class, 'export'])->name('export');
+            Route::post('/', [ShipBoardingInspectionController::class, 'store'])->name('store');
+            Route::put('/{id}', [ShipBoardingInspectionController::class, 'update'])->whereNumber('id')->name('update');
+            Route::delete('/{id}', [ShipBoardingInspectionController::class, 'destroy'])->whereNumber('id')->name('destroy');
+            Route::get('/{id}/pdf', [ShipBoardingInspectionController::class, 'downloadPdf'])->whereNumber('id')->name('pdf');
         });
 
         Route::get('/{id}', [ShipHealthSurveillanceController::class, 'show'])->whereNumber('id')->name('show');

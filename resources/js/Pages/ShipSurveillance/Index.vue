@@ -3,9 +3,11 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head } from '@inertiajs/vue3';
 import HybridNavbar from '../../Components/HybridNavbar.vue';
 import DataKedatanganTab from './tabs/DataKedatanganTab.vue';
+import PemeriksaanKapalTab from './tabs/PemeriksaanKapalTab.vue';
 import LaporanKinerjaTab from './tabs/LaporanKinerjaTab.vue';
 import ZonaMerahTab from './tabs/ZonaMerahTab.vue';
 import SurveillanceModals from './components/SurveillanceModals.vue';
+import BoardingInspectionModal from './components/BoardingInspectionModal.vue';
 import { formatNumber } from './utils/formatters';
 import {
   Ship,
@@ -18,6 +20,8 @@ import {
   Globe,
   UploadCloud,
   Flag,
+  ClipboardCheck,
+  Plus,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -61,9 +65,18 @@ const props = defineProps({
     type: Object,
     default: () => ({ countries: [], summary: { total: 0, red_count: 0, safe_count: 0 }, logs: [] }),
   },
+  boarding_data: {
+    type: Object,
+    default: () => ({
+      inspections: { data: [], total: 0 },
+      filters: {},
+      stats: { total: 0, dokumen_kesehatan: 0, hygiene_sanitasi: 0, obat_p3k: 0, kutu_busuk: 0 },
+      arrival_options: [],
+    }),
+  },
 });
 
-const VALID_TABS = ['data', 'laporan', 'red-zones'];
+const VALID_TABS = ['data', 'pemeriksaan', 'laporan', 'red-zones'];
 const activeTab = ref(VALID_TABS.includes(props.active_tab) ? props.active_tab : 'data');
 
 watch(
@@ -105,6 +118,13 @@ const tabs = computed(() => [
     label: 'Data Kedatangan',
     icon: Layers,
     count: formatNumber(props.summary?.total_kapal ?? props.surveillances?.total ?? 0),
+    accent: 'default',
+  },
+  {
+    id: 'pemeriksaan',
+    label: 'Pemeriksaan Kapal (4 Form)',
+    icon: ClipboardCheck,
+    count: formatNumber(props.boarding_data?.stats?.total ?? 0),
     accent: 'default',
   },
   {
@@ -159,6 +179,32 @@ const closeVerifyModal = () => {
   showVerifyModal.value = false;
 };
 
+// Boarding Inspection Modal State (4 Formulir TANGKAP)
+const showBoardingModal = ref(false);
+const editingBoarding = ref(null);
+const prefillArrival = ref(null);
+const initialBoardingType = ref('dokumen_kesehatan');
+
+const openCreateBoarding = (opts = {}) => {
+  editingBoarding.value = null;
+  prefillArrival.value = opts?.arrival || (opts?.nama_kapal ? opts : null);
+  initialBoardingType.value = opts?.formType || 'dokumen_kesehatan';
+  showBoardingModal.value = true;
+};
+
+const openEditBoarding = (record) => {
+  editingBoarding.value = record;
+  prefillArrival.value = null;
+  initialBoardingType.value = record?.form_type || 'dokumen_kesehatan';
+  showBoardingModal.value = true;
+};
+
+const closeBoardingModal = () => {
+  showBoardingModal.value = false;
+  editingBoarding.value = null;
+  prefillArrival.value = null;
+};
+
 // Portal Pelayanan TANGKAP Dropdown State
 const showPortalDropdown = ref(false);
 const portalDropdownRef = ref(null);
@@ -210,6 +256,16 @@ onUnmounted(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+          <!-- Input 4 Form Pemeriksaan Kapal -->
+          <button
+            type="button"
+            @click="openCreateBoarding()"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-[#99CC33]/40 bg-[#002B27] hover:bg-[#003b36] text-xs font-semibold text-[#99CC33] transition-colors cursor-pointer"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            <span>Pemeriksaan Kapal</span>
+          </button>
+
           <!-- Export CSV -->
           <a
             :href="exportCsvUrl"
@@ -342,6 +398,15 @@ onUnmounted(() => {
         :ports="ports"
         @open-detail="openDetailModal"
         @open-verify="openVerifyModal"
+        @open-inspect="(item) => openCreateBoarding({ arrival: item })"
+      />
+
+      <PemeriksaanKapalTab
+        v-show="activeTab === 'pemeriksaan'"
+        :boarding-data="boarding_data"
+        :ports="ports"
+        @open-create="openCreateBoarding"
+        @open-edit="openEditBoarding"
       />
 
       <LaporanKinerjaTab
@@ -370,6 +435,16 @@ onUnmounted(() => {
       @close-detail="closeDetailModal"
       @open-verify="openVerifyModal"
       @close-verify="closeVerifyModal"
+    />
+
+    <BoardingInspectionModal
+      :open="showBoardingModal"
+      :editing-record="editingBoarding"
+      :prefill-arrival="prefillArrival"
+      :initial-form-type="initialBoardingType"
+      :arrival-options="boarding_data.arrival_options"
+      :ports="ports"
+      @close="closeBoardingModal"
     />
   </HybridNavbar>
 </template>
