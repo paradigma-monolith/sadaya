@@ -90,61 +90,84 @@ const escapeHtml = (val) => String(val ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
-// Helper to create reliable raster style specifications (Fast, zero glyph/worker network failures)
-const createRasterStyle = (subdomains, tileTemplate, attribution, paint = {}) => ({
-  version: 8,
-  sources: {
-    'raster-tiles': {
+// Helper to build 100% keyless public raster style specs (with optional transparent label overlay)
+const createKeylessRasterStyle = ({ baseTiles, labelTiles = null, sourceMaxZoom = 18, attribution }) => {
+  const sources = {
+    'raster-base': {
       type: 'raster',
-      tiles: subdomains.map(s => tileTemplate.replace('{s}', s)),
+      tiles: baseTiles,
       tileSize: 256,
-      attribution: attribution || '&copy; OpenStreetMap contributors',
+      maxzoom: sourceMaxZoom,
+      attribution: attribution || '&copy; Esri, HERE, Garmin, OpenStreetMap contributors',
     },
-  },
-  layers: [
+  };
+  const layers = [
     {
-      id: 'raster-tiles-layer',
+      id: 'raster-base-layer',
       type: 'raster',
-      source: 'raster-tiles',
+      source: 'raster-base',
       minzoom: 0,
-      maxzoom: 20,
-      paint,
+      maxzoom: 22,
     },
-  ],
-});
+  ];
+  if (Array.isArray(labelTiles) && labelTiles.length > 0) {
+    sources['raster-labels'] = {
+      type: 'raster',
+      tiles: labelTiles,
+      tileSize: 256,
+      maxzoom: sourceMaxZoom,
+    };
+    layers.push({
+      id: 'raster-labels-layer',
+      type: 'raster',
+      source: 'raster-labels',
+      minzoom: 0,
+      maxzoom: 22,
+    });
+  }
+  return { version: 8, sources, layers };
+};
 
-// Style definitions using native keyless CARTO Dark/Voyager/Positron + OpenStreetMap raster tiles
+// Style definitions using 100% keyless ArcGIS Online Public Basemaps + OpenStreetMap DE (no API key required)
 const STYLES = {
-  dark: createRasterStyle(
-    ['a', 'b', 'c', 'd'],
-    'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}.png',
-    '&copy; OpenStreetMap contributors &copy; CARTO'
-  ),
-  voyager: createRasterStyle(
-    ['a', 'b', 'c', 'd'],
-    'https://{s}.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}.png',
-    '&copy; OpenStreetMap contributors &copy; CARTO'
-  ),
-  light: createRasterStyle(
-    ['a', 'b', 'c', 'd'],
-    'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}.png',
-    '&copy; OpenStreetMap contributors &copy; CARTO'
-  ),
-  osm: createRasterStyle(
-    ['a', 'b', 'c'],
-    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    '&copy; OpenStreetMap contributors'
-  ),
-  osmde: createRasterStyle(
-    ['a', 'b', 'c'],
-    'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png',
-    '&copy; OpenStreetMap contributors'
-  ),
-  hot: createRasterStyle(
-    ['a', 'b', 'c'],
-    'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
-    '&copy; OpenStreetMap contributors'
-  ),
+  dark: createKeylessRasterStyle({
+    baseTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+    labelTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+    sourceMaxZoom: 16,
+    attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap contributors',
+  }),
+  light: createKeylessRasterStyle({
+    baseTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
+    labelTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
+    sourceMaxZoom: 16,
+    attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap contributors',
+  }),
+  voyager: createKeylessRasterStyle({
+    baseTiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
+    sourceMaxZoom: 19,
+    attribution: '&copy; Esri, HERE, Garmin, FAO, NOAA, OpenStreetMap contributors',
+  }),
+  satellite: createKeylessRasterStyle({
+    baseTiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+    labelTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
+    sourceMaxZoom: 18,
+    attribution: '&copy; Esri, Maxar, Earthstar Geographics',
+  }),
+  osm: createKeylessRasterStyle({
+    baseTiles: ['https://tile.openstreetmap.de/{z}/{x}/{y}.png'],
+    sourceMaxZoom: 18,
+    attribution: '&copy; OpenStreetMap contributors',
+  }),
+  osmde: createKeylessRasterStyle({
+    baseTiles: ['https://tile.openstreetmap.de/{z}/{x}/{y}.png'],
+    sourceMaxZoom: 18,
+    attribution: '&copy; OpenStreetMap contributors',
+  }),
+  hot: createKeylessRasterStyle({
+    baseTiles: ['https://tile.openstreetmap.de/{z}/{x}/{y}.png'],
+    sourceMaxZoom: 18,
+    attribution: '&copy; OpenStreetMap contributors',
+  }),
 };
 
 const isDarkMode = () => {
@@ -154,9 +177,9 @@ const isDarkMode = () => {
 
 const resolveStyle = (styleKey) => {
   if (styleKey === 'auto') {
-    return isDarkMode() ? STYLES.dark : STYLES.voyager;
+    return isDarkMode() ? STYLES.dark : STYLES.light;
   }
-  return STYLES[styleKey] || STYLES.dark;
+  return STYLES[styleKey] || STYLES.light;
 };
 
 // Clear all markers from map canvas
@@ -536,7 +559,7 @@ const renderSurveillanceZones = (targetMap) => {
     type: 'line',
     source: 'bkk-surveillance-zones',
     paint: {
-      'line-color': currentStyleKey.value === 'dark' ? '#5eead4' : '#00A99D',
+      'line-color': currentStyleKey.value === 'dark' || currentStyleKey.value === 'satellite' ? '#5eead4' : '#00A99D',
       'line-width': 1.2,
       'line-dasharray': [3, 3],
       'line-opacity': 0.55,
@@ -699,7 +722,7 @@ const renderNetworkLines = (targetMap) => {
         features,
       },
     });
-    const isDarkCanvas = currentStyleKey.value === 'dark';
+    const isDarkCanvas = currentStyleKey.value === 'dark' || currentStyleKey.value === 'satellite';
     if (!map.getLayer('bkk-wilker-links-glow')) {
       map.addLayer({
         id: 'bkk-wilker-links-glow',
@@ -738,7 +761,7 @@ const initMap = () => {
   }
 
   const initialStyle = resolveStyle(props.styleType);
-  currentStyleKey.value = props.styleType === 'auto' ? (isDarkMode() ? 'dark' : 'voyager') : props.styleType;
+  currentStyleKey.value = props.styleType === 'auto' ? (isDarkMode() ? 'dark' : 'light') : props.styleType;
 
   const map = new maplibregl.Map({
     container: mapContainer.value,
@@ -808,7 +831,7 @@ const flyTo = (coords, zoom = 12, pitch = 45, bearing = 0) => {
 
 const setStyle = (styleKey) => {
   if (!mapInstance.value) return;
-  currentStyleKey.value = styleKey === 'auto' ? (isDarkMode() ? 'dark' : 'voyager') : styleKey;
+  currentStyleKey.value = styleKey === 'auto' ? (isDarkMode() ? 'dark' : 'light') : styleKey;
   const style = resolveStyle(styleKey);
   mapInstance.value.setStyle(style);
   mapInstance.value.once('style.load', () => {
@@ -892,7 +915,7 @@ onMounted(() => {
     themeObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.attributeName === 'class' && props.styleType === 'auto') {
-          const targetKey = isDarkMode() ? 'dark' : 'voyager';
+          const targetKey = isDarkMode() ? 'dark' : 'light';
           if (targetKey !== currentStyleKey.value) {
             setStyle('auto');
           }

@@ -308,10 +308,11 @@ const handleMapMove = (coords) => {
 };
 
 const styleChoices = [
-  { id: 'dark', label: 'Dark Radar' },
-  { id: 'voyager', label: 'Voyager' },
-  { id: 'light', label: 'Positron' },
-  { id: 'osm', label: 'OSM' },
+  { id: 'auto', label: 'Otomatis' },
+  { id: 'light', label: 'Terang' },
+  { id: 'dark', label: 'Malam' },
+  { id: 'voyager', label: 'Jalan' },
+  { id: 'satellite', label: 'Satelit' },
 ];
 
 onMounted(() => {
@@ -598,7 +599,7 @@ onUnmounted(() => {
                 <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5">
                   <span class="block text-[10px] text-slate-500 dark:text-slate-400">Kecepatan</span>
                   <span class="font-mono font-bold text-slate-800 dark:text-slate-100">
-                    {{ formatSpeedKmh(selectedFlight.speed_kmh, selectedFlight.ground_speed_kts) }}
+                    {{ formatSpeedKmh(selectedFlight.ground_speed_kmh || selectedFlight.speed_kmh, selectedFlight.ground_speed_kts) }}
                   </span>
                 </div>
                 <div class="rounded-lg bg-slate-50 dark:bg-slate-800/70 px-2.5 py-1.5">
@@ -819,7 +820,7 @@ onUnmounted(() => {
                     >
                       {{ flight.scope === 'international' ? 'Intl' : 'Dom' }}
                     </span>
-                    <span v-if="flight.matched_sadaya" class="rounded bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.5 text-[10px] font-bold">
+                    <span v-if="flight.inspected_in_sadaya || flight.matched_sadaya" class="rounded bg-amber-100 text-amber-800 dark:bg-amber-950/70 dark:text-amber-300 px-1.5 py-0.5 text-[10px] font-bold">
                       SADAYA
                     </span>
                   </div>
@@ -834,7 +835,7 @@ onUnmounted(() => {
 
               <div class="mt-2 pt-2 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between text-[11px] font-mono text-slate-600 dark:text-slate-300">
                 <span>{{ formatAltitudeFt(flight.altitude_ft, flight.on_ground) }}</span>
-                <span>{{ formatSpeedKmh(flight.speed_kmh, flight.ground_speed_kts) }}</span>
+                <span>{{ formatSpeedKmh(flight.ground_speed_kmh || flight.speed_kmh, flight.ground_speed_kts) }}</span>
                 <span class="inline-flex items-center gap-0.5 text-slate-500 dark:text-slate-400">
                   <Compass :size="11" />
                   {{ flight.track_deg }}&deg; {{ getHeadingCardinal(flight.track_deg) }}
