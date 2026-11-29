@@ -70,6 +70,7 @@ const showVessels = ref(true);
 const showHeadingVectors = ref(true);
 const showRangeRings = ref(true);
 const showMiniRadar = ref(true);
+const isMiniRadarSweeping = ref(true);
 
 // 3-Tab Tactical Intelligence Dock ('flights' | 'vessels' | 'wilker')
 const activeRadarTab = ref('flights');
@@ -357,27 +358,40 @@ const wilkerModules = computed(() => {
 // Normalized polar mini-radar blips
 const miniRadarBlips = computed(() => {
   const air = showFlights.value
-    ? (flights.value || []).slice(0, 25).map((f) => ({
+    ? (flights.value || []).slice(0, 35).map((f) => ({
         id: `air-${f.hex}`,
         kind: 'air',
+        label: `${f.callsign || f.hex} (${f.nearest_distance_km ?? 0} km)`,
         isSelected: selectedFlightHex.value === f.hex,
         isAlert: f.phase === 'approach',
+        item: f,
         ...computePolarBlipPosition(f.lat, f.lng, -6.74, 107.68, 175),
       }))
     : [];
 
   const sea = showVessels.value
-    ? (vessels.value || []).slice(0, 25).map((v) => ({
+    ? (vessels.value || []).slice(0, 35).map((v) => ({
         id: `sea-${v.mmsi}`,
         kind: 'sea',
+        label: `${v.name || v.mmsi} (${v.nearest_distance_km ?? 0} km)`,
         isSelected: selectedVesselMmsi.value === v.mmsi,
         isAlert: v.risk_level === 'merah' || v.risk_level === 'kuning',
+        item: v,
         ...computePolarBlipPosition(v.lat, v.lng, -6.74, 107.68, 175),
       }))
     : [];
 
   return [...air, ...sea];
 });
+
+const handleMiniRadarBlipClick = (blip) => {
+  if (!blip?.item) return;
+  if (blip.kind === 'air') {
+    selectFlight(blip.item, true);
+  } else {
+    selectVessel(blip.item, true);
+  }
+};
 
 watch(
   () => props.selectedOffice?.no,
@@ -647,46 +661,119 @@ defineExpose({ flyToNode });
           </div>
         </div>
 
-        <!-- Top-Left Collapsible Polar Mini-Radar Scope -->
-        <div class="hidden sm:flex flex-col absolute top-3 left-3 z-20 rounded-xl bg-slate-950/82 backdrop-blur-md border border-[#00A99D]/45 shadow-lg text-white overflow-hidden">
-          <div class="flex items-center justify-between gap-2 px-2.5 py-1 border-b border-white/10 text-[9.5px] font-mono">
-            <span class="font-bold text-[#5eead4] flex items-center gap-1">
-              <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+        <!-- Top-Left Collapsible Animated Polar Radar Scope -->
+        <div class="hidden sm:flex flex-col absolute top-3 left-3 z-20 rounded-xl bg-slate-950/88 backdrop-blur-md border border-[#00A99D]/55 shadow-xl text-white overflow-hidden">
+          <div class="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-white/10 text-[10px] font-mono">
+            <span class="font-bold text-[#5eead4] flex items-center gap-1.5">
+              <span
+                class="w-1.5 h-1.5 rounded-full"
+                :class="isMiniRadarSweeping ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"
+              ></span>
               RADAR JABAR
             </span>
-            <button
-              type="button"
-              @click="showMiniRadar = !showMiniRadar"
-              :aria-label="showMiniRadar ? 'Sembunyikan mini radar' : 'Tampilkan mini radar'"
-              :title="showMiniRadar ? 'Perkecil' : 'Perluas'"
-              class="text-slate-300 hover:text-white font-bold cursor-pointer px-1"
-            >
-              {{ showMiniRadar ? '−' : '+' }}
-            </button>
+            <div class="flex items-center gap-1">
+              <button
+                type="button"
+                @click="isMiniRadarSweeping = !isMiniRadarSweeping"
+                :aria-label="isMiniRadarSweeping ? 'Jeda sapuan radar' : 'Jalankan sapuan radar'"
+                :title="isMiniRadarSweeping ? 'Jeda sapuan' : 'Aktifkan sapuan'"
+                class="px-1.5 py-0.5 rounded text-[8.5px] font-bold tracking-wide transition-colors cursor-pointer"
+                :class="isMiniRadarSweeping ? 'bg-emerald-500/20 text-emerald-300 border border-emerald-400/35' : 'bg-slate-800 text-slate-400 border border-slate-700'"
+              >
+                {{ isMiniRadarSweeping ? 'LIVE' : 'PAUSE' }}
+              </button>
+              <button
+                type="button"
+                @click="showMiniRadar = !showMiniRadar"
+                :aria-label="showMiniRadar ? 'Sembunyikan mini radar' : 'Tampilkan mini radar'"
+                :title="showMiniRadar ? 'Perkecil' : 'Perluas'"
+                class="text-slate-300 hover:text-white font-bold cursor-pointer px-1"
+              >
+                {{ showMiniRadar ? '−' : '+' }}
+              </button>
+            </div>
           </div>
 
-          <div v-if="showMiniRadar" class="p-2 flex flex-col items-center gap-1.5">
-            <svg viewBox="0 0 100 100" class="w-28 h-28 rounded-full bg-[#021917] border border-[#00A99D]/40">
-              <circle cx="50" cy="50" r="16" fill="none" stroke="rgba(0,169,157,0.3)" stroke-width="0.6" />
-              <circle cx="50" cy="50" r="32" fill="none" stroke="rgba(0,169,157,0.3)" stroke-width="0.6" stroke-dasharray="2 2" />
-              <circle cx="50" cy="50" r="46" fill="none" stroke="rgba(0,169,157,0.4)" stroke-width="0.6" />
-              <line x1="4" y1="50" x2="96" y2="50" stroke="rgba(0,169,157,0.22)" stroke-width="0.5" />
-              <line x1="50" y1="4" x2="50" y2="96" stroke="rgba(0,169,157,0.22)" stroke-width="0.5" />
-              <!-- Center HQ -->
-              <circle cx="50" cy="50" r="2.2" fill="#99CC33" />
-              <!-- Real Normalized Blips -->
-              <circle
-                v-for="blip in miniRadarBlips"
-                :key="blip.id"
-                :cx="blip.xPct"
-                :cy="blip.yPct"
-                :r="blip.isSelected ? 3.2 : 2.1"
-                :fill="blip.isSelected ? '#99CC33' : (blip.kind === 'air' ? (blip.isAlert ? '#f59e0b' : '#38bdf8') : (blip.isAlert ? '#ef4444' : '#2dd4bf'))"
-              />
-            </svg>
-            <div class="w-full flex items-center justify-between text-[9px] font-mono text-slate-300 tabular-nums px-0.5">
-              <span>{{ mapCenter[1].toFixed(2) }}, {{ mapCenter[0].toFixed(2) }}</span>
-              <span>{{ mapZoom.toFixed(1) }}x</span>
+          <div v-if="showMiniRadar" class="p-2.5 flex flex-col items-center gap-2">
+            <div class="relative w-36 h-36 sm:w-40 sm:h-40 rounded-full bg-[#021917] border border-[#00A99D]/55 shadow-[inset_0_0_22px_rgba(0,169,157,0.22),0_0_16px_rgba(0,0,0,0.45)] overflow-hidden">
+              <!-- Live Rotating Sweep Cone -->
+              <div
+                class="pointer-events-none absolute inset-0 rounded-full bkk-mini-radar-cone"
+                :class="{ 'is-paused': !isMiniRadarSweeping }"
+              ></div>
+
+              <svg viewBox="0 0 100 100" class="relative z-10 w-full h-full">
+                <!-- Degree Ticks Bezel & Range Rings -->
+                <circle cx="50" cy="50" r="47.5" fill="none" stroke="rgba(94,234,212,0.38)" stroke-width="1.2" stroke-dasharray="0.8 3.15" />
+                <circle cx="50" cy="50" r="15" fill="none" stroke="rgba(0,169,157,0.32)" stroke-width="0.6" />
+                <circle cx="50" cy="50" r="30" fill="none" stroke="rgba(0,169,157,0.32)" stroke-width="0.6" stroke-dasharray="2 2" />
+                <circle cx="50" cy="50" r="44" fill="none" stroke="rgba(0,169,157,0.45)" stroke-width="0.7" />
+                <!-- Crosshairs -->
+                <line x1="6" y1="50" x2="94" y2="50" stroke="rgba(0,169,157,0.22)" stroke-width="0.5" />
+                <line x1="50" y1="6" x2="50" y2="94" stroke="rgba(0,169,157,0.22)" stroke-width="0.5" />
+                <line x1="19" y1="19" x2="81" y2="81" stroke="rgba(0,169,157,0.12)" stroke-width="0.45" />
+                <line x1="81" y1="19" x2="19" y2="81" stroke="rgba(0,169,157,0.12)" stroke-width="0.45" />
+                <!-- Micro Cardinal Bearings -->
+                <text x="50" y="10.5" text-anchor="middle" fill="rgba(153,223,214,0.75)" font-size="4.4" font-family="monospace" font-weight="bold">U</text>
+                <text x="90" y="51.8" text-anchor="middle" fill="rgba(153,223,214,0.75)" font-size="4.4" font-family="monospace" font-weight="bold">T</text>
+                <text x="50" y="93" text-anchor="middle" fill="rgba(153,223,214,0.75)" font-size="4.4" font-family="monospace" font-weight="bold">S</text>
+                <text x="10" y="51.8" text-anchor="middle" fill="rgba(153,223,214,0.75)" font-size="4.4" font-family="monospace" font-weight="bold">B</text>
+                <!-- Center HQ Pulse & Beacon -->
+                <circle
+                  cx="50"
+                  cy="50"
+                  r="4"
+                  fill="none"
+                  stroke="#99CC33"
+                  stroke-width="0.8"
+                  class="bkk-mini-radar-ping"
+                  :class="{ 'is-paused': !isMiniRadarSweeping }"
+                />
+                <circle cx="50" cy="50" r="2.3" fill="#99CC33" />
+                <!-- Interactive Target Blips -->
+                <g
+                  v-for="blip in miniRadarBlips"
+                  :key="blip.id"
+                  @click="handleMiniRadarBlipClick(blip)"
+                  class="cursor-pointer"
+                >
+                  <title>{{ blip.label }}</title>
+                  <circle
+                    v-if="blip.isSelected || blip.isAlert"
+                    :cx="blip.xPct"
+                    :cy="blip.yPct"
+                    :r="blip.isSelected ? 5.2 : 4.2"
+                    fill="none"
+                    :stroke="blip.isSelected ? '#99CC33' : (blip.kind === 'air' ? '#f59e0b' : '#ef4444')"
+                    stroke-width="0.7"
+                    class="bkk-mini-radar-halo"
+                    :class="{ 'is-paused': !isMiniRadarSweeping }"
+                  />
+                  <circle
+                    :cx="blip.xPct"
+                    :cy="blip.yPct"
+                    :r="blip.isSelected ? 3.1 : 2.1"
+                    :fill="blip.isSelected ? '#99CC33' : (blip.kind === 'air' ? (blip.isAlert ? '#f59e0b' : '#38bdf8') : (blip.isAlert ? '#ef4444' : '#2dd4bf'))"
+                  />
+                </g>
+              </svg>
+            </div>
+
+            <div class="w-full space-y-1 pt-0.5 text-[9.5px] font-mono tabular-nums">
+              <div class="flex items-center justify-between text-slate-300 px-0.5">
+                <span class="inline-flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-sky-400"></span>
+                  Udara: <strong class="text-white">{{ flights.length }}</strong>
+                </span>
+                <span class="inline-flex items-center gap-1">
+                  <span class="w-1.5 h-1.5 rounded-full bg-teal-400"></span>
+                  Laut: <strong class="text-white">{{ vessels.length }}</strong>
+                </span>
+              </div>
+              <div class="flex items-center justify-between text-slate-400 px-0.5">
+                <span>{{ mapCenter[1].toFixed(2) }}, {{ mapCenter[0].toFixed(2) }}</span>
+                <span class="text-[#5eead4] font-semibold">{{ mapZoom.toFixed(1) }}x</span>
+              </div>
             </div>
           </div>
         </div>
@@ -1283,3 +1370,75 @@ defineExpose({ flyToNode });
     </div>
   </div>
 </template>
+
+<style scoped>
+@keyframes bkk-mini-sweep-spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes bkk-mini-hq-ping {
+  0% {
+    transform: scale(0.75);
+    opacity: 0.9;
+  }
+  75% {
+    transform: scale(4.8);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(5);
+    opacity: 0;
+  }
+}
+
+@keyframes bkk-mini-halo-pulse {
+  0%, 100% {
+    transform: scale(0.95);
+    opacity: 0.9;
+  }
+  50% {
+    transform: scale(1.25);
+    opacity: 0.35;
+  }
+}
+
+.bkk-mini-radar-cone {
+  background: conic-gradient(
+    from 0deg,
+    transparent 0deg,
+    rgba(0, 169, 157, 0.02) 250deg,
+    rgba(45, 212, 191, 0.22) 328deg,
+    rgba(153, 204, 51, 0.55) 356deg,
+    rgba(217, 249, 157, 0.92) 360deg
+  );
+  animation: bkk-mini-sweep-spin 3.6s linear infinite;
+}
+
+.bkk-mini-radar-ping {
+  transform-origin: 50px 50px;
+  animation: bkk-mini-hq-ping 2.8s cubic-bezier(0, 0, 0.2, 1) infinite;
+}
+
+.bkk-mini-radar-halo {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: bkk-mini-halo-pulse 1.6s ease-in-out infinite;
+}
+
+.is-paused {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .bkk-mini-radar-cone,
+  .bkk-mini-radar-ping,
+  .bkk-mini-radar-halo {
+    animation: none;
+  }
+}
+</style>
