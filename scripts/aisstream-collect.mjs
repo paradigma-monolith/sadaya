@@ -49,6 +49,22 @@ const isValidAisCoord = (lat, lng) => (
   && !(Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001)
 );
 
+const isWithinIndonesianWaters = (lat, lng) => {
+  if (!isValidAisCoord(lat, lng)) return false;
+  if (lat < -11.20 || lat > 6.20 || lng < 94.80 || lng > 141.02) return false;
+  // Exclude Singapore harbor & straits enclave
+  if (lat >= 1.23 && lat <= 1.48 && lng >= 103.58 && lng <= 104.10) return false;
+  // Exclude Peninsular Malaysia
+  if ((lat >= 1.35 && lat <= 6.30 && lng >= 100.0 && lng <= 104.40) || (lat >= 4.40 && lat <= 6.30 && lng >= 99.50 && lng <= 100.0)) return false;
+  // Exclude Sarawak / Brunei / Sabah
+  if ((lat >= 1.45 && lng >= 110.10 && lng <= 114.95 && (lng < 114.20 || lat >= 3.20)) || (lat >= 4.25 && lng >= 114.95 && lng <= 119.50)) return false;
+  // Exclude Southern Philippines (keeps Pulau Miangas)
+  if (lat >= 4.65 && lng >= 119.20 && lng <= 126.30) return false;
+  // Exclude Timor-Leste
+  if (lat >= -9.50 && lat <= -8.10 && lng >= 125.05 && lng <= 127.35) return false;
+  return true;
+};
+
 const mergeVessel = (mmsi, patch) => {
   const cur = existingMap.get(mmsi) || { mmsi };
   const nowUnix = Math.floor(Date.now() / 1000);
@@ -142,11 +158,9 @@ const finishAndSave = (errMsg = null) => {
   finished = true;
   try { sock.destroy(); } catch {}
 
-  const vessels = [...existingMap.values()].filter((v) => {
-    const lat = Number(v.lat);
-    const lng = Number(v.lng);
-    return isValidAisCoord(lat, lng) && lat >= -8.4 && lat <= -5.2 && lng >= 104.8 && lng <= 110.6;
-  });
+  const vessels = [...existingMap.values()].filter((v) =>
+    isWithinIndonesianWaters(Number(v.lat), Number(v.lng))
+  );
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(
@@ -210,12 +224,17 @@ sock.on('data', (chunk) => {
     recvBuf = recvBuf.slice(hdrEnd + 4);
     upgraded = true;
 
-    // Sunda Strait + West & Central Java Sea maritime corridor
+    // 4-sector bounding boxes covering all sovereign Indonesian archipelagic waters (Sabang to Merauke)
     sendWsFrame(
       sock,
       JSON.stringify({
         APIKey: apiKey,
-        BoundingBoxes: [[[-8.4, 104.8], [-5.2, 110.6]]],
+        BoundingBoxes: [
+          [[-6.5, 94.8], [6.0, 105.5]],    // Sumatera, Selat Malaka, Kepri, Natuna
+          [[-11.2, 104.5], [-4.5, 119.5]], // Selat Sunda, Laut Jawa, Kalimantan, Bali, NTB
+          [[-11.2, 119.5], [5.6, 131.0]],  // Selat Makassar, Sulawesi, NTT, Laut Banda, Maluku
+          [[-11.0, 131.0], [1.5, 141.02]], // Papua Barat, Laut Arafura, Jayapura, Merauke
+        ],
       })
     );
   }

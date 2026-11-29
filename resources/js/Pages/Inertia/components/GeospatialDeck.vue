@@ -57,9 +57,9 @@ let flightPollTimer = null;
 let vesselPollTimer = null;
 
 const activeMapLayer = ref('dark'); // 'dark' | 'auto' | 'osm' | 'osmde'
-const mapCenter = ref([107.68, -6.74]);
-const mapZoom = ref(8.05);
-const mapPitch = ref(25);
+const mapCenter = ref([117.5, -2.4]);
+const mapZoom = ref(4.55);
+const mapPitch = ref(0);
 const mapBearing = ref(0);
 const isOrbiting = ref(false);
 const isNodeCardMinimized = ref(false);
@@ -123,6 +123,13 @@ const resetGlobalView = () => {
   selectedFlightHex.value = '';
   selectedVesselMmsi.value = '';
   mapComponentRef.value?.resetView();
+};
+
+const focusIndonesiaView = () => {
+  ensureMapMounted();
+  selectedFlightHex.value = '';
+  selectedVesselMmsi.value = '';
+  mapComponentRef.value?.flyTo([117.5, -2.4], 4.55, 0, 0);
 };
 
 const fitAllTraffic = (mode = 'all') => {
@@ -357,17 +364,17 @@ const wilkerModules = computed(() => {
 });
 
 const miniRadarRangeKm = computed(() =>
-  Math.round(Math.max(40, Math.min(480, 260 * Math.pow(2, 7.4 - mapZoom.value))))
+  Math.round(Math.max(40, Math.min(2600, 260 * Math.pow(2, 7.4 - mapZoom.value))))
 );
 
 // Normalized polar mini-radar blips synced directly to current map viewport center & dynamic range
 const miniRadarBlips = computed(() => {
-  const cLat = Number(mapCenter.value?.[1] ?? -6.74);
-  const cLng = Number(mapCenter.value?.[0] ?? 107.68);
+  const cLat = Number(mapCenter.value?.[1] ?? -2.4);
+  const cLng = Number(mapCenter.value?.[0] ?? 117.5);
   const rangeKm = miniRadarRangeKm.value;
 
   const air = showFlights.value
-    ? (flights.value || []).slice(0, 35).map((f) => ({
+    ? (flights.value || []).slice(0, 60).map((f) => ({
         id: `air-${f.hex}`,
         kind: 'air',
         label: `${f.callsign || f.hex} (${f.nearest_distance_km ?? 0} km)`,
@@ -379,7 +386,7 @@ const miniRadarBlips = computed(() => {
     : [];
 
   const sea = showVessels.value
-    ? (vessels.value || []).slice(0, 35).map((v) => ({
+    ? (vessels.value || []).slice(0, 60).map((v) => ({
         id: `sea-${v.mmsi}`,
         kind: 'sea',
         label: `${v.name || v.mmsi} (${v.nearest_distance_km ?? 0} km)`,
@@ -493,7 +500,7 @@ defineExpose({ flyToNode });
             </span>
           </div>
           <p class="text-[10.5px] text-teal-100/75 truncate">
-            Koridor Ruang Udara Jawa Barat, Pelabuhan Wilker (BDO, KJT, PTB, CBN, IDM, PLR) &amp; Laut Jawa–Selat Sunda
+            Ruang Udara &amp; Perairan Nasional Indonesia (Sabang–Merauke) &bull; BKK Bandung &amp; 6 Wilker
           </p>
         </div>
       </div>
@@ -642,9 +649,9 @@ defineExpose({ flyToNode });
           <BaseMap
             v-if="shouldMountMap"
             ref="mapComponentRef"
-            :initialCenter="[107.68, -6.74]"
-            :initialZoom="8.05"
-            :initialPitch="25"
+            :initialCenter="[117.5, -2.4]"
+            :initialZoom="4.55"
+            :initialPitch="0"
             :initialBearing="0"
             :styleType="activeMapLayer"
             :markers="bkkMapMarkers"
@@ -667,7 +674,7 @@ defineExpose({ flyToNode });
             class="w-full h-full flex flex-col items-center justify-center gap-2 text-center px-4 bg-[#081a18] text-[#99DFD6]"
           >
             <Globe class="w-8 h-8 text-[#00A99D] animate-pulse" />
-            <p class="text-xs font-semibold text-white">Peta Radar Geospasial Jawa Barat &amp; Laut Jawa</p>
+            <p class="text-xs font-semibold text-white">Peta Radar Geospasial Nusantara (Indonesia)</p>
             <button
               type="button"
               @click="ensureMapMounted"
@@ -686,7 +693,7 @@ defineExpose({ flyToNode });
                 class="w-1.5 h-1.5 rounded-full"
                 :class="isMiniRadarSweeping ? 'bg-emerald-400 animate-pulse' : 'bg-slate-500'"
               ></span>
-              RADAR JABAR
+              RADAR INDONESIA
             </span>
             <div class="flex items-center gap-1">
               <button
@@ -831,11 +838,19 @@ defineExpose({ flyToNode });
             </button>
             <button
               type="button"
+              @click="focusIndonesiaView"
+              class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 cursor-pointer"
+              title="Tampilkan seluruh wilayah Negara Indonesia (Sabang–Merauke)"
+            >
+              Nusantara
+            </button>
+            <button
+              type="button"
               @click="resetGlobalView"
               class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
-              title="Reset fokus seluruh Jawa Barat"
+              title="Fokuskan kamera ke jaringan 7 Wilker Jawa Barat"
             >
-              Reset
+              Wilker
             </button>
           </div>
         </div>

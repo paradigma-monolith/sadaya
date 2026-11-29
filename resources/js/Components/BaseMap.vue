@@ -995,7 +995,11 @@ defineExpose({
 <template>
   <div
     class="relative w-full h-full overflow-hidden bg-slate-100 dark:bg-[#0b151a]"
-    :class="{ 'bkk-map-dark-canvas': currentStyleKey === 'dark', 'bkk-labels-visible': currentZoomLevel >= 9.4 }"
+    :class="{
+      'bkk-map-dark-canvas': currentStyleKey === 'dark',
+      'bkk-labels-visible': currentZoomLevel >= 9.4,
+      'bkk-zoom-archipelago': currentZoomLevel < 6.5,
+    }"
   >
     <div ref="mapContainer" :style="{ height, width: '100%' }" class="w-full h-full"></div>
     <slot name="overlay"></slot>
@@ -1069,8 +1073,7 @@ html.dark .maplibregl-ctrl-scale {
 }
 
 .bkk-target-label {
-  opacity: 0;
-  transition: opacity 0.15s ease;
+  display: none;
   pointer-events: none;
 }
 
@@ -1079,7 +1082,13 @@ html.dark .maplibregl-ctrl-scale {
 .maplibre-vessel-marker:hover .bkk-target-label,
 .maplibre-flight-marker.is-selected .bkk-target-label,
 .maplibre-vessel-marker.is-selected .bkk-target-label {
-  opacity: 1;
+  display: block;
+}
+
+.bkk-zoom-archipelago .maplibre-flight-marker > div,
+.bkk-zoom-archipelago .maplibre-vessel-marker > div {
+  transform: scale(0.82);
+  transform-origin: center center;
 }
 
 .maplibre-flight-marker:hover,

@@ -3,6 +3,8 @@
 namespace App\Services;
 
 use App\Models\AircraftSanitationInspection;
+use Illuminate\Http\Client\Pool;
+use Illuminate\Http\Client\Response;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
@@ -10,21 +12,29 @@ use Illuminate\Support\Facades\Schema;
 
 class WestJavaFlightRadarService
 {
-    public const CACHE_KEY = 'west_java_flight_radar:v1';
+    public const CACHE_KEY = 'indonesia_flight_radar:v1';
 
-    public const MIN_LAT = -7.85;
+    public const MIN_LAT = -11.20;
 
-    public const MAX_LAT = -5.90;
+    public const MAX_LAT = 6.20;
 
-    public const MIN_LNG = 106.35;
+    public const MIN_LNG = 94.80;
 
-    public const MAX_LNG = 108.95;
+    public const MAX_LNG = 141.05;
 
-    private const QUERY_CENTER_LAT = -6.82;
-
-    private const QUERY_CENTER_LNG = 107.65;
-
-    private const QUERY_RADIUS_NM = 105;
+    /**
+     * 8 overlapping 250-NM ADS-B sectors covering the entire Indonesian archipelago (Sabang to Merauke).
+     */
+    private const INDONESIA_SECTORS = [
+        ['lat' => 3.55, 'lng' => 98.65, 'dist' => 250],   // Aceh & Sumatera Utara
+        ['lat' => 0.50, 'lng' => 102.20, 'dist' => 250],  // Riau, Kepri, Sumbar, Jambi
+        ['lat' => -5.40, 'lng' => 106.50, 'dist' => 250], // Sumsel, Lampung, Banten, DKI, Jabar
+        ['lat' => -7.60, 'lng' => 113.20, 'dist' => 250], // Jateng, DIY, Jatim, Bali, NTB
+        ['lat' => -0.80, 'lng' => 111.80, 'dist' => 250], // Kalimantan Barat & Tengah
+        ['lat' => -2.80, 'lng' => 118.50, 'dist' => 250], // Kaltim, Kalsel, Kaltara, Sulsel, Sulteng
+        ['lat' => -2.50, 'lng' => 125.80, 'dist' => 250], // Sulut, Maluku, NTT
+        ['lat' => -4.20, 'lng' => 136.20, 'dist' => 250], // Papua & Papua Barat
+    ];
 
     private const AIRPORTS = [
         'BDO' => [
@@ -32,13 +42,28 @@ class WestJavaFlightRadarService
             'name' => 'Bandara Husein Sastranegara',
             'lat' => -6.9006,
             'lng' => 107.5763,
+            'is_wilker' => true,
         ],
         'KJT' => [
             'code' => 'KJT',
             'name' => 'BIJB Kertajati',
             'lat' => -6.6453,
             'lng' => 108.1575,
+            'is_wilker' => true,
         ],
+        'CGK' => ['code' => 'CGK', 'name' => 'Bandara Soekarno-Hatta', 'lat' => -6.1256, 'lng' => 106.6559, 'is_wilker' => false],
+        'SUB' => ['code' => 'SUB', 'name' => 'Bandara Juanda Surabaya', 'lat' => -7.3798, 'lng' => 112.7869, 'is_wilker' => false],
+        'DPS' => ['code' => 'DPS', 'name' => 'Bandara Ngurah Rai Bali', 'lat' => -8.7482, 'lng' => 115.1672, 'is_wilker' => false],
+        'KNO' => ['code' => 'KNO', 'name' => 'Bandara Kualanamu Medan', 'lat' => 3.6422, 'lng' => 98.8853, 'is_wilker' => false],
+        'BTH' => ['code' => 'BTH', 'name' => 'Bandara Hang Nadim Batam', 'lat' => 1.1210, 'lng' => 104.1187, 'is_wilker' => false],
+        'PLM' => ['code' => 'PLM', 'name' => 'Bandara SMB II Palembang', 'lat' => -2.8982, 'lng' => 104.7013, 'is_wilker' => false],
+        'PNK' => ['code' => 'PNK', 'name' => 'Bandara Supadio Pontianak', 'lat' => -0.1507, 'lng' => 109.4039, 'is_wilker' => false],
+        'BPN' => ['code' => 'BPN', 'name' => 'Bandara Sepinggan Balikpapan', 'lat' => -1.2683, 'lng' => 116.8944, 'is_wilker' => false],
+        'UPG' => ['code' => 'UPG', 'name' => 'Bandara Sultan Hasanuddin', 'lat' => -5.0616, 'lng' => 119.5540, 'is_wilker' => false],
+        'MDC' => ['code' => 'MDC', 'name' => 'Bandara Sam Ratulangi Manado', 'lat' => 1.5493, 'lng' => 124.9260, 'is_wilker' => false],
+        'KOE' => ['code' => 'KOE', 'name' => 'Bandara El Tari Kupang', 'lat' => -10.1772, 'lng' => 123.6711, 'is_wilker' => false],
+        'AMQ' => ['code' => 'AMQ', 'name' => 'Bandara Pattimura Ambon', 'lat' => -3.7103, 'lng' => 128.0891, 'is_wilker' => false],
+        'DJJ' => ['code' => 'DJJ', 'name' => 'Bandara Sentani Jayapura', 'lat' => -2.5769, 'lng' => 140.5164, 'is_wilker' => false],
     ];
 
     private const AIRLINE_PREFIXES = [
@@ -53,6 +78,9 @@ class WestJavaFlightRadarService
         'PAS' => 'Pelita Air',
         'TNU' => 'TransNusa',
         'SJV' => 'Super Air Jet',
+        'TRG' => 'Trigana Air',
+        'SUS' => 'Susi Air',
+        'MYU' => 'My Indo Airlines',
         'SIA' => 'Singapore Airlines',
         'MAS' => 'Malaysia Airlines',
         'SLK' => 'SilkAir',
@@ -80,13 +108,14 @@ class WestJavaFlightRadarService
             }
         }
 
-        return Cache::remember(self::CACHE_KEY, now()->addSeconds(12), function (): array {
+        return Cache::remember(self::CACHE_KEY, now()->addSeconds(18), function (): array {
             return $this->fetchFromProviders();
         });
     }
 
     /**
-     * Try free ADS-B providers sequentially until one succeeds with valid data.
+     * Try free ADS-B providers sequentially until one succeeds with valid data,
+     * supplementing eastern/satellite airspace from OpenSky Network when available.
      */
     public function fetchFromProviders(): array
     {
@@ -106,14 +135,35 @@ class WestJavaFlightRadarService
                     continue;
                 }
 
-                $enriched = $this->enrichAndFilterFlights($rawFlights, $provider['name']);
+                // Supplement eastern Indonesian skies (Kalimantan, Sulawesi, Maluku, Papua) via OpenSky
+                $providerLabel = $provider['name'];
+                if ($provider['method'] !== 'fetchFromOpenSky' && ! app()->runningUnitTests()) {
+                    $openSkyExtra = $this->fetchFromOpenSky(4);
+                    if (is_array($openSkyExtra) && count($openSkyExtra) > 0) {
+                        $seenHex = [];
+                        foreach ($rawFlights as $item) {
+                            if (! empty($item['hex'])) {
+                                $seenHex[$item['hex']] = true;
+                            }
+                        }
+                        foreach ($openSkyExtra as $extra) {
+                            if (! empty($extra['hex']) && ! isset($seenHex[$extra['hex']])) {
+                                $rawFlights[] = $extra;
+                                $seenHex[$extra['hex']] = true;
+                            }
+                        }
+                        $providerLabel = "{$provider['name']} + OpenSky";
+                    }
+                }
+
+                $enriched = $this->enrichAndFilterFlights($rawFlights, $providerLabel);
 
                 if (count($enriched) > 0) {
-                    return $this->buildPayload($enriched, $provider['name'], null);
+                    return $this->buildPayload($enriched, $providerLabel, null);
                 }
 
                 if ($emptySuccessResult === null) {
-                    $emptySuccessResult = $this->buildPayload([], $provider['name'], null);
+                    $emptySuccessResult = $this->buildPayload([], $providerLabel, null);
                 }
             } catch (\Throwable $e) {
                 $lastError = $e->getMessage();
@@ -129,69 +179,105 @@ class WestJavaFlightRadarService
     }
 
     /**
-     * Fetch from opendata.adsb.fi (free community ADS-B API v2).
+     * Fetch concurrently across 8 sectors from opendata.adsb.fi (free community ADS-B API v2).
      */
     protected function fetchFromAdsbFi(): ?array
     {
-        $url = sprintf(
-            'https://opendata.adsb.fi/api/v2/lat/%s/lon/%s/dist/%d',
-            self::QUERY_CENTER_LAT,
-            self::QUERY_CENTER_LNG,
-            self::QUERY_RADIUS_NM
-        );
+        $responses = Http::pool(function (Pool $pool): array {
+            $reqs = [];
+            foreach (self::INDONESIA_SECTORS as $idx => $sec) {
+                $url = sprintf(
+                    'https://opendata.adsb.fi/api/v2/lat/%s/lon/%s/dist/%d',
+                    $sec['lat'],
+                    $sec['lng'],
+                    $sec['dist']
+                );
+                $reqs[] = $pool->as("fi_{$idx}")
+                    ->timeout(7)
+                    ->withHeaders(['User-Agent' => 'SadayaBKKBandung/1.0'])
+                    ->get($url);
+            }
 
-        $response = Http::timeout(6)
-            ->withHeaders(['User-Agent' => 'SadayaBKKBandung/1.0'])
-            ->get($url);
+            return $reqs;
+        });
 
-        if (! $response->successful()) {
-            return null;
+        $merged = [];
+        $anySuccess = false;
+
+        foreach ($responses as $res) {
+            if (! $res instanceof Response || ! $res->successful()) {
+                continue;
+            }
+            $json = $res->json();
+            $list = $json['aircraft'] ?? $json['ac'] ?? null;
+            if (! is_array($list)) {
+                continue;
+            }
+            $anySuccess = true;
+            foreach ($list as $item) {
+                $norm = $this->normalizeReadsbItem($item);
+                if ($norm['hex'] !== '' && ! isset($merged[$norm['hex']])) {
+                    $merged[$norm['hex']] = $norm;
+                }
+            }
         }
 
-        $json = $response->json();
-        $list = $json['aircraft'] ?? $json['ac'] ?? null;
-        if (! is_array($list)) {
-            return null;
-        }
-
-        return array_map(fn (array $item) => $this->normalizeReadsbItem($item), $list);
+        return $anySuccess ? array_values($merged) : null;
     }
 
     /**
-     * Fetch from api.adsb.lol (free community ADS-B API v2).
+     * Fetch concurrently across 8 sectors from api.adsb.lol (free community ADS-B API v2).
      */
     protected function fetchFromAdsbLol(): ?array
     {
-        $url = sprintf(
-            'https://api.adsb.lol/v2/point/%s/%s/%d',
-            self::QUERY_CENTER_LAT,
-            self::QUERY_CENTER_LNG,
-            self::QUERY_RADIUS_NM
-        );
+        $responses = Http::pool(function (Pool $pool): array {
+            $reqs = [];
+            foreach (self::INDONESIA_SECTORS as $idx => $sec) {
+                $url = sprintf(
+                    'https://api.adsb.lol/v2/point/%s/%s/%d',
+                    $sec['lat'],
+                    $sec['lng'],
+                    $sec['dist']
+                );
+                $reqs[] = $pool->as("lol_{$idx}")
+                    ->timeout(7)
+                    ->withHeaders(['User-Agent' => 'SadayaBKKBandung/1.0'])
+                    ->get($url);
+            }
 
-        $response = Http::timeout(6)
-            ->withHeaders(['User-Agent' => 'SadayaBKKBandung/1.0'])
-            ->get($url);
+            return $reqs;
+        });
 
-        if (! $response->successful()) {
-            return null;
+        $merged = [];
+        $anySuccess = false;
+
+        foreach ($responses as $res) {
+            if (! $res instanceof Response || ! $res->successful()) {
+                continue;
+            }
+            $json = $res->json();
+            $list = $json['ac'] ?? $json['aircraft'] ?? null;
+            if (! is_array($list)) {
+                continue;
+            }
+            $anySuccess = true;
+            foreach ($list as $item) {
+                $norm = $this->normalizeReadsbItem($item);
+                if ($norm['hex'] !== '' && ! isset($merged[$norm['hex']])) {
+                    $merged[$norm['hex']] = $norm;
+                }
+            }
         }
 
-        $json = $response->json();
-        $list = $json['ac'] ?? $json['aircraft'] ?? null;
-        if (! is_array($list)) {
-            return null;
-        }
-
-        return array_map(fn (array $item) => $this->normalizeReadsbItem($item), $list);
+        return $anySuccess ? array_values($merged) : null;
     }
 
     /**
-     * Fetch from OpenSky Network public REST API (bounding box West Java).
+     * Fetch from OpenSky Network public REST API (Indonesian sovereign bounding box).
      */
-    protected function fetchFromOpenSky(): ?array
+    protected function fetchFromOpenSky(int $timeout = 7): ?array
     {
-        $response = Http::timeout(7)
+        $response = Http::timeout($timeout)
             ->withHeaders(['User-Agent' => 'SadayaBKKBandung/1.0'])
             ->get('https://opensky-network.org/api/states/all', [
                 'lamin' => self::MIN_LAT,
@@ -290,8 +376,8 @@ class WestJavaFlightRadarService
             $lat = (float) $lat;
             $lng = (float) $lng;
 
-            // Strictly bound to West Java airspace rectangle
-            if ($lat < self::MIN_LAT || $lat > self::MAX_LAT || $lng < self::MIN_LNG || $lng > self::MAX_LNG) {
+            // Keep aircraft strictly inside sovereign Indonesian airspace
+            if (! $this->isWithinIndonesianTerritory($lat, $lng)) {
                 continue;
             }
 
@@ -304,9 +390,8 @@ class WestJavaFlightRadarService
             $seenSec = (float) ($f['seen_sec'] ?? 0);
             $trackDeg = (int) ($f['track_deg'] ?? 0);
 
-            // Exclude surface/taxiing clutter outside West Java airports (e.g. far NW corner near Banten/CGK border)
             $nearest = $this->findNearestWilkerAirport($lat, $lng);
-            if ($f['on_ground'] && $nearest['distance_km'] > 25) {
+            if ($f['on_ground'] && $nearest['distance_km'] > 35) {
                 continue;
             }
 
@@ -320,10 +405,12 @@ class WestJavaFlightRadarService
             if ($f['on_ground'] || ($altFt > 0 && $altFt <= 1200 && $speedKts <= 60)) {
                 $phase = 'ground';
                 $phaseLabel = 'Di Darat';
-            } elseif ($nearest['distance_km'] <= 45 || $altFt <= 12000) {
+            } elseif ($nearest['distance_km'] <= 45 || ($altFt > 0 && $altFt <= 10000)) {
                 $phase = 'approach';
-                $phaseLabel = $f['vertical_rate_fpm'] < -250 ? 'Mendekat / Turun' : ($f['vertical_rate_fpm'] > 250 ? 'Naik / Lepas Landas' : 'Area Wilker');
+                $phaseLabel = $f['vertical_rate_fpm'] < -250 ? 'Mendekat / Turun' : ($f['vertical_rate_fpm'] > 250 ? 'Naik / Lepas Landas' : (($nearest['is_wilker'] ?? false) ? 'Area Wilker' : 'Area Bandara'));
             }
+
+            $isNearWilker = ($nearest['is_wilker'] ?? false) && $nearest['distance_km'] <= 55;
 
             $prefix = substr(preg_replace('/[^A-Z]/', '', $callsign), 0, 3);
             $airline = self::AIRLINE_PREFIXES[$prefix] ?? null;
@@ -361,6 +448,7 @@ class WestJavaFlightRadarService
                 'nearest_airport_code' => $nearest['code'],
                 'nearest_airport_name' => $nearest['name'],
                 'nearest_distance_km' => $nearest['distance_km'],
+                'near_wilker' => $isNearWilker,
                 'phase' => $phase,
                 'phase_label' => $phaseLabel,
                 'inspected_in_sadaya' => $matchedSadaya,
@@ -368,17 +456,50 @@ class WestJavaFlightRadarService
             ];
         }
 
-        // Prioritize aircraft closest to West Java BKK airports (KJT / BDO) and lower altitudes
+        // Prioritize flights near BKK Wilker (BDO / KJT), then active approaches and national air traffic
         usort($result, function (array $a, array $b): int {
+            if (($a['near_wilker'] ?? false) !== ($b['near_wilker'] ?? false)) {
+                return ($a['near_wilker'] ?? false) ? -1 : 1;
+            }
             $prioA = $a['phase'] === 'approach' ? 0 : ($a['phase'] === 'ground' ? 1 : 2);
             $prioB = $b['phase'] === 'approach' ? 0 : ($b['phase'] === 'ground' ? 1 : 2);
             if ($prioA !== $prioB) {
                 return $prioA <=> $prioB;
             }
+
             return $a['nearest_distance_km'] <=> $b['nearest_distance_km'];
         });
 
-        return $result;
+        return array_slice($result, 0, 240);
+    }
+
+    protected function isWithinIndonesianTerritory(float $lat, float $lng): bool
+    {
+        if ($lat < self::MIN_LAT || $lat > self::MAX_LAT || $lng < self::MIN_LNG || $lng > 141.02) {
+            return false;
+        }
+        // Exclude Singapore island & Changi traffic
+        if ($lat >= 1.23 && $lat <= 1.48 && $lng >= 103.58 && $lng <= 104.10) {
+            return false;
+        }
+        // Exclude Peninsular Malaysia
+        if (($lat >= 1.35 && $lat <= 6.30 && $lng >= 100.0 && $lng <= 104.40) || ($lat >= 4.40 && $lat <= 6.30 && $lng >= 99.50 && $lng <= 100.0)) {
+            return false;
+        }
+        // Exclude Sarawak, Brunei & Sabah (Malaysian Borneo)
+        if (($lat >= 1.45 && $lng >= 110.10 && $lng <= 114.95 && ($lng < 114.20 || $lat >= 3.20)) || ($lat >= 4.25 && $lng >= 114.95 && $lng <= 119.50)) {
+            return false;
+        }
+        // Exclude Southern Philippines (while preserving Pulau Miangas at 5.56N, 126.58E)
+        if ($lat >= 4.65 && $lng >= 119.20 && $lng <= 126.30) {
+            return false;
+        }
+        // Exclude Timor-Leste
+        if ($lat >= -9.50 && $lat <= -8.10 && $lng >= 125.05 && $lng <= 127.35) {
+            return false;
+        }
+
+        return true;
     }
 
     protected function findNearestWilkerAirport(float $lat, float $lng): array
@@ -390,6 +511,7 @@ class WestJavaFlightRadarService
                 $best = [
                     'code' => $airport['code'],
                     'name' => $airport['name'],
+                    'is_wilker' => (bool) ($airport['is_wilker'] ?? false),
                     'distance_km' => (int) round($dist),
                 ];
             }

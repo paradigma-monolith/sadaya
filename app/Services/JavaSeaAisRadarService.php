@@ -17,10 +17,24 @@ class JavaSeaAisRadarService
     public const MAX_VESSEL_AGE_SECONDS = 1800; // 30 minutes rolling window
 
     private const PORTS = [
-        'PTB' => ['code' => 'PTB', 'name' => 'Pelabuhan Patimban', 'lat' => -6.2258, 'lng' => 107.9056],
-        'IDM' => ['code' => 'IDM', 'name' => 'Pelabuhan Indramayu', 'lat' => -6.3035, 'lng' => 108.3695],
-        'CBN' => ['code' => 'CBN', 'name' => 'Pelabuhan Cirebon', 'lat' => -6.7175, 'lng' => 108.5735],
-        'PLR' => ['code' => 'PLR', 'name' => 'Pelabuhanratu', 'lat' => -6.9896, 'lng' => 106.5425],
+        'PTB' => ['code' => 'PTB', 'name' => 'Pelabuhan Patimban', 'lat' => -6.2258, 'lng' => 107.9056, 'is_wilker' => true],
+        'IDM' => ['code' => 'IDM', 'name' => 'Pelabuhan Indramayu', 'lat' => -6.3035, 'lng' => 108.3695, 'is_wilker' => true],
+        'CBN' => ['code' => 'CBN', 'name' => 'Pelabuhan Cirebon', 'lat' => -6.7175, 'lng' => 108.5735, 'is_wilker' => true],
+        'PLR' => ['code' => 'PLR', 'name' => 'Pelabuhanratu', 'lat' => -6.9896, 'lng' => 106.5425, 'is_wilker' => true],
+        'BLW' => ['code' => 'BLW', 'name' => 'Pelabuhan Belawan Medan', 'lat' => 3.7850, 'lng' => 98.6940, 'is_wilker' => false],
+        'BTH' => ['code' => 'BTH', 'name' => 'Pelabuhan Batu Ampar Batam', 'lat' => 1.1630, 'lng' => 104.0040, 'is_wilker' => false],
+        'PLM' => ['code' => 'PLM', 'name' => 'Pelabuhan Boom Baru Palembang', 'lat' => -2.9780, 'lng' => 104.7790, 'is_wilker' => false],
+        'TJP' => ['code' => 'TJP', 'name' => 'Pelabuhan Tanjung Priok', 'lat' => -6.1015, 'lng' => 106.8825, 'is_wilker' => false],
+        'TES' => ['code' => 'TES', 'name' => 'Pelabuhan Tanjung Emas Semarang', 'lat' => -6.9450, 'lng' => 110.4250, 'is_wilker' => false],
+        'TPE' => ['code' => 'TPE', 'name' => 'Pelabuhan Tanjung Perak Surabaya', 'lat' => -7.1990, 'lng' => 112.7330, 'is_wilker' => false],
+        'BNO' => ['code' => 'BNO', 'name' => 'Pelabuhan Benoa Bali', 'lat' => -8.7430, 'lng' => 115.2120, 'is_wilker' => false],
+        'BPN' => ['code' => 'BPN', 'name' => 'Pelabuhan Semayang Balikpapan', 'lat' => -1.2740, 'lng' => 116.8080, 'is_wilker' => false],
+        'MKS' => ['code' => 'MKS', 'name' => 'Pelabuhan Makassar', 'lat' => -5.1190, 'lng' => 119.4040, 'is_wilker' => false],
+        'BIT' => ['code' => 'BIT', 'name' => 'Pelabuhan Bitung', 'lat' => 1.4420, 'lng' => 125.1930, 'is_wilker' => false],
+        'KPG' => ['code' => 'KPG', 'name' => 'Pelabuhan Tenau Kupang', 'lat' => -10.1940, 'lng' => 123.5270, 'is_wilker' => false],
+        'AMB' => ['code' => 'AMB', 'name' => 'Pelabuhan Ambon', 'lat' => -3.6940, 'lng' => 128.1760, 'is_wilker' => false],
+        'SRG' => ['code' => 'SRG', 'name' => 'Pelabuhan Sorong', 'lat' => -0.8830, 'lng' => 131.2520, 'is_wilker' => false],
+        'JYP' => ['code' => 'JYP', 'name' => 'Pelabuhan Jayapura', 'lat' => -2.5380, 'lng' => 140.7130, 'is_wilker' => false],
     ];
 
     /**
@@ -128,6 +142,7 @@ class JavaSeaAisRadarService
         $knownShips = $this->loadKnownSadayaVessels();
         $cutoff = time() - self::MAX_VESSEL_AGE_SECONDS;
         $list = [];
+        $stationaryGridCounts = [];
 
         foreach ($rawVessels as $v) {
             if (! is_array($v)) {
@@ -142,12 +157,7 @@ class JavaSeaAisRadarService
 
             $lat = (float) $lat;
             $lng = (float) $lng;
-            if (abs($lat) > 90 || abs($lng) > 180 || (abs($lat) < 0.0001 && abs($lng) < 0.0001)) {
-                continue;
-            }
-
-            // Restrict radar scope strictly to Sunda Strait + West & Central Java Sea theater
-            if ($lat < -8.4 || $lat > -5.2 || $lng < 104.8 || $lng > 110.6) {
+            if (! $this->isWithinIndonesianWaters($lat, $lng)) {
                 continue;
             }
 
@@ -160,6 +170,15 @@ class JavaSeaAisRadarService
             $speedKts = isset($v['speed_kts']) && is_numeric($v['speed_kts']) ? round((float) $v['speed_kts'], 1) : 0.0;
             $speedKmh = (int) round($speedKts * 1.852);
             $courseDeg = isset($v['course_deg']) && is_numeric($v['course_deg']) ? ((((int) round((float) $v['course_deg'])) % 360) + 360) % 360 : 0;
+
+            // Cap moored/stationary ships per 1x1 deg grid cell so busy ports don't drown out underway vessels nationwide
+            if ($speedKts < 0.6) {
+                $cell = ((int) floor($lat)).':'.((int) floor($lng));
+                $stationaryGridCounts[$cell] = ($stationaryGridCounts[$cell] ?? 0) + 1;
+                if ($stationaryGridCounts[$cell] > 6) {
+                    continue;
+                }
+            }
 
             $nearest = $this->findNearestPort($lat, $lng);
             $inWestJavaCorridor = ($lat >= -8.5 && $lat <= -5.4 && $lng >= 105.5 && $lng <= 109.2);
@@ -190,7 +209,7 @@ class JavaSeaAisRadarService
                 'nearest_port_name' => $nearest['name'],
                 'nearest_distance_km' => $nearest['distance_km'],
                 'in_west_java_corridor' => $inWestJavaCorridor,
-                'zone_label' => $inWestJavaCorridor ? 'Koridor Jabar' : 'Laut Jawa / Sunda',
+                'zone_label' => $inWestJavaCorridor ? 'Koridor Jabar' : 'Perairan Nusantara',
                 'inspected_in_sadaya' => $matchedSadaya,
                 'seen_ago_min' => (int) floor($ageSeconds / 60),
                 'updated_unix' => $posUnix,
@@ -201,10 +220,48 @@ class JavaSeaAisRadarService
             if ($a['in_west_java_corridor'] !== $b['in_west_java_corridor']) {
                 return $a['in_west_java_corridor'] ? -1 : 1;
             }
+            $aUnderway = ($a['speed_kts'] ?? 0) >= 0.6;
+            $bUnderway = ($b['speed_kts'] ?? 0) >= 0.6;
+            if ($aUnderway !== $bUnderway) {
+                return $aUnderway ? -1 : 1;
+            }
+
             return $a['nearest_distance_km'] <=> $b['nearest_distance_km'];
         });
 
-        return $list;
+        return array_slice($list, 0, 220);
+    }
+
+    protected function isWithinIndonesianWaters(float $lat, float $lng): bool
+    {
+        if (abs($lat) < 0.0001 && abs($lng) < 0.0001) {
+            return false;
+        }
+        if ($lat < -11.20 || $lat > 6.20 || $lng < 94.80 || $lng > 141.02) {
+            return false;
+        }
+        // Exclude Singapore harbor & straits enclave
+        if ($lat >= 1.23 && $lat <= 1.48 && $lng >= 103.58 && $lng <= 104.10) {
+            return false;
+        }
+        // Exclude Peninsular Malaysia
+        if (($lat >= 1.35 && $lat <= 6.30 && $lng >= 100.0 && $lng <= 104.40) || ($lat >= 4.40 && $lat <= 6.30 && $lng >= 99.50 && $lng <= 100.0)) {
+            return false;
+        }
+        // Exclude Sarawak / Brunei / Sabah
+        if (($lat >= 1.45 && $lng >= 110.10 && $lng <= 114.95 && ($lng < 114.20 || $lat >= 3.20)) || ($lat >= 4.25 && $lng >= 114.95 && $lng <= 119.50)) {
+            return false;
+        }
+        // Exclude Southern Philippines (keeps Pulau Miangas)
+        if ($lat >= 4.65 && $lng >= 119.20 && $lng <= 126.30) {
+            return false;
+        }
+        // Exclude Timor-Leste
+        if ($lat >= -9.50 && $lat <= -8.10 && $lng >= 125.05 && $lng <= 127.35) {
+            return false;
+        }
+
+        return true;
     }
 
     protected function resolveShipTypeLabel(?int $code): string

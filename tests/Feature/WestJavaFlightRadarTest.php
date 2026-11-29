@@ -76,15 +76,26 @@ class WestJavaFlightRadarTest extends TestCase
                         'track' => 132,
                     ],
                     [
-                        // Outside West Java (East Java) - must be excluded
+                        // Inside Indonesia (Surabaya / East Java) - must be included in nationwide radar
                         'hex' => '8a9999',
                         'flight' => 'LNI999',
-                        'r' => 'PK-OUT',
+                        'r' => 'PK-SUR',
                         'lat' => -7.38,
                         'lon' => 112.78,
                         'alt_baro' => 30000,
                         'gs' => 450,
                         'track' => 90,
+                    ],
+                    [
+                        // Outside Indonesia (Singapore Changi) - must be excluded
+                        'hex' => '769999',
+                        'flight' => 'SIA111',
+                        'r' => '9V-OUT',
+                        'lat' => 1.36,
+                        'lon' => 103.99,
+                        'alt_baro' => 5000,
+                        'gs' => 220,
+                        'track' => 180,
                     ],
                 ],
             ], 200),
@@ -94,8 +105,8 @@ class WestJavaFlightRadarTest extends TestCase
 
         $res->assertOk()
             ->assertJsonPath('provider', 'adsb.fi')
-            ->assertJsonPath('stats.total', 2)
-            ->assertJsonPath('stats.domestic', 1)
+            ->assertJsonPath('stats.total', 3)
+            ->assertJsonPath('stats.domestic', 2)
             ->assertJsonPath('stats.international', 1)
             ->assertJsonPath('flights.0.callsign', 'GIA172')
             ->assertJsonPath('flights.0.scope', 'domestic')
@@ -104,7 +115,9 @@ class WestJavaFlightRadarTest extends TestCase
             ->assertJsonPath('flights.0.nearest_airport_code', 'BDO')
             ->assertJsonPath('flights.0.inspected_in_sadaya', true)
             ->assertJsonPath('flights.1.callsign', 'SIA952')
-            ->assertJsonPath('flights.1.scope', 'international');
+            ->assertJsonPath('flights.1.scope', 'international')
+            ->assertJsonPath('flights.2.callsign', 'LNI999')
+            ->assertJsonPath('flights.2.nearest_airport_code', 'SUB');
     }
 
     public function test_flight_radar_falls_back_to_adsb_lol_and_opensky_when_primary_fails(): void
