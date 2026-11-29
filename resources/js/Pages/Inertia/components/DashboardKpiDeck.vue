@@ -1,197 +1,198 @@
 <script setup>
 import { computed } from 'vue';
-import { router } from '@inertiajs/vue3';
-import { Plane, Ship, Stethoscope, Pill, Anchor } from 'lucide-vue-next';
+import {
+  Plane,
+  Ship,
+  ShieldCheck,
+  Clock,
+  AlertTriangle,
+  ArrowUpRight,
+} from 'lucide-vue-next';
 
 const props = defineProps({
-  selectedModuleKey: { type: String, required: true },
-  kpi: { type: Object, required: true },
-  aircraftStats: { type: Object, required: true },
-  shipStats: { type: Object, required: true },
-  medicalStats: { type: Object, required: true },
-  tangkapStats: {
+  selectedModuleKey: { type: String, default: null },
+  kpi: { type: Object, default: () => ({}) },
+  aircraftStats: { type: Object, default: () => ({}) },
+  shipStats: { type: Object, default: () => ({}) },
+  medicalStats: { type: Object, default: () => ({}) },
+  tangkapStats: { type: Object, default: () => ({}) },
+  liveTraffic: {
     type: Object,
-    default: () => ({ total: 0, period: 0, pending: 0, risk_red: 0, risk_yellow: 0 }),
+    default: () => ({
+      flightsTotal: 0,
+      flightsIntl: 0,
+      flightsDomestic: 0,
+      flightsNear: 0,
+      vesselsTotal: 0,
+      vesselsAis: 0,
+      vesselsMdh: 0,
+      vesselsHighRisk: 0,
+    }),
   },
 });
 
-const emit = defineEmits(['toggle-module']);
+const emit = defineEmits(['jump-pending', 'filter-module']);
 
-const handleCardClick = (card) => {
-  if (card.navigateTo) {
-    router.visit(card.navigateTo);
-    return;
-  }
-  emit('toggle-module', card.key);
-};
+const totalPending = computed(() =>
+  Number(props.kpi?.pending || 0) + Number(props.tangkapStats?.pending || 0)
+);
 
-const cards = computed(() => {
-  const shipTotal = props.shipStats.total || 0;
-  const shipProgress = shipTotal > 0 ? Math.max(15, Math.round((props.shipStats.sscec / shipTotal) * 100)) : 75;
-  const tangkapTotal = Number(props.tangkapStats?.total || 0);
-  const tangkapRisk = Number(props.tangkapStats?.risk_red || 0) + Number(props.tangkapStats?.risk_yellow || 0);
-  const tangkapCleanPct = tangkapTotal > 0 ? Math.max(15, Math.round(((tangkapTotal - tangkapRisk) / tangkapTotal) * 100)) : 90;
+const totalRiskFlags = computed(() =>
+  Number(props.shipStats?.ships_with_risk || 0) +
+  Number(props.tangkapStats?.risk_red || 0) +
+  Number(props.tangkapStats?.risk_yellow || 0)
+);
 
-  return [
-    {
-      key: 'aircraft',
-      title: 'Sanitasi Pesawat',
-      icon: Plane,
-      badge: `${props.kpi.compliance_rate}% Laik`,
-      badgeClass: 'bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#5eead4]',
-      value: props.aircraftStats.total,
-      unit: 'dok',
-      leftDetail: `${props.aircraftStats.layak} Layak`,
-      leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
-      rightDetail: `${props.aircraftStats.tidak_layak} Tindakan`,
-      rightDetailClass: props.aircraftStats.tidak_layak > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400 dark:text-slate-500',
-      progress: Math.max(12, props.kpi.compliance_rate || 85),
-      barClass: 'bg-gradient-to-r from-[#005851] to-[#00A99D]',
-      accentClass: 'from-[#005851] via-[#00A99D] to-[#5eead4]',
-      activeClass: 'border-[#00A99D] ring-1 ring-[#00A99D] bg-[#F4FBF9] dark:bg-[#0b2825] shadow-md',
-      idleHoverClass: 'hover:border-[#00A99D]/70',
-      iconWrapClass: 'bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#5eead4]',
-    },
-    {
-      key: 'ship',
-      title: 'Sanitasi Kapal',
-      icon: Ship,
-      badge: 'IHR 2005',
-      badgeClass: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
-      value: props.shipStats.total,
-      unit: 'kapal',
-      leftDetail: `${props.shipStats.sscec} SSCEC`,
-      leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
-      rightDetail: `${props.shipStats.sscc} SSCC`,
-      rightDetailClass: 'text-amber-700 dark:text-amber-400 font-semibold',
-      progress: shipProgress,
-      barClass: 'bg-gradient-to-r from-[#005851] to-[#0284c7]',
-      accentClass: 'from-[#005851] via-[#007D74] to-[#38bdf8]',
-      activeClass: 'border-[#005851] dark:border-[#00A99D] ring-1 ring-[#005851] dark:ring-[#00A99D] bg-[#F2F8F8] dark:bg-[#0d2428] shadow-md',
-      idleHoverClass: 'hover:border-[#005851]/70 dark:hover:border-[#00A99D]/70',
-      iconWrapClass: 'bg-[#E0EFEF] dark:bg-[#005851]/35 text-[#005851] dark:text-[#5eead4]',
-    },
-    {
-      key: 'alat',
-      title: 'Alkes Haji Pesawat',
-      icon: Stethoscope,
-      badge: 'Emergensi',
-      badgeClass: 'bg-[#F7FCE8] dark:bg-[#7CA622]/20 text-[#557A18] dark:text-[#bef264]',
-      value: props.medicalStats.alat,
-      unit: 'dok',
-      leftDetail: `${props.kpi.approved} Selesai`,
-      leftDetailClass: 'text-[#557A18] dark:text-[#bef264] font-semibold',
-      rightDetail: `${props.kpi.pending} Proses`,
-      rightDetailClass: 'text-amber-700 dark:text-amber-400 font-semibold',
-      progress: Math.max(18, props.kpi.completion_rate || 80),
-      barClass: 'bg-gradient-to-r from-[#65a30d] to-[#99CC33]',
-      accentClass: 'from-[#65a30d] via-[#99CC33] to-[#bef264]',
-      activeClass: 'border-[#7CA622] ring-1 ring-[#7CA622] bg-[#F9FCEF] dark:bg-[#192612] shadow-md',
-      idleHoverClass: 'hover:border-[#7CA622]/70',
-      iconWrapClass: 'bg-[#F7FCE8] dark:bg-[#7CA622]/20 text-[#557A18] dark:text-[#bef264]',
-    },
-    {
-      key: 'obat',
-      title: 'Obat P3K Pesawat',
-      icon: Pill,
-      badge: `Total ${props.kpi.total}`,
-      badgeClass: 'bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300',
-      value: props.medicalStats.obat,
-      unit: 'dok',
-      leftDetail: `${props.kpi.completion_rate}% Verifikasi`,
-      leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
-      rightDetail: `${props.kpi.today} Hari Ini`,
-      rightDetailClass: 'text-slate-600 dark:text-slate-300',
-      progress: Math.max(15, props.kpi.completion_rate || 82),
-      barClass: 'bg-gradient-to-r from-[#00A99D] to-[#2dd4bf]',
-      accentClass: 'from-[#00A99D] via-[#14b8a6] to-[#99CC33]',
-      activeClass: 'border-[#00A99D] ring-1 ring-[#00A99D] bg-[#F4FBF9] dark:bg-[#0b2825] shadow-md',
-      idleHoverClass: 'hover:border-[#00A99D]/70',
-      iconWrapClass: 'bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#5eead4]',
-    },
-    {
-      key: 'tangkap',
-      title: 'Kedatangan Kapal',
-      icon: Anchor,
-      navigateTo: '/ship-surveillance',
-      badge: `${props.tangkapStats?.period || 0} / 30h`,
-      badgeClass: 'bg-teal-50 dark:bg-teal-950/60 text-[#005851] dark:text-teal-300',
-      value: tangkapTotal,
-      unit: 'mdh',
-      leftDetail: `${props.tangkapStats?.pending || 0} Proses`,
-      leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
-      rightDetail: `${tangkapRisk} Risiko`,
-      rightDetailClass: tangkapRisk > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400 dark:text-slate-500',
-      progress: tangkapCleanPct,
-      barClass: 'bg-gradient-to-r from-[#007D74] to-[#14b8a6]',
-      accentClass: 'from-[#007D74] via-[#14b8a6] to-[#5eead4]',
-      activeClass: 'border-[#00A99D] ring-1 ring-[#00A99D] bg-[#F4FBF9] dark:bg-[#0b2825] shadow-md',
-      idleHoverClass: 'hover:border-[#00A99D]/70',
-      iconWrapClass: 'bg-teal-50 dark:bg-teal-950/50 text-[#005851] dark:text-teal-300',
-    },
-  ];
-});
+const totalDocuments = computed(() =>
+  Number(props.kpi?.total || 0) + Number(props.tangkapStats?.total || 0)
+);
 </script>
 
 <template>
-  <!-- ========================================================================= -->
-  <!-- 5 CLINICAL & MARITIME SURVEILLANCE KPI CARDS (COMPACT)                    -->
-  <!-- ========================================================================= -->
-  <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 font-sans">
-    <button
-      v-for="card in cards"
-      :key="card.key"
-      type="button"
-      @click="handleCardClick(card)"
-      :aria-pressed="!card.navigateTo && selectedModuleKey === card.key"
-      :title="card.navigateTo ? `Buka modul ${card.title}` : `Klik untuk memfilter live feed modul ${card.title}`"
-      class="relative overflow-hidden w-full text-left rounded-xl p-3 pt-3.5 transition-all duration-200 cursor-pointer border shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:shadow-md group"
-      :class="selectedModuleKey === card.key
-        ? card.activeClass
-        : `bg-white dark:bg-[#111820] border-slate-200/90 dark:border-slate-800 ${card.idleHoverClass}`"
-    >
-      <!-- Top Micro Accent Line -->
-      <span
-        class="absolute top-0 inset-x-0 h-[2px] bg-gradient-to-r transition-opacity"
-        :class="[card.accentClass, selectedModuleKey === card.key ? 'opacity-100' : 'opacity-45 group-hover:opacity-100']"
-      ></span>
+  <section
+    aria-label="Ringkasan Telemetri Eksekutif"
+    class="rounded-2xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#0d141b] shadow-sm overflow-hidden"
+  >
+    <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 divide-y sm:divide-y-0 sm:divide-x divide-slate-100 dark:divide-slate-800/80">
+      <!-- 1. Radar Udara Live -->
+      <button
+        type="button"
+        @click="emit('filter-module', 'aircraft')"
+        :class="selectedModuleKey === 'aircraft' ? 'bg-teal-50/60 dark:bg-teal-950/20' : 'hover:bg-slate-50/80 dark:hover:bg-slate-900/40'"
+        class="text-left p-5 transition-colors flex flex-col justify-between gap-3 group"
+      >
+        <div class="flex items-center justify-between gap-2 w-full">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Radar Udara (ADS-B)
+          </span>
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-teal-50 dark:bg-teal-950/60 text-teal-600 dark:text-teal-400">
+            <Plane :size="16" />
+          </span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
+            {{ liveTraffic.flightsTotal }}
+          </span>
+          <span class="text-xs font-medium text-teal-600 dark:text-teal-400">
+            {{ liveTraffic.flightsNear }} Wilker
+          </span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+          <span>Intl {{ liveTraffic.flightsIntl }} &bull; Dom {{ liveTraffic.flightsDomestic }}</span>
+          <span class="font-mono text-slate-600 dark:text-slate-300">{{ Number(aircraftStats.total || 0) }} izin</span>
+        </div>
+      </button>
 
-      <div class="flex items-center justify-between text-xs gap-1">
-        <span class="font-semibold flex items-center gap-2 text-slate-700 dark:text-slate-200 min-w-0">
+      <!-- 2. Radar Maritim AIS + TANGKAP -->
+      <button
+        type="button"
+        @click="emit('filter-module', 'ship')"
+        :class="selectedModuleKey === 'ship' ? 'bg-sky-50/60 dark:bg-sky-950/20' : 'hover:bg-slate-50/80 dark:hover:bg-slate-900/40'"
+        class="text-left p-5 transition-colors flex flex-col justify-between gap-3 group"
+      >
+        <div class="flex items-center justify-between gap-2 w-full">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Radar Laut &amp; TANGKAP
+          </span>
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-400">
+            <Ship :size="16" />
+          </span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
+            {{ liveTraffic.vesselsTotal }}
+          </span>
+          <span class="text-xs font-medium text-sky-600 dark:text-sky-400">
+            {{ liveTraffic.vesselsAis }} AIS &bull; {{ liveTraffic.vesselsMdh }} MDH
+          </span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+          <span>TANGKAP: {{ Number(tangkapStats.total || 0).toLocaleString('id-ID') }} kapal</span>
+          <span class="font-mono text-slate-600 dark:text-slate-300">{{ Number(shipStats.total || 0) }} SSCEC</span>
+        </div>
+      </button>
+
+      <!-- 3. Dokumen & Kepatuhan -->
+      <div class="p-5 flex flex-col justify-between gap-3">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Dokumen &amp; Kepatuhan
+          </span>
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400">
+            <ShieldCheck :size="16" />
+          </span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-2xl lg:text-3xl font-bold tracking-tight text-slate-900 dark:text-white font-mono">
+            {{ totalDocuments.toLocaleString('id-ID') }}
+          </span>
+          <span class="rounded-full bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 text-[11px] font-semibold text-emerald-700 dark:text-emerald-300 font-mono">
+            {{ Number(kpi.compliance_rate || 0) }}% laik
+          </span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+          <span>30 hari terakhir: {{ Number(kpi.period_total || 0) }}</span>
+          <span class="font-mono text-slate-600 dark:text-slate-300">Alkes/Obat: {{ Number(medicalStats.total || 0) }}</span>
+        </div>
+      </div>
+
+      <!-- 4. Antrean Verifikasi -->
+      <button
+        type="button"
+        @click="emit('jump-pending')"
+        class="text-left p-5 hover:bg-amber-50/40 dark:hover:bg-amber-950/15 transition-colors flex flex-col justify-between gap-3 group"
+      >
+        <div class="flex items-center justify-between gap-2 w-full">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Antrean Verifikasi
+          </span>
+          <span class="inline-flex h-8 w-8 items-center justify-center rounded-xl bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-400">
+            <Clock :size="16" />
+          </span>
+        </div>
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-2xl lg:text-3xl font-bold tracking-tight font-mono" :class="totalPending > 0 ? 'text-amber-600 dark:text-amber-400' : 'text-slate-900 dark:text-white'">
+            {{ totalPending.toLocaleString('id-ID') }}
+          </span>
+          <span class="inline-flex items-center gap-1 text-xs font-semibold text-amber-600 dark:text-amber-400 group-hover:underline">
+            <span>Tinjau</span>
+            <ArrowUpRight :size="13" />
+          </span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+          <span>Travel Consent: {{ Number(kpi.pending || 0) }}</span>
+          <span class="font-mono text-slate-600 dark:text-slate-300">TANGKAP: {{ Number(tangkapStats.pending || 0) }}</span>
+        </div>
+      </button>
+
+      <!-- 5. Status Risiko Karantina -->
+      <div class="p-5 flex flex-col justify-between gap-3 sm:col-span-2 xl:col-span-1">
+        <div class="flex items-center justify-between gap-2">
+          <span class="text-xs font-semibold text-slate-500 dark:text-slate-400">
+            Atensi Risiko Kesehatan
+          </span>
           <span
-            class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 transition-transform duration-200 group-hover:scale-105"
-            :class="card.iconWrapClass"
+            :class="totalRiskFlags > 0
+              ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-600 dark:text-rose-400'
+              : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400'"
+            class="inline-flex h-8 w-8 items-center justify-center rounded-xl"
           >
-            <component :is="card.icon" class="w-3.5 h-3.5" />
+            <AlertTriangle :size="16" />
           </span>
-          <span class="truncate">{{ card.title }}</span>
-        </span>
-        <span class="inline-flex items-center gap-1 text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded tabular-nums shrink-0" :class="card.badgeClass">
-          <span v-if="selectedModuleKey === card.key" class="w-1.5 h-1.5 rounded-full bg-[#00A99D] dark:bg-[#99CC33] animate-pulse"></span>
-          <span>{{ card.badge }}</span>
-        </span>
-      </div>
-
-      <div class="flex items-baseline justify-between mt-2 gap-1">
-        <div>
-          <span class="text-xl sm:text-2xl font-bold text-slate-900 dark:text-white tracking-tight font-mono tabular-nums">
-            {{ card.value }}
-          </span>
-          <span class="text-[11px] text-slate-400 dark:text-slate-500 ml-1">{{ card.unit }}</span>
         </div>
-        <div class="text-[11px] font-medium text-slate-500 dark:text-slate-400 tabular-nums truncate">
-          <span :class="card.leftDetailClass">{{ card.leftDetail }}</span> &bull;
-          <span :class="card.rightDetailClass">{{ card.rightDetail }}</span>
+        <div class="flex items-baseline justify-between gap-2">
+          <span class="text-2xl lg:text-3xl font-bold tracking-tight font-mono" :class="totalRiskFlags > 0 ? 'text-rose-600 dark:text-rose-400' : 'text-slate-900 dark:text-white'">
+            {{ totalRiskFlags }}
+          </span>
+          <span class="text-xs font-medium text-slate-500 dark:text-slate-400">
+            {{ liveTraffic.vesselsHighRisk }} di peta
+          </span>
+        </div>
+        <div class="flex items-center justify-between text-[11px] text-slate-500 dark:text-slate-400 pt-2 border-t border-slate-100 dark:border-slate-800/70">
+          <span>Merah: {{ Number(tangkapStats.risk_red || 0) }} &bull; Kuning: {{ Number(tangkapStats.risk_yellow || 0) }}</span>
+          <span class="font-mono text-slate-600 dark:text-slate-300">Faktor: {{ Number(shipStats.ships_with_risk || 0) }}</span>
         </div>
       </div>
-
-      <div class="mt-2 w-full bg-slate-100 dark:bg-slate-800 h-1.5 rounded-full overflow-hidden">
-        <div
-          class="h-full rounded-full transition-all duration-500"
-          :class="card.barClass"
-          :style="{ width: `${card.progress}%` }"
-        ></div>
-      </div>
-    </button>
-  </div>
+    </div>
+  </section>
 </template>
