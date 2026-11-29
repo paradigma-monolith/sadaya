@@ -1,4 +1,4 @@
-const CACHE_NAME = 'sadaya-static-v8';
+const CACHE_NAME = 'sadaya-static-v9';
 const PRECACHE_URLS = [
   '/manifest.webmanifest',
   '/Logo%20BKK%20Bandung.png',

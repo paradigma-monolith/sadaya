@@ -57,9 +57,10 @@ let flightPollTimer = null;
 let vesselPollTimer = null;
 
 const activeMapLayer = ref('auto'); // 'auto' | 'dark' | 'osm' | 'osmde'
-const mapCenter = ref([117.5, -2.4]);
-const mapZoom = ref(4.55);
-const mapPitch = ref(0);
+const activeMapScope = ref('wilker'); // 'wilker' | 'nusantara'
+const mapCenter = ref([107.68, -6.74]);
+const mapZoom = ref(8.05);
+const mapPitch = ref(25);
 const mapBearing = ref(0);
 const isOrbiting = ref(false);
 const isNodeCardMinimized = ref(false);
@@ -117,9 +118,12 @@ const onCameraMove = (cam) => {
   mapZoom.value = Number(cam.zoom);
   mapPitch.value = Number(cam.pitch);
   mapBearing.value = Number(cam.bearing);
+  activeMapScope.value = mapZoom.value < 6.2 ? 'nusantara' : 'wilker';
 };
 
 const resetGlobalView = () => {
+  ensureMapMounted();
+  activeMapScope.value = 'wilker';
   selectedFlightHex.value = '';
   selectedVesselMmsi.value = '';
   mapComponentRef.value?.resetView();
@@ -127,6 +131,7 @@ const resetGlobalView = () => {
 
 const focusIndonesiaView = () => {
   ensureMapMounted();
+  activeMapScope.value = 'nusantara';
   selectedFlightHex.value = '';
   selectedVesselMmsi.value = '';
   mapComponentRef.value?.flyTo([117.5, -2.4], 4.55, 0, 0);
@@ -651,9 +656,9 @@ defineExpose({ flyToNode });
           <BaseMap
             v-if="shouldMountMap"
             ref="mapComponentRef"
-            :initialCenter="[117.5, -2.4]"
-            :initialZoom="4.55"
-            :initialPitch="0"
+            :initialCenter="[107.68, -6.74]"
+            :initialZoom="8.05"
+            :initialPitch="25"
             :initialBearing="0"
             :styleType="activeMapLayer"
             :markers="bkkMapMarkers"
@@ -841,7 +846,10 @@ defineExpose({ flyToNode });
             <button
               type="button"
               @click="focusIndonesiaView"
-              class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200 cursor-pointer"
+              :class="activeMapScope === 'nusantara'
+                ? 'bg-[#00A99D] text-white'
+                : 'bg-emerald-500/20 hover:bg-emerald-500/35 text-emerald-200'"
+              class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold cursor-pointer transition-colors"
               title="Tampilkan seluruh wilayah Negara Indonesia (Sabang–Merauke)"
             >
               Nusantara
@@ -849,7 +857,10 @@ defineExpose({ flyToNode });
             <button
               type="button"
               @click="resetGlobalView"
-              class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold bg-white/10 hover:bg-white/20 text-slate-200 cursor-pointer"
+              :class="activeMapScope === 'wilker'
+                ? 'bg-[#00A99D] text-white'
+                : 'bg-white/10 hover:bg-white/20 text-slate-200'"
+              class="px-1.5 py-0.5 rounded text-[9.5px] font-semibold cursor-pointer transition-colors"
               title="Fokuskan kamera ke jaringan 7 Wilker Jawa Barat"
             >
               Wilker
