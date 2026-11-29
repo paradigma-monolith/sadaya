@@ -4,7 +4,6 @@
  */
 
 export const DASHBOARD_VIEW_MODE_STORAGE_KEY = 'sadaya:dashboard_view_mode:v1';
-export const DASHBOARD_VIEW_MODE_V2_STORAGE_KEY = 'sadaya:dashboard_view_mode:v2';
 
 const ALLOWED_DASHBOARD_VIEW_MODES = ['all', 'sinkarkes', 'geospatial', 'analytics'];
 

@@ -90,84 +90,61 @@ const escapeHtml = (val) => String(val ?? '')
   .replace(/"/g, '&quot;')
   .replace(/'/g, '&#39;');
 
-// Helper to build 100% keyless public raster style specs (with optional transparent label overlay)
-const createKeylessRasterStyle = ({ baseTiles, labelTiles = null, sourceMaxZoom = 18, attribution }) => {
-  const sources = {
-    'raster-base': {
+// Helper to create reliable raster style specifications (Fast, zero glyph/worker network failures)
+const createRasterStyle = (subdomains, tileTemplate, attribution, paint = {}) => ({
+  version: 8,
+  sources: {
+    'raster-tiles': {
       type: 'raster',
-      tiles: baseTiles,
+      tiles: subdomains.map(s => tileTemplate.replace('{s}', s)),
       tileSize: 256,
-      maxzoom: sourceMaxZoom,
-      attribution: attribution || '&copy; Esri, HERE, Garmin, OpenStreetMap contributors',
+      attribution: attribution || '&copy; OpenStreetMap contributors',
     },
-  };
-  const layers = [
+  },
+  layers: [
     {
-      id: 'raster-base-layer',
+      id: 'raster-tiles-layer',
       type: 'raster',
-      source: 'raster-base',
+      source: 'raster-tiles',
       minzoom: 0,
-      maxzoom: 22,
+      maxzoom: 20,
+      paint,
     },
-  ];
-  if (Array.isArray(labelTiles) && labelTiles.length > 0) {
-    sources['raster-labels'] = {
-      type: 'raster',
-      tiles: labelTiles,
-      tileSize: 256,
-      maxzoom: sourceMaxZoom,
-    };
-    layers.push({
-      id: 'raster-labels-layer',
-      type: 'raster',
-      source: 'raster-labels',
-      minzoom: 0,
-      maxzoom: 22,
-    });
-  }
-  return { version: 8, sources, layers };
-};
+  ],
+});
 
-// Style definitions using 100% keyless ArcGIS Online Public Basemaps + OpenStreetMap DE (no API key required)
+// Style definitions using 100% keyless OpenStreetMap raster tiles (Dark mode styled via canvas filter)
 const STYLES = {
-  dark: createKeylessRasterStyle({
-    baseTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
-    labelTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
-    sourceMaxZoom: 16,
-    attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap contributors',
-  }),
-  light: createKeylessRasterStyle({
-    baseTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}'],
-    labelTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}'],
-    sourceMaxZoom: 16,
-    attribution: '&copy; Esri, HERE, Garmin, OpenStreetMap contributors',
-  }),
-  voyager: createKeylessRasterStyle({
-    baseTiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}'],
-    sourceMaxZoom: 19,
-    attribution: '&copy; Esri, HERE, Garmin, FAO, NOAA, OpenStreetMap contributors',
-  }),
-  satellite: createKeylessRasterStyle({
-    baseTiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
-    labelTiles: ['https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}'],
-    sourceMaxZoom: 18,
-    attribution: '&copy; Esri, Maxar, Earthstar Geographics',
-  }),
-  osm: createKeylessRasterStyle({
-    baseTiles: ['https://tile.openstreetmap.de/{z}/{x}/{y}.png'],
-    sourceMaxZoom: 18,
-    attribution: '&copy; OpenStreetMap contributors',
-  }),
-  osmde: createKeylessRasterStyle({
-    baseTiles: ['https://tile.openstreetmap.de/{z}/{x}/{y}.png'],
-    sourceMaxZoom: 18,
-    attribution: '&copy; OpenStreetMap contributors',
-  }),
-  hot: createKeylessRasterStyle({
-    baseTiles: ['https://tile.openstreetmap.de/{z}/{x}/{y}.png'],
-    sourceMaxZoom: 18,
-    attribution: '&copy; OpenStreetMap contributors',
-  }),
+  osm: createRasterStyle(
+    ['a', 'b', 'c'],
+    'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    '&copy; OpenStreetMap contributors'
+  ),
+  osmde: createRasterStyle(
+    ['a', 'b', 'c'],
+    'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png',
+    '&copy; OpenStreetMap contributors'
+  ),
+  hot: createRasterStyle(
+    ['a', 'b', 'c'],
+    'https://{s}.tile.openstreetmap.fr/hot/{z}/{x}/{y}.png',
+    '&copy; OpenStreetMap contributors'
+  ),
+  light: createRasterStyle(
+    ['a', 'b', 'c'],
+    'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    '&copy; OpenStreetMap contributors'
+  ),
+  dark: createRasterStyle(
+    ['a', 'b', 'c'],
+    'https://{s}.tile.openstreetmap.fr/osmfr/{z}/{x}/{y}.png',
+    '&copy; OpenStreetMap contributors'
+  ),
+  voyager: createRasterStyle(
+    ['a', 'b', 'c'],
+    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    '&copy; OpenStreetMap contributors'
+  ),
 };
 
 const isDarkMode = () => {
@@ -177,9 +154,9 @@ const isDarkMode = () => {
 
 const resolveStyle = (styleKey) => {
   if (styleKey === 'auto') {
-    return isDarkMode() ? STYLES.dark : STYLES.light;
+    return isDarkMode() ? STYLES.dark : STYLES.osm;
   }
-  return STYLES[styleKey] || STYLES.light;
+  return STYLES[styleKey] || STYLES.osm;
 };
 
 // Clear all markers from map canvas
@@ -423,23 +400,24 @@ const renderMarkers = () => {
     // Marker DOM Element
     const el = document.createElement('div');
     el.className = 'maplibre-custom-marker';
-    el.style.width = '34px';
-    el.style.height = '26px';
+    el.style.width = '38px';
+    el.style.height = '38px';
     el.style.cursor = 'pointer';
-    el.style.zIndex = '14';
+    el.style.zIndex = '15';
     el.setAttribute('data-node-id', node.id);
 
     const isPrimary = Boolean(node.is_hq || node.no === 1 || node.id === 'jkt-01');
     const isSelected = activeMarkerId.value ? activeMarkerId.value === node.id : isPrimary;
     const badgeLabel = node.flag || node.short_code || node.shortCode || '📍';
-    const ringColor = isPrimary ? '#00A99D' : '#14b8a6';
+    const ringColor = isPrimary ? '#00A99D' : '#99CC33';
 
     el.innerHTML = `
-      <div class="bkk-radar-marker" style="position: relative; display: flex; align-items: center; justify-content: center;">
-        ${isSelected ? `<span style="position: absolute; inset: -4px; border-radius: 9999px; border: 1.5px solid #99CC33; opacity: 0.75; box-shadow: 0 0 12px rgba(153,204,51,0.5);"></span>` : ''}
-        <div style="position: relative; z-index: 10; display: inline-flex; align-items: center; justify-content: center; gap: 4px; min-width: 30px; height: 22px; padding: 0 7px; border-radius: 9999px; box-shadow: 0 3px 10px rgba(2, 6, 23, 0.45); border: 1.5px solid ${isSelected ? '#99CC33' : 'rgba(255,255,255,0.85)'}; background: ${isPrimary ? '#0f766e' : 'rgba(15, 23, 42, 0.88)'}; color: #ffffff; font-size: 9.5px; font-family: 'JetBrains Mono', monospace; font-weight: 800; letter-spacing: 0.04em; cursor: pointer; transition: transform 0.2s ease;">
-          <span style="width: 5px; height: 5px; border-radius: 9999px; background: ${isPrimary ? '#99CC33' : '#2dd4bf'};"></span>
-          <span>${escapeHtml(badgeLabel)}</span>
+      <div class="bkk-radar-marker" style="position: relative; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center;">
+        <span style="position: absolute; width: 100%; height: 100%; border-radius: 9999px; opacity: 0.75; animation: maplibre-pulse-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; background-color: ${ringColor};"></span>
+        <span style="position: absolute; width: 100%; height: 100%; border-radius: 9999px; opacity: 0.5; animation: maplibre-pulse-ping 1.8s cubic-bezier(0, 0, 0.2, 1) 0.7s infinite; border: 1.5px solid ${ringColor};"></span>
+        <span style="position: absolute; width: 42px; height: 42px; border-radius: 9999px; border: 1.5px dashed ${isSelected ? '#99CC33' : 'rgba(0, 169, 157, 0.65)'}; animation: maplibre-radar-spin 6s linear infinite;"></span>
+        <div style="position: relative; z-index: 10; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9999px; box-shadow: 0 0 14px ${ringColor}, 0 4px 6px -1px rgba(0, 0, 0, 0.45); border: 2px solid ${isPrimary ? '#99CC33' : '#ffffff'}; background: ${isPrimary ? 'linear-gradient(135deg, #003B36, #00A99D)' : 'linear-gradient(135deg, #005851, #00A99D)'}; color: #ffffff; font-size: ${badgeLabel.length > 2 ? '9.5px' : '11px'}; font-family: monospace; font-weight: 900; cursor: pointer; transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);">
+          ${badgeLabel}
         </div>
       </div>
     `;
@@ -559,7 +537,7 @@ const renderSurveillanceZones = (targetMap) => {
     type: 'line',
     source: 'bkk-surveillance-zones',
     paint: {
-      'line-color': currentStyleKey.value === 'dark' || currentStyleKey.value === 'satellite' ? '#5eead4' : '#00A99D',
+      'line-color': currentStyleKey.value === 'dark' ? '#5eead4' : '#00A99D',
       'line-width': 1.2,
       'line-dasharray': [3, 3],
       'line-opacity': 0.55,
@@ -722,16 +700,16 @@ const renderNetworkLines = (targetMap) => {
         features,
       },
     });
-    const isDarkCanvas = currentStyleKey.value === 'dark' || currentStyleKey.value === 'satellite';
+    const isDarkCanvas = currentStyleKey.value === 'dark';
     if (!map.getLayer('bkk-wilker-links-glow')) {
       map.addLayer({
         id: 'bkk-wilker-links-glow',
         type: 'line',
         source: 'bkk-wilker-links',
         paint: {
-          'line-color': isDarkCanvas ? '#14b8a6' : '#0f766e',
-          'line-width': 4,
-          'line-opacity': isDarkCanvas ? 0.14 : 0.1,
+          'line-color': isDarkCanvas ? '#2e6000' : '#99CC33',
+          'line-width': 6,
+          'line-opacity': isDarkCanvas ? 0.55 : 0.45,
           'line-blur': 2,
         },
       });
@@ -742,10 +720,10 @@ const renderNetworkLines = (targetMap) => {
         type: 'line',
         source: 'bkk-wilker-links',
         paint: {
-          'line-color': isDarkCanvas ? '#2dd4bf' : '#0d9488',
-          'line-width': 1.25,
-          'line-dasharray': [4, 3],
-          'line-opacity': isDarkCanvas ? 0.45 : 0.35,
+          'line-color': isDarkCanvas ? '#003b36' : '#00A99D',
+          'line-width': 2.2,
+          'line-dasharray': [3, 2],
+          'line-opacity': 0.95,
         },
       });
     }
@@ -1005,7 +983,8 @@ defineExpose({
 
 <template>
   <div
-    class="relative w-full h-full overflow-hidden bg-slate-100 dark:bg-[#081016]"
+    class="relative w-full h-full overflow-hidden bg-slate-100 dark:bg-[#0b151a]"
+    :class="{ 'bkk-map-dark-canvas': currentStyleKey === 'dark' }"
   >
     <div ref="mapContainer" :style="{ height, width: '100%' }" class="w-full h-full"></div>
     <slot name="overlay"></slot>
@@ -1013,11 +992,14 @@ defineExpose({
 </template>
 
 <style>
+.bkk-map-dark-canvas .maplibregl-canvas {
+  filter: invert(93%) hue-rotate(180deg) brightness(90%) contrast(106%) saturate(82%);
+}
+
 html.dark .maplibregl-ctrl-group {
-  background: rgba(15, 23, 32, 0.88);
-  border: 1px solid rgba(51, 65, 85, 0.8);
+  background: rgba(0, 34, 31, 0.92);
+  border: 1px solid rgba(0, 169, 157, 0.4);
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
-  backdrop-filter: blur(8px);
 }
 
 html.dark .maplibregl-ctrl-group button + button {
