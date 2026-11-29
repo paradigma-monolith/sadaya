@@ -146,6 +146,11 @@ class JavaSeaAisRadarService
                 continue;
             }
 
+            // Restrict radar scope strictly to Sunda Strait + West & Central Java Sea theater
+            if ($lat < -8.4 || $lat > -5.2 || $lng < 104.8 || $lng > 110.6) {
+                continue;
+            }
+
             $posUnix = (int) ($v['position_unix'] ?? $v['updated_unix'] ?? time());
             if ($posUnix < $cutoff) {
                 continue;
@@ -157,16 +162,6 @@ class JavaSeaAisRadarService
             $courseDeg = isset($v['course_deg']) && is_numeric($v['course_deg']) ? ((((int) round((float) $v['course_deg'])) % 360) + 360) % 360 : 0;
 
             $nearest = $this->findNearestPort($lat, $lng);
-
-            // Conservative dead-reckoning strictly for open-sea underway vessels with recent GNSS fixes
-            $navStatus = isset($v['nav_status']) && is_numeric($v['nav_status']) ? (int) $v['nav_status'] : 0;
-            if ($speedKts >= 2.0 && $speedKts <= 35.0 && $navStatus === 0 && $nearest['distance_km'] >= 10 && $ageSeconds > 5) {
-                $projectSeconds = min(240, $ageSeconds);
-                $distKm = ($speedKts * 1.852) * ($projectSeconds / 3600.0);
-                [$lat, $lng] = $this->projectForwardCoordinate($lat, $lng, $courseDeg, $distKm);
-                $nearest = $this->findNearestPort($lat, $lng);
-            }
-
             $inWestJavaCorridor = ($lat >= -8.5 && $lat <= -5.4 && $lng >= 105.5 && $lng <= 109.2);
 
             $name = trim((string) ($v['name'] ?? ''));
@@ -356,8 +351,11 @@ class JavaSeaAisRadarService
                 $seenNames[$normName] = true;
 
                 $portCode = $this->resolvePortCode((string) ($row->pelabuhan ?? ''));
-                $portMeta = self::PORTS[$portCode] ?? self::PORTS['CBN'];
                 $slotIdx = $portCounters[$portCode] ?? 0;
+                if ($slotIdx >= 2) {
+                    continue;
+                }
+                $portMeta = self::PORTS[$portCode] ?? self::PORTS['CBN'];
                 $portCounters[$portCode] = $slotIdx + 1;
                 [$lat, $lng] = $this->anchorageCoordinates($portCode, $slotIdx);
 
@@ -403,7 +401,7 @@ class JavaSeaAisRadarService
                     'updated_unix' => $row->created_at ? Carbon::parse($row->created_at)->timestamp : time(),
                 ];
 
-                if (count($vessels) >= 16) {
+                if (count($vessels) >= 8) {
                     break;
                 }
             }

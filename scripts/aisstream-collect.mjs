@@ -142,9 +142,11 @@ const finishAndSave = (errMsg = null) => {
   finished = true;
   try { sock.destroy(); } catch {}
 
-  const vessels = [...existingMap.values()].filter(
-    (v) => Number.isFinite(Number(v.lat)) && Number.isFinite(Number(v.lng))
-  );
+  const vessels = [...existingMap.values()].filter((v) => {
+    const lat = Number(v.lat);
+    const lng = Number(v.lng);
+    return isValidAisCoord(lat, lng) && lat >= -8.4 && lat <= -5.2 && lng >= 104.8 && lng <= 110.6;
+  });
 
   fs.mkdirSync(path.dirname(outPath), { recursive: true });
   fs.writeFileSync(
@@ -208,12 +210,12 @@ sock.on('data', (chunk) => {
     recvBuf = recvBuf.slice(hdrEnd + 4);
     upgraded = true;
 
-    // Sunda Strait + West Java + Central Java Sea maritime corridor
+    // Sunda Strait + West & Central Java Sea maritime corridor
     sendWsFrame(
       sock,
       JSON.stringify({
         APIKey: apiKey,
-        BoundingBoxes: [[[-9.0, 104.5], [-4.5, 115.0]]],
+        BoundingBoxes: [[[-8.4, 104.8], [-5.2, 110.6]]],
       })
     );
   }

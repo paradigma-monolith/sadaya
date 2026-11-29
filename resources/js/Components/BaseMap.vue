@@ -76,6 +76,7 @@ const mapContainer = ref(null);
 const mapInstance = shallowRef(null);
 const currentStyleKey = ref('osm');
 const activeMarkerId = ref(null);
+const currentZoomLevel = ref(props.initialZoom);
 let markerInstances = [];
 let flightMarkerInstances = [];
 let vesselMarkerInstances = [];
@@ -188,10 +189,9 @@ const renderFlightMarkers = () => {
     const strokeColor = isSelected ? '#003B36' : '#ffffff';
 
     const el = document.createElement('div');
-    el.className = 'maplibre-flight-marker';
+    el.className = isSelected ? 'maplibre-flight-marker is-selected' : 'maplibre-flight-marker';
     el.style.width = '26px';
     el.style.height = '26px';
-    el.style.position = 'relative';
     el.style.cursor = 'pointer';
     el.style.zIndex = isSelected ? '30' : '22';
 
@@ -205,14 +205,16 @@ const renderFlightMarkers = () => {
     const speedLabel = `${Number(flight.ground_speed_kmh || 0).toLocaleString('id-ID')} km/j`;
 
     el.innerHTML = `
-      <div style="width: 26px; height: 26px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background: ${isSelected ? 'rgba(0, 88, 81, 0.92)' : 'rgba(15, 23, 42, 0.72)'}; border: ${isSelected ? '2px solid #99CC33' : '1.5px solid rgba(255,255,255,0.85)'}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
-        <svg viewBox="0 0 24 24" width="15" height="15" style="transform: rotate(${trackDeg}deg); transition: transform 0.3s ease;">
-          <path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="0.6" />
-        </svg>
+      <div style="position: relative; width: 26px; height: 26px;">
+        <div style="width: 26px; height: 26px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background: ${isSelected ? 'rgba(0, 88, 81, 0.92)' : 'rgba(15, 23, 42, 0.72)'}; border: ${isSelected ? '2px solid #99CC33' : '1.5px solid rgba(255,255,255,0.85)'}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
+          <svg viewBox="0 0 24 24" width="15" height="15" style="transform: rotate(${trackDeg}deg); transition: transform 0.3s ease;">
+            <path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="0.6" />
+          </svg>
+        </div>
+        <span class="bkk-target-label" style="position: absolute; top: 28px; left: 50%; transform: translateX(-50%); pointer-events: none; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.88)'}; color: ${isSelected ? '#d9f99d' : '#f8fafc'}; border: 1px solid ${isSelected ? '#99CC33' : 'rgba(255,255,255,0.22)'}; font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700; line-height: 1.35; white-space: nowrap;">
+          ${safeCallsign}
+        </span>
       </div>
-      <span style="position: absolute; top: 28px; left: 50%; transform: translateX(-50%); pointer-events: none; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.84)'}; color: ${isSelected ? '#d9f99d' : '#f8fafc'}; border: 1px solid ${isSelected ? '#99CC33' : 'rgba(255,255,255,0.22)'}; font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700; line-height: 1.35; white-space: nowrap;">
-        ${safeCallsign}
-      </span>
     `;
 
     const popup = new maplibregl.Popup({
@@ -300,10 +302,9 @@ const renderVesselMarkers = () => {
     const strokeColor = isSelected ? '#003B36' : '#ffffff';
 
     const el = document.createElement('div');
-    el.className = 'maplibre-vessel-marker';
-    el.style.width = '24px';
-    el.style.height = '24px';
-    el.style.position = 'relative';
+    el.className = isSelected ? 'maplibre-vessel-marker is-selected' : 'maplibre-vessel-marker';
+    el.style.width = '22px';
+    el.style.height = '22px';
     el.style.cursor = 'pointer';
     el.style.zIndex = isSelected ? '29' : '21';
 
@@ -317,20 +318,22 @@ const renderVesselMarkers = () => {
     const speedLabel = `${Number(vessel.speed_kts || 0).toFixed(1)} kts`;
 
     const iconSvg = isMdhPort
-      ? `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="${fillColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`
-      : `<svg viewBox="0 0 24 24" width="13" height="13" style="transform: rotate(${rotDeg}deg); transition: transform 0.3s ease;"><path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="1" /></svg>`;
+      ? `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="${fillColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="12" height="12" style="transform: rotate(${rotDeg}deg); transition: transform 0.3s ease;"><path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="1" /></svg>`;
 
     const borderColor = isSelected
       ? '#99CC33'
       : (isMdhPort ? fillColor : 'rgba(94, 234, 212, 0.85)');
 
     el.innerHTML = `
-      <div style="width: 24px; height: 24px; border-radius: ${isMdhPort ? '9999px' : '6px'}; display: flex; align-items: center; justify-content: center; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.82)'}; border: ${isSelected ? '2px solid #99CC33' : `1.5px solid ${borderColor}`}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
-        ${iconSvg}
+      <div style="position: relative; width: 22px; height: 22px;">
+        <div style="width: 22px; height: 22px; border-radius: ${isMdhPort ? '9999px' : '6px'}; display: flex; align-items: center; justify-content: center; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.84)'}; border: ${isSelected ? '2px solid #99CC33' : `1.5px solid ${borderColor}`}; box-shadow: 0 2px 6px rgba(0,0,0,0.35);">
+          ${iconSvg}
+        </div>
+        <span class="bkk-target-label" style="position: absolute; top: 24px; left: 50%; transform: translateX(-50%); pointer-events: none; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.88)'}; color: ${isSelected ? '#d9f99d' : (isMdhPort ? '#fde68a' : '#99f6e4')}; border: 1px solid ${borderColor}; font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis;">
+          ${safeName}
+        </span>
       </div>
-      <span style="position: absolute; top: 26px; left: 50%; transform: translateX(-50%); pointer-events: none; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.86)'}; color: ${isSelected ? '#d9f99d' : (isMdhPort ? '#fde68a' : '#99f6e4')}; border: 1px solid ${borderColor}; font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis;">
-        ${safeName}
-      </span>
     `;
 
     const popupRowsHtml = isMdhPort
@@ -771,6 +774,7 @@ const initMap = () => {
     renderFlightMarkers();
     renderVesselMarkers();
     const center = map.getCenter();
+    currentZoomLevel.value = map.getZoom();
     emit('mapMove', {
       lng: Number(center.lng.toFixed(4)),
       lat: Number(center.lat.toFixed(4)),
@@ -783,6 +787,7 @@ const initMap = () => {
 
   map.on('move', () => {
     const center = map.getCenter();
+    currentZoomLevel.value = map.getZoom();
     emit('mapMove', {
       lng: Number(center.lng.toFixed(4)),
       lat: Number(center.lat.toFixed(4)),
@@ -990,7 +995,7 @@ defineExpose({
 <template>
   <div
     class="relative w-full h-full overflow-hidden bg-slate-100 dark:bg-[#0b151a]"
-    :class="{ 'bkk-map-dark-canvas': currentStyleKey === 'dark' }"
+    :class="{ 'bkk-map-dark-canvas': currentStyleKey === 'dark', 'bkk-labels-visible': currentZoomLevel >= 9.4 }"
   >
     <div ref="mapContainer" :style="{ height, width: '100%' }" class="w-full h-full"></div>
     <slot name="overlay"></slot>
@@ -1055,12 +1060,31 @@ html.dark .maplibregl-ctrl-scale {
 }
 
 .maplibregl-marker {
-  position: absolute;
+  position: absolute !important;
   top: 0;
   left: 0;
   pointer-events: auto;
   cursor: pointer;
   z-index: 10;
+}
+
+.bkk-target-label {
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+
+.bkk-labels-visible .bkk-target-label,
+.maplibre-flight-marker:hover .bkk-target-label,
+.maplibre-vessel-marker:hover .bkk-target-label,
+.maplibre-flight-marker.is-selected .bkk-target-label,
+.maplibre-vessel-marker.is-selected .bkk-target-label {
+  opacity: 1;
+}
+
+.maplibre-flight-marker:hover,
+.maplibre-vessel-marker:hover {
+  z-index: 35 !important;
 }
 
 .custom-maplibre-popup .maplibregl-popup-content {

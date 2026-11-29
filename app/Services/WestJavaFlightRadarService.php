@@ -304,12 +304,6 @@ class WestJavaFlightRadarService
             $seenSec = (float) ($f['seen_sec'] ?? 0);
             $trackDeg = (int) ($f['track_deg'] ?? 0);
 
-            // Compensate ADS-B position report age (seen_pos) along aircraft track vector
-            if (! $f['on_ground'] && $speedKtsF >= 55 && $seenSec > 0 && $seenSec <= 20) {
-                $driftKm = ($speedKtsF * 1.852) * ($seenSec / 3600.0);
-                [$lat, $lng] = $this->projectForwardCoordinate($lat, $lng, $trackDeg, $driftKm);
-            }
-
             // Exclude surface/taxiing clutter outside West Java airports (e.g. far NW corner near Banten/CGK border)
             $nearest = $this->findNearestWilkerAirport($lat, $lng);
             if ($f['on_ground'] && $nearest['distance_km'] > 25) {

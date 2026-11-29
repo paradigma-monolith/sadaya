@@ -10,7 +10,6 @@ import {
   formatSeenMinutesAgo,
   getHeadingCardinal,
   computePolarBlipPosition,
-  projectDestinationPoint,
 } from './flightRadarUtils';
 import { computeRadarVectorMetrics } from './radarTelemetryUtils';
 import {
@@ -56,7 +55,6 @@ const shouldMountMap = ref(false);
 let mapObserver = null;
 let flightPollTimer = null;
 let vesselPollTimer = null;
-let liveTickTimer = null;
 
 const activeMapLayer = ref('dark'); // 'dark' | 'auto' | 'osm' | 'osmde'
 const mapCenter = ref([107.68, -6.74]);
@@ -88,8 +86,6 @@ const isLoadingFlights = ref(false);
 const activeZoneFilter = ref('all');
 const searchFlight = ref('');
 const selectedFlightHex = ref('');
-const flightsFetchedAtMs = ref(Date.now());
-const liveTickNowMs = ref(Date.now());
 
 // Live Sunda Strait & Java Sea AIS + TANGKAP Port Vessels state
 const vessels = ref([]);
@@ -190,8 +186,6 @@ const fetchFlights = async (forceRefresh = false) => {
 
     const data = await res.json();
     flights.value = Array.isArray(data.flights) ? data.flights : [];
-    flightsFetchedAtMs.value = Date.now();
-    liveTickNowMs.value = Date.now();
     flightStats.value = data.stats || {
       total: flights.value.length,
       near_wilker: 0,
@@ -362,29 +356,6 @@ const wilkerModules = computed(() => {
   ];
 });
 
-// Smooth client-side geodesic projection for airborne aircraft between polls (capped at 18s)
-const interpolatedFlights = computed(() => {
-  const list = Array.isArray(flights.value) ? flights.value : [];
-  if (!autoRefreshEnabled.value) return list;
-
-  const elapsedSec = Math.min(18, Math.max(0, (liveTickNowMs.value - flightsFetchedAtMs.value) / 1000));
-  if (elapsedSec < 1.5) return list;
-
-  return list.map((f) => {
-    const speedKmh = Number(f?.ground_speed_kmh || 0);
-    if (!f || f.on_ground || speedKmh < 100 || !Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lng))) {
-      return f;
-    }
-    const distKm = speedKmh * (elapsedSec / 3600);
-    const [projLng, projLat] = projectDestinationPoint(Number(f.lat), Number(f.lng), Number(f.track_deg || 0), distKm);
-    return {
-      ...f,
-      lat: projLat,
-      lng: projLng,
-    };
-  });
-});
-
 const miniRadarRangeKm = computed(() =>
   Math.round(Math.max(40, Math.min(480, 260 * Math.pow(2, 7.4 - mapZoom.value))))
 );
@@ -396,7 +367,7 @@ const miniRadarBlips = computed(() => {
   const rangeKm = miniRadarRangeKm.value;
 
   const air = showFlights.value
-    ? (interpolatedFlights.value || []).slice(0, 35).map((f) => ({
+    ? (flights.value || []).slice(0, 35).map((f) => ({
         id: `air-${f.hex}`,
         kind: 'air',
         label: `${f.callsign || f.hex} (${f.nearest_distance_km ?? 0} km)`,
@@ -470,11 +441,6 @@ onMounted(() => {
       fetchVessels(false);
     }
   }, 30000);
-  liveTickTimer = setInterval(() => {
-    if (autoRefreshEnabled.value && (typeof document === 'undefined' || !document.hidden)) {
-      liveTickNowMs.value = Date.now();
-    }
-  }, 3000);
 });
 
 onUnmounted(() => {
@@ -492,10 +458,6 @@ onUnmounted(() => {
   if (vesselPollTimer) {
     clearInterval(vesselPollTimer);
     vesselPollTimer = null;
-  }
-  if (liveTickTimer) {
-    clearInterval(liveTickTimer);
-    liveTickTimer = null;
   }
   if (isOrbiting.value && mapComponentRef.value) {
     mapComponentRef.value.toggleOrbit();
@@ -686,7 +648,7 @@ defineExpose({ flyToNode });
             :initialBearing="0"
             :styleType="activeMapLayer"
             :markers="bkkMapMarkers"
-            :flights="interpolatedFlights"
+            :flights="flights"
             :selectedFlightHex="selectedFlightHex"
             :vessels="vessels"
             :selectedVesselMmsi="selectedVesselMmsi"
