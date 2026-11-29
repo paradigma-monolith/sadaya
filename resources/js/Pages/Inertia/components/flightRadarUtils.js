@@ -71,3 +71,56 @@ export const getHeadingCardinal = (trackDeg = 0) => {
   const norm = Number.isFinite(num) ? ((num % 360) + 360) % 360 : 0;
   return CARDINAL_HEADINGS[Math.round(norm / 45) % 8];
 };
+
+/**
+ * Filter live AIS vessels by corridor zone ('all' | 'west_java_corridor' | 'java_sea')
+ * and search query across ship name, MMSI, IMO, destination, or nearest port.
+ */
+export const filterJavaVessels = (vessels = [], { zone = 'all', query = '' } = {}) => {
+  const list = Array.isArray(vessels) ? vessels : [];
+  const needle = String(query || '').trim().toLowerCase();
+
+  return list.filter((vessel) => {
+    if (!vessel) return false;
+
+    const inCorridor = Boolean(vessel.in_west_java_corridor);
+    if (zone === 'west_java_corridor' && !inCorridor) return false;
+    if (zone === 'java_sea' && inCorridor) return false;
+
+    if (!needle) return true;
+
+    const haystack = [
+      vessel.name,
+      vessel.mmsi,
+      vessel.imo,
+      vessel.callsign,
+      vessel.destination,
+      vessel.vessel_type,
+      vessel.nearest_port_code,
+      vessel.nearest_port_name,
+    ]
+      .filter(Boolean)
+      .join(' ')
+      .toLowerCase();
+
+    return haystack.includes(needle);
+  });
+};
+
+/**
+ * Format maritime vessel speed in knots.
+ */
+export const formatKnots = (speedKts = 0) => {
+  const num = Number(speedKts || 0);
+  if (!Number.isFinite(num) || num <= 0) return '0.0 kts';
+  return `${num.toFixed(1)} kts`;
+};
+
+/**
+ * Format age in minutes since last AIS report.
+ */
+export const formatSeenMinutesAgo = (mins = 0) => {
+  const n = Math.max(0, Math.round(Number(mins || 0)));
+  if (n <= 0) return 'Baru saja';
+  return `${n} mnt lalu`;
+};

@@ -133,6 +133,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/', [DashboardController::class, 'dashboard'])->name('home');
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/flight-radar', [DashboardController::class, 'flightRadar'])->name('dashboard.flight-radar');
+    Route::get('/dashboard/vessel-radar', [DashboardController::class, 'vesselRadar'])->name('dashboard.vessel-radar');
 
     // Inertia.js Bridge Routes
     Route::prefix('inertia')->name('inertia.')->group(function () {

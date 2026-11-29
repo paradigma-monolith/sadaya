@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Models\AircraftSanitationInspection;
+use App\Models\ShipSanitationInspection;
 use App\Models\User;
+use App\Services\JavaSeaAisRadarService;
 use App\Services\WestJavaFlightRadarService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -125,5 +127,67 @@ class WestJavaFlightRadarTest extends TestCase
             ->assertJsonPath('flights.0.callsign', 'BTK7369')
             ->assertJsonPath('flights.0.airline', 'Batik Air')
             ->assertJsonPath('flights.0.nearest_airport_code', 'KJT');
+    }
+
+    public function test_guest_cannot_access_vessel_radar_endpoint(): void
+    {
+        $this->get('/dashboard/vessel-radar')->assertRedirect('/login');
+    }
+
+    public function test_authenticated_user_receives_enriched_ais_vessels_from_snapshot(): void
+    {
+        ShipSanitationInspection::create([
+            'registration_no' => 'BKK-KPL-RADAR-01',
+            'pelabuhan' => 'Wilayah Kerja Patimban',
+            'tanggal' => '2026-11-29',
+            'sertifikat_mencatat' => 'Pembebasan',
+            'imo_no' => '9876543',
+            'nama_kapal' => 'KM PATIMBAN SEJAHTERA',
+            'nama_pemeriksa' => 'Petugas Laut',
+            'status' => 'approved',
+        ]);
+
+        config(['services.aisstream.key' => 'test-ais-key']);
+        $snapshotPath = app(JavaSeaAisRadarService::class)->snapshotPath();
+        $backup = is_file($snapshotPath) ? file_get_contents($snapshotPath) : null;
+
+        try {
+            @mkdir(dirname($snapshotPath), 0775, true);
+            file_put_contents($snapshotPath, json_encode([
+                'provider' => 'AISStream',
+                'collected_unix' => time(),
+                'vessels' => [
+                    [
+                        'mmsi' => '525110773',
+                        'name' => 'KM PATIMBAN SEJAHTERA',
+                        'imo' => '9876543',
+                        'lat' => -6.21,
+                        'lng' => 107.92,
+                        'speed_kts' => 11.4,
+                        'course_deg' => 85,
+                        'ship_type_code' => 70,
+                        'destination' => 'PATIMBAN',
+                        'updated_unix' => time(),
+                    ],
+                ],
+            ]));
+
+            $res = $this->actingAs($this->admin)->getJson('/dashboard/vessel-radar');
+
+            $res->assertOk()
+                ->assertJsonPath('provider', 'AISStream')
+                ->assertJsonPath('configured', true)
+                ->assertJsonPath('stats.total', 1)
+                ->assertJsonPath('stats.west_java_corridor', 1)
+                ->assertJsonPath('vessels.0.name', 'KM PATIMBAN SEJAHTERA')
+                ->assertJsonPath('vessels.0.nearest_port_code', 'PTB')
+                ->assertJsonPath('vessels.0.inspected_in_sadaya', true);
+        } finally {
+            if ($backup !== null) {
+                file_put_contents($snapshotPath, $backup);
+            } elseif (is_file($snapshotPath)) {
+                @unlink($snapshotPath);
+            }
+        }
     }
 }

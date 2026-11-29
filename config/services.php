@@ -35,4 +35,9 @@ return [
         ],
     ],
 
+    'aisstream' => [
+        'key' => env('AISSTREAM_API_KEY'),
+        'duration' => (int) env('AISSTREAM_COLLECT_SECONDS', 28),
+    ],
+
 ];

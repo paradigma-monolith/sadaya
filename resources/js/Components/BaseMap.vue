@@ -19,6 +19,14 @@ const props = defineProps({
     type: String,
     default: '',
   },
+  vessels: {
+    type: Array,
+    default: () => [],
+  },
+  selectedVesselMmsi: {
+    type: String,
+    default: '',
+  },
   initialCenter: {
     type: Array,
     default: () => [106.8272, -6.1751], // Jakarta [lng, lat]
@@ -45,7 +53,7 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['selectMarker', 'selectFlight', 'mapMove', 'mapLoaded']);
+const emit = defineEmits(['selectMarker', 'selectFlight', 'selectVessel', 'mapMove', 'mapLoaded']);
 
 const mapContainer = ref(null);
 const mapInstance = shallowRef(null);
@@ -53,6 +61,7 @@ const currentStyleKey = ref('osm');
 const activeMarkerId = ref(null);
 let markerInstances = [];
 let flightMarkerInstances = [];
+let vesselMarkerInstances = [];
 let resizeObserver = null;
 let themeObserver = null;
 let orbitInterval = null;
@@ -235,6 +244,97 @@ const renderFlightMarkers = () => {
   });
 };
 
+const clearVesselMarkers = () => {
+  vesselMarkerInstances.forEach(marker => marker.remove());
+  vesselMarkerInstances = [];
+};
+
+// Render live AIS maritime vessel markers rotated to their course over ground
+const renderVesselMarkers = () => {
+  if (!mapInstance.value) return;
+  clearVesselMarkers();
+
+  (props.vessels || []).forEach((vessel) => {
+    const lat = Number(vessel?.lat);
+    const lng = Number(vessel?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const isSelected = Boolean(props.selectedVesselMmsi && vessel.mmsi === props.selectedVesselMmsi);
+    const isCorridor = Boolean(vessel.in_west_java_corridor);
+    const courseDeg = Number.isFinite(Number(vessel.course_deg)) ? Number(vessel.course_deg) : 0;
+    const fillColor = isSelected ? '#99CC33' : (isCorridor ? '#14b8a6' : '#6366f1');
+    const strokeColor = isSelected ? '#003B36' : '#ffffff';
+
+    const el = document.createElement('div');
+    el.className = 'maplibre-vessel-marker';
+    el.style.cursor = 'pointer';
+    el.style.zIndex = isSelected ? '29' : '21';
+
+    const safeName = escapeHtml(vessel.name || `Kapal ${vessel.mmsi}`);
+    const safeMmsi = escapeHtml(vessel.mmsi || '-');
+    const safeImo = escapeHtml(vessel.imo || '-');
+    const safeType = escapeHtml(vessel.vessel_type || 'Kapal AIS');
+    const safeDest = escapeHtml(vessel.destination || '-');
+    const safePort = escapeHtml(vessel.nearest_port_code || 'PTB');
+    const speedLabel = `${Number(vessel.speed_kts || 0).toFixed(1)} kts`;
+
+    el.innerHTML = `
+      <div style="display: flex; flex-direction: column; align-items: center; transform: translateY(-2px);">
+        <div style="width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.78)'}; border: ${isSelected ? '2px solid #99CC33' : '1.5px solid rgba(94, 234, 212, 0.85)'}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
+          <svg viewBox="0 0 24 24" width="13" height="13" style="transform: rotate(${courseDeg}deg); transition: transform 0.3s ease;">
+            <path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="1" />
+          </svg>
+        </div>
+        <span style="margin-top: 2px; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.84)'}; color: ${isSelected ? '#d9f99d' : '#99f6e4'}; border: 1px solid ${isSelected ? '#99CC33' : 'rgba(20, 184, 166, 0.45)'}; font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis;">
+          ${safeName}
+        </span>
+      </div>
+    `;
+
+    const popup = new maplibregl.Popup({
+      offset: 16,
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: '225px',
+      className: 'custom-maplibre-popup',
+    }).setHTML(`
+      <div class="bkk-map-popup">
+        <div class="bkk-popup-hdr">
+          <div class="bkk-popup-title">
+            <span class="bkk-popup-badge">${safeMmsi}</span>
+            <span>${safeName}</span>
+          </div>
+          <span class="bkk-popup-status">${safeType}</span>
+        </div>
+        <div class="bkk-popup-rows">
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">IMO / Kec</span>
+            <span class="bkk-popup-val">${safeImo} &bull; ${speedLabel}</span>
+          </div>
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">Tujuan</span>
+            <span class="bkk-popup-val">${safeDest}</span>
+          </div>
+          <div class="bkk-popup-addr">
+            Terdekat: ${vessel.nearest_distance_km ?? 0} km ke Pel. ${safePort} (${courseDeg}&deg;)
+          </div>
+        </div>
+      </div>
+    `);
+
+    const marker = new maplibregl.Marker({ element: el })
+      .setLngLat([lng, lat])
+      .setPopup(popup)
+      .addTo(mapInstance.value);
+
+    el.addEventListener('click', () => {
+      emit('selectVessel', vessel);
+    });
+
+    vesselMarkerInstances.push(marker);
+  });
+};
+
 // Render custom HTML Markers with glowing animated radar rings & interactive popups
 const renderMarkers = () => {
   if (!mapInstance.value) return;
@@ -413,6 +513,7 @@ const initMap = () => {
     renderNetworkLines(map);
     renderMarkers();
     renderFlightMarkers();
+    renderVesselMarkers();
     const center = map.getCenter();
     emit('mapMove', {
       lng: Number(center.lng.toFixed(4)),
@@ -439,6 +540,7 @@ const initMap = () => {
   // Render markers immediately
   renderMarkers();
   renderFlightMarkers();
+  renderVesselMarkers();
 };
 
 // API Exposes for Parent Component
@@ -463,6 +565,7 @@ const setStyle = (styleKey) => {
   mapInstance.value.once('style.load', () => {
     renderMarkers();
     renderFlightMarkers();
+    renderVesselMarkers();
     renderNetworkLines(mapInstance.value);
   });
 };
@@ -559,6 +662,10 @@ watch(() => [props.flights, props.selectedFlightHex], () => {
   renderFlightMarkers();
 }, { deep: true });
 
+watch(() => [props.vessels, props.selectedVesselMmsi], () => {
+  renderVesselMarkers();
+}, { deep: true });
+
 watch(() => props.styleType, (newVal) => {
   setStyle(newVal);
 });
@@ -589,6 +696,7 @@ onUnmounted(() => {
   }
   clearMarkers();
   clearFlightMarkers();
+  clearVesselMarkers();
   if (mapInstance.value) {
     mapInstance.value.remove();
     mapInstance.value = null;

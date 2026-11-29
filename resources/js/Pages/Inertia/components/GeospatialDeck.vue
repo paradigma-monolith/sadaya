@@ -3,8 +3,11 @@ import { ref, computed, watch, onMounted, onUnmounted, defineAsyncComponent } fr
 import { Link } from '@inertiajs/vue3';
 import {
   filterWestJavaFlights,
+  filterJavaVessels,
   formatAltitudeFt,
   formatSpeedKmh,
+  formatKnots,
+  formatSeenMinutesAgo,
   getHeadingCardinal,
 } from './flightRadarUtils';
 import {
@@ -14,6 +17,7 @@ import {
   MapPin,
   Compass,
   Plane,
+  Ship,
   RefreshCw,
   Search,
   Crosshair,
@@ -49,6 +53,9 @@ const mapBearing = ref(0);
 const isOrbiting = ref(false);
 const isNodeCardMinimized = ref(false);
 
+// Radar Mode ('flights' | 'vessels')
+const activeRadarTab = ref('flights');
+
 // Live West Java ADS-B Flight Radar state
 const flights = ref([]);
 const flightStats = ref({ total: 0, near_wilker: 0, transit: 0 });
@@ -56,10 +63,22 @@ const flightProvider = ref('adsb.fi');
 const flightFetchedAt = ref('');
 const flightError = ref('');
 const isLoadingFlights = ref(false);
-const autoRefreshFlights = ref(true);
-const activeZoneFilter = ref('all'); // 'all' | 'near_wilker' | 'transit'
+const activeZoneFilter = ref('all');
 const searchFlight = ref('');
 const selectedFlightHex = ref('');
+
+// Live Sunda Strait & Java Sea AIS Vessel Radar state
+const vessels = ref([]);
+const vesselStats = ref({ total: 0, west_java_corridor: 0, java_sea: 0 });
+const vesselProvider = ref('AISStream');
+const vesselFetchedAt = ref('');
+const vesselError = ref('');
+const isLoadingVessels = ref(false);
+const activeVesselZoneFilter = ref('all');
+const searchVessel = ref('');
+const selectedVesselMmsi = ref('');
+
+const autoRefreshEnabled = ref(true);
 
 const ensureMapMounted = () => {
   shouldMountMap.value = true;
@@ -82,6 +101,7 @@ const onCameraMove = (cam) => {
 
 const resetGlobalView = () => {
   selectedFlightHex.value = '';
+  selectedVesselMmsi.value = '';
   mapComponentRef.value?.resetView();
 };
 
@@ -119,10 +139,7 @@ const fetchFlights = async (forceRefresh = false) => {
       headers: { Accept: 'application/json' },
       credentials: 'same-origin',
     });
-
-    if (!res.ok) {
-      throw new Error(`HTTP ${res.status}`);
-    }
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
 
     const data = await res.json();
     flights.value = Array.isArray(data.flights) ? data.flights : [];
@@ -134,12 +151,54 @@ const fetchFlights = async (forceRefresh = false) => {
     if (selectedFlightHex.value && !flights.value.some((f) => f.hex === selectedFlightHex.value)) {
       selectedFlightHex.value = '';
     }
-  } catch (err) {
+  } catch {
     flightError.value = 'Gagal memuat data radar penerbangan Jawa Barat.';
   } finally {
     isLoadingFlights.value = false;
   }
 };
+
+const fetchVessels = async (forceCollect = false) => {
+  if (isLoadingVessels.value) return;
+  isLoadingVessels.value = true;
+  vesselError.value = '';
+
+  try {
+    const url = forceCollect ? '/dashboard/vessel-radar?refresh=1' : '/dashboard/vessel-radar';
+    const res = await fetch(url, {
+      headers: { Accept: 'application/json' },
+      credentials: 'same-origin',
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+    const data = await res.json();
+    vessels.value = Array.isArray(data.vessels) ? data.vessels : [];
+    vesselStats.value = data.stats || { total: vessels.value.length, west_java_corridor: 0, java_sea: vessels.value.length };
+    vesselProvider.value = data.provider || 'AISStream';
+    vesselFetchedAt.value = data.fetched_at || '';
+    vesselError.value = data.error || '';
+
+    if (selectedVesselMmsi.value && !vessels.value.some((v) => v.mmsi === selectedVesselMmsi.value)) {
+      selectedVesselMmsi.value = '';
+    }
+  } catch {
+    vesselError.value = 'Gagal memuat data radar kapal AIS Laut Jawa.';
+  } finally {
+    isLoadingVessels.value = false;
+  }
+};
+
+const refreshActiveRadar = () => {
+  if (activeRadarTab.value === 'vessels') {
+    fetchVessels(true);
+  } else {
+    fetchFlights(true);
+  }
+};
+
+const isActiveLoading = computed(() =>
+  activeRadarTab.value === 'vessels' ? isLoadingVessels.value : isLoadingFlights.value
+);
 
 const filteredFlights = computed(() => {
   return filterWestJavaFlights(flights.value, {
@@ -148,10 +207,23 @@ const filteredFlights = computed(() => {
   });
 });
 
+const filteredVessels = computed(() => {
+  return filterJavaVessels(vessels.value, {
+    zone: activeVesselZoneFilter.value,
+    query: searchVessel.value,
+  });
+});
+
 const zoneFilterTabs = computed(() => [
   { id: 'all', label: `Semua (${flightStats.value.total || flights.value.length})` },
   { id: 'near_wilker', label: `Dekat BDO/KJT (${flightStats.value.near_wilker || 0})` },
   { id: 'transit', label: `Lintas (${flightStats.value.transit || 0})` },
+]);
+
+const vesselZoneFilterTabs = computed(() => [
+  { id: 'all', label: `Semua (${vesselStats.value.total || vessels.value.length})` },
+  { id: 'west_java_corridor', label: `Koridor Jabar (${vesselStats.value.west_java_corridor || 0})` },
+  { id: 'java_sea', label: `Laut Jawa/Sunda (${vesselStats.value.java_sea || 0})` },
 ]);
 
 const spotlightFlight = computed(() => {
@@ -162,13 +234,36 @@ const spotlightFlight = computed(() => {
   return filteredFlights.value[0] || flights.value[0] || null;
 });
 
+const spotlightVessel = computed(() => {
+  if (selectedVesselMmsi.value) {
+    const exact = vessels.value.find((v) => v.mmsi === selectedVesselMmsi.value);
+    if (exact) return exact;
+  }
+  return filteredVessels.value[0] || vessels.value[0] || null;
+});
+
 const selectFlight = (flight, flyCamera = true) => {
   if (!flight) return;
+  activeRadarTab.value = 'flights';
   selectedFlightHex.value = flight.hex;
+  selectedVesselMmsi.value = '';
   if (flyCamera) {
     ensureMapMounted();
     if (mapComponentRef.value && Number.isFinite(Number(flight.lng)) && Number.isFinite(Number(flight.lat))) {
       mapComponentRef.value.flyTo([Number(flight.lng), Number(flight.lat)], 9.6, 25, 0);
+    }
+  }
+};
+
+const selectVessel = (vessel, flyCamera = true) => {
+  if (!vessel) return;
+  activeRadarTab.value = 'vessels';
+  selectedVesselMmsi.value = vessel.mmsi;
+  selectedFlightHex.value = '';
+  if (flyCamera) {
+    ensureMapMounted();
+    if (mapComponentRef.value && Number.isFinite(Number(vessel.lng)) && Number.isFinite(Number(vessel.lat))) {
+      mapComponentRef.value.flyTo([Number(vessel.lng), Number(vessel.lat)], 8.8, 25, 0);
     }
   }
 };
@@ -202,9 +297,11 @@ onMounted(() => {
   }
 
   fetchFlights(false);
+  fetchVessels(false);
   pollTimer = setInterval(() => {
-    if (autoRefreshFlights.value && (typeof document === 'undefined' || !document.hidden)) {
+    if (autoRefreshEnabled.value && (typeof document === 'undefined' || !document.hidden)) {
       fetchFlights(false);
+      fetchVessels(false);
     }
   }, 45000);
 });
@@ -232,19 +329,22 @@ defineExpose({ flyToNode });
     <div class="px-4 py-2.5 bg-[#004640] text-white flex flex-wrap items-center justify-between gap-2.5 border-b border-[#003B36]">
       <div class="flex items-center gap-2.5">
         <div class="w-7 h-7 rounded-md bg-[#00A99D] text-white flex items-center justify-center shrink-0">
-          <Plane class="w-4 h-4" />
+          <Globe class="w-4 h-4" />
         </div>
         <div>
-          <div class="flex items-center gap-2">
+          <div class="flex flex-wrap items-center gap-1.5">
             <h2 class="text-xs sm:text-sm font-bold tracking-tight text-white">
-              Peta Wilker &amp; Flight Radar Jawa Barat
+              Peta Wilker &amp; Radar Lalu Lintas Udara / Laut
             </h2>
             <span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-semibold bg-[#002D29] text-[#99DFD6] border border-[#00A99D]/30">
-              {{ flights.length }} PESAWAT LIVE
+              {{ flights.length }} PESAWAT
+            </span>
+            <span class="px-1.5 py-0.2 rounded text-[10px] font-mono font-semibold bg-[#002D29] text-[#99CC33] border border-[#99CC33]/35">
+              {{ vessels.length }} KAPAL
             </span>
           </div>
           <p class="text-[11px] text-slate-200/85">
-            Pantauan lalu lintas udara ADS-B ruang udara Jawa Barat &amp; {{ bkkMapMarkers.length || 7 }} titik Wilayah Kerja BKK Bandung
+            Pantauan gratis ADS-B Jawa Barat &amp; AIS Selat Sunda–Laut Jawa serta {{ bkkMapMarkers.length || 7 }} Wilker BKK Bandung
           </p>
         </div>
       </div>
@@ -355,21 +455,25 @@ defineExpose({ flyToNode });
         </button>
       </div>
 
-      <div class="text-[10px] font-medium text-slate-500 dark:text-slate-300 hidden xl:flex items-center gap-2">
+      <div class="text-[10px] font-medium text-slate-500 dark:text-slate-300 hidden xl:flex items-center gap-2.5">
         <span class="inline-flex items-center gap-1">
           <span class="w-2 h-2 rounded-full bg-amber-500"></span>
-          Dekat Bandara
+          Pesawat Area Bandara
         </span>
         <span class="inline-flex items-center gap-1">
           <span class="w-2 h-2 rounded-full bg-sky-500"></span>
           Lintas Jabar
         </span>
+        <span class="inline-flex items-center gap-1">
+          <span class="w-2 h-2 rounded-xs bg-teal-500"></span>
+          Kapal AIS
+        </span>
       </div>
     </div>
 
-    <!-- Body: Map (Left) + Live West Java Flight Radar Panel (Right) -->
+    <!-- Body: Map (Left) + Dual Radar Cockpit (Right) -->
     <div class="grid grid-cols-1 lg:grid-cols-12 lg:items-stretch divide-y lg:divide-y-0 lg:divide-x divide-slate-200 dark:divide-slate-800 bg-slate-100 dark:bg-[#00221F]">
-      <!-- Left: WebGL Map with BKK Nodes + Rotated Aircraft Markers -->
+      <!-- Left: WebGL Map with BKK Nodes + Live Flights + Live AIS Ships -->
       <div
         ref="mapViewportRef"
         class="lg:col-span-7 2xl:col-span-8 relative min-w-0 bg-slate-100 dark:bg-[#00221F] overflow-hidden h-[340px] sm:h-[400px] lg:h-auto lg:min-h-[500px]"
@@ -386,9 +490,12 @@ defineExpose({ flyToNode });
             :markers="bkkMapMarkers"
             :flights="flights"
             :selectedFlightHex="selectedFlightHex"
+            :vessels="vessels"
+            :selectedVesselMmsi="selectedVesselMmsi"
             height="100%"
             @selectMarker="(m) => emit('select-office', m)"
             @selectFlight="(f) => selectFlight(f, false)"
+            @selectVessel="(v) => selectVessel(v, false)"
             @mapMove="onCameraMove"
           />
           <div
@@ -396,7 +503,7 @@ defineExpose({ flyToNode });
             class="w-full h-full flex flex-col items-center justify-center gap-2 text-center px-4 bg-[#F0FAF8] dark:bg-[#00221F] text-[#005851] dark:text-[#99DFD6]"
           >
             <Globe class="w-8 h-8 text-[#00A99D] animate-pulse" />
-            <p class="text-xs font-semibold text-slate-800 dark:text-white">Peta Geospasial &amp; Flight Radar Jawa Barat</p>
+            <p class="text-xs font-semibold text-slate-800 dark:text-white">Peta Geospasial &amp; Radar Udara / Laut</p>
             <button
               type="button"
               @click="ensureMapMounted"
@@ -472,249 +579,455 @@ defineExpose({ flyToNode });
         </div>
       </div>
 
-      <!-- Right Panel: Live West Java Flight Radar -->
+      <!-- Right Panel: Live Flight Radar & Java Sea Vessel AIS -->
       <div class="lg:col-span-5 2xl:col-span-4 bg-white dark:bg-[#0e1b19] text-slate-800 dark:text-slate-100 p-3.5 sm:p-4 flex flex-col justify-between gap-2.5">
-        <!-- Header -->
+        <!-- Top Mode Switcher + Actions -->
         <div class="space-y-2.5">
-          <div class="flex items-start justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-800">
-            <div class="min-w-0">
-              <div class="flex flex-wrap items-center gap-1.5">
-                <span class="relative flex h-2 w-2 shrink-0">
-                  <span
-                    v-if="autoRefreshFlights && !flightError"
-                    class="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75"
-                  ></span>
-                  <span
-                    class="relative inline-flex rounded-full h-2 w-2"
-                    :class="flightError ? 'bg-amber-500' : 'bg-emerald-500'"
-                  ></span>
-                </span>
-                <h3 class="text-xs sm:text-[13px] font-bold text-slate-900 dark:text-white truncate">
-                  Flight Radar Jawa Barat
-                </h3>
-                <span class="px-1.5 py-0.5 rounded bg-[#E6F7F5] dark:bg-[#00A99D]/20 text-[#005851] dark:text-[#5eead4] font-mono text-[9.5px] font-bold">
-                  {{ flightProvider }}
-                </span>
-              </div>
-              <p class="text-[10.5px] text-slate-500 dark:text-slate-400 mt-0.5 tabular-nums">
-                {{ flights.length }} penerbangan terdeteksi
-                <span v-if="flightFetchedAt">&bull; Update {{ flightFetchedAt }}</span>
-              </p>
+          <div class="flex items-center justify-between gap-2 pb-2 border-b border-slate-200/80 dark:border-slate-800">
+            <div class="inline-flex items-center p-0.5 rounded-lg bg-slate-100 dark:bg-[#132623] border border-slate-200/80 dark:border-slate-800 text-[11px] font-semibold">
+              <button
+                type="button"
+                @click="activeRadarTab = 'flights'"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                :class="activeRadarTab === 'flights'
+                  ? 'bg-[#005851] text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-[#005851]'"
+              >
+                <Plane class="w-3.5 h-3.5" />
+                <span>Pesawat ({{ flights.length }})</span>
+              </button>
+              <button
+                type="button"
+                @click="activeRadarTab = 'vessels'"
+                class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md transition-colors cursor-pointer"
+                :class="activeRadarTab === 'vessels'
+                  ? 'bg-[#005851] text-white shadow-2xs'
+                  : 'text-slate-600 dark:text-slate-300 hover:text-[#005851]'"
+              >
+                <Ship class="w-3.5 h-3.5" />
+                <span>Kapal ({{ vessels.length }})</span>
+              </button>
             </div>
 
             <div class="flex items-center gap-1 shrink-0">
               <button
                 type="button"
-                @click="autoRefreshFlights = !autoRefreshFlights"
+                @click="autoRefreshEnabled = !autoRefreshEnabled"
                 class="px-2 py-1 rounded-md text-[10px] font-semibold border transition-colors cursor-pointer"
-                :class="autoRefreshFlights
-                  ? 'bg-[#005851] text-white border-[#005851]'
+                :class="autoRefreshEnabled
+                  ? 'bg-[#E6F7F5] dark:bg-[#00A99D]/20 text-[#005851] dark:text-[#5eead4] border-[#00A99D]/40'
                   : 'bg-slate-50 dark:bg-slate-800 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
                 title="Aktifkan/jeda pembaruan otomatis tiap 45 detik"
               >
-                {{ autoRefreshFlights ? 'Live 45d' : 'Jeda' }}
+                {{ autoRefreshEnabled ? 'Live 45d' : 'Jeda' }}
               </button>
               <button
                 type="button"
-                @click="fetchFlights(true)"
-                :disabled="isLoadingFlights"
-                aria-label="Muat ulang radar penerbangan Jawa Barat"
-                title="Segarkan data penerbangan sekarang"
+                @click="refreshActiveRadar"
+                :disabled="isActiveLoading"
+                :aria-label="activeRadarTab === 'vessels' ? 'Segarkan radar kapal laut AIS' : 'Segarkan radar penerbangan Jawa Barat'"
+                :title="activeRadarTab === 'vessels' ? 'Tarik ulang data kapal AISStream (~24 dtk)' : 'Segarkan data penerbangan sekarang'"
                 class="p-1.5 rounded-md bg-slate-50 dark:bg-slate-800 hover:bg-[#E6F7F5] dark:hover:bg-[#003B36] text-slate-600 dark:text-slate-200 border border-slate-200 dark:border-slate-700 cursor-pointer disabled:opacity-50"
               >
-                <RefreshCw class="w-3.5 h-3.5" :class="isLoadingFlights ? 'animate-spin text-[#00A99D]' : ''" />
+                <RefreshCw class="w-3.5 h-3.5" :class="isActiveLoading ? 'animate-spin text-[#00A99D]' : ''" />
               </button>
             </div>
           </div>
 
-          <!-- Filter Tabs & Search -->
-          <div class="space-y-1.5">
-            <div class="flex flex-wrap items-center gap-1 text-[10.5px]">
-              <button
-                v-for="tab in zoneFilterTabs"
-                :key="tab.id"
-                type="button"
-                @click="activeZoneFilter = tab.id"
-                class="px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer border"
-                :class="activeZoneFilter === tab.id
-                  ? 'bg-[#005851] text-white border-[#005851]'
-                  : 'bg-slate-50 dark:bg-[#132623] text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:border-[#00A99D]'"
-              >
-                {{ tab.label }}
-              </button>
-            </div>
-
-            <div class="relative">
-              <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
-              <input
-                v-model="searchFlight"
-                type="text"
-                placeholder="Cari callsign, PK-..., maskapai, tipe pesawat..."
-                class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#132623] border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#00A99D]"
-              />
-            </div>
-          </div>
-
-          <!-- Spotlight Card for Selected / Primary Aircraft -->
-          <div
-            v-if="spotlightFlight"
-            class="rounded-lg bg-[#F4FBF9] dark:bg-[#002D29]/65 border border-[#00A99D]/30 p-2.5 space-y-2"
-          >
-            <div class="flex items-start justify-between gap-2">
-              <div class="min-w-0">
-                <div class="flex flex-wrap items-center gap-1.5">
-                  <span class="px-1.5 py-0.5 rounded bg-[#005851] text-white font-mono text-[10.5px] font-bold">
-                    {{ spotlightFlight.callsign }}
-                  </span>
-                  <span
-                    v-if="spotlightFlight.registration"
-                    class="px-1.5 py-0.5 rounded bg-white dark:bg-[#0e1b19] border border-slate-200 dark:border-slate-700 font-mono text-[10px] font-semibold text-slate-700 dark:text-slate-200"
-                  >
-                    {{ spotlightFlight.registration }}
-                  </span>
-                  <span
-                    v-if="spotlightFlight.inspected_in_sadaya"
-                    class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[9.5px] font-semibold"
-                    title="Registrasi pesawat pernah tercatat di riwayat Sanitasi Pesawat Sadaya"
-                  >
-                    <CheckCircle2 class="w-2.5 h-2.5" />
-                    Tercatat BKK
-                  </span>
-                </div>
-                <p class="text-[11px] font-semibold text-slate-800 dark:text-slate-100 mt-1 truncate">
-                  {{ spotlightFlight.airline || 'Penerbangan Sipil' }}
-                  <span v-if="spotlightFlight.aircraft_desc || spotlightFlight.aircraft_type" class="text-slate-500 dark:text-slate-400 font-normal">
-                    &bull; {{ spotlightFlight.aircraft_desc || spotlightFlight.aircraft_type }}
-                  </span>
-                </p>
-              </div>
-
-              <span
-                class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0 border"
-                :class="spotlightFlight.phase === 'approach'
-                  ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60'
-                  : spotlightFlight.phase === 'ground'
-                  ? 'bg-slate-100 text-slate-600 border-slate-200 dark:bg-slate-800 dark:text-slate-300 dark:border-slate-700'
-                  : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60'"
-              >
-                {{ spotlightFlight.phase_label }}
+          <!-- ==================== TAB 1: FLIGHTS ==================== -->
+          <template v-if="activeRadarTab === 'flights'">
+            <div class="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">
+                Flight Radar Jawa Barat
+              </span>
+              <span class="tabular-nums">
+                Sumber: <strong class="font-mono text-[#005851] dark:text-[#5eead4]">{{ flightProvider }}</strong>
+                <span v-if="flightFetchedAt"> &bull; {{ flightFetchedAt }}</span>
               </span>
             </div>
 
-            <div class="grid grid-cols-3 gap-1.5 text-[10px] tabular-nums">
-              <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
-                <span class="text-[9px] text-slate-400 block">Ketinggian</span>
-                <strong class="text-slate-900 dark:text-white">{{ formatAltitudeFt(spotlightFlight.altitude_ft, spotlightFlight.on_ground) }}</strong>
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1 text-[10.5px]">
+                <button
+                  v-for="tab in zoneFilterTabs"
+                  :key="tab.id"
+                  type="button"
+                  @click="activeZoneFilter = tab.id"
+                  class="px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer border"
+                  :class="activeZoneFilter === tab.id
+                    ? 'bg-[#005851] text-white border-[#005851]'
+                    : 'bg-slate-50 dark:bg-[#132623] text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:border-[#00A99D]'"
+                >
+                  {{ tab.label }}
+                </button>
               </div>
-              <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
-                <span class="text-[9px] text-slate-400 block">Kecepatan</span>
-                <strong class="text-slate-900 dark:text-white">{{ formatSpeedKmh(spotlightFlight.ground_speed_kmh, spotlightFlight.ground_speed_kts) }}</strong>
-              </div>
-              <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
-                <span class="text-[9px] text-slate-400 block">Arah &amp; Jarak</span>
-                <strong class="text-[#005851] dark:text-[#5eead4]">
-                  {{ spotlightFlight.track_deg }}&deg; {{ getHeadingCardinal(spotlightFlight.track_deg) }} &bull; {{ spotlightFlight.nearest_distance_km }} km {{ spotlightFlight.nearest_airport_code }}
-                </strong>
+
+              <div class="relative">
+                <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  v-model="searchFlight"
+                  type="text"
+                  placeholder="Cari callsign, PK-..., maskapai, tipe pesawat..."
+                  class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#132623] border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#00A99D]"
+                />
               </div>
             </div>
 
-            <div class="flex items-center justify-between gap-2 pt-0.5 text-[10.5px]">
-              <button
-                type="button"
-                @click="selectFlight(spotlightFlight, true)"
-                class="inline-flex items-center gap-1 font-semibold text-[#005851] dark:text-[#5eead4] hover:underline cursor-pointer"
-              >
-                <Crosshair class="w-3 h-3" />
-                <span>Fokus di Peta</span>
-              </button>
+            <!-- Spotlight Flight -->
+            <div
+              v-if="spotlightFlight"
+              class="rounded-lg bg-[#F4FBF9] dark:bg-[#002D29]/65 border border-[#00A99D]/30 p-2.5 space-y-2"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded bg-[#005851] text-white font-mono text-[10.5px] font-bold">
+                      {{ spotlightFlight.callsign }}
+                    </span>
+                    <span
+                      v-if="spotlightFlight.registration"
+                      class="px-1.5 py-0.5 rounded bg-white dark:bg-[#0e1b19] border border-slate-200 dark:border-slate-700 font-mono text-[10px] font-semibold text-slate-700 dark:text-slate-200"
+                    >
+                      {{ spotlightFlight.registration }}
+                    </span>
+                    <span
+                      v-if="spotlightFlight.inspected_in_sadaya"
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[9.5px] font-semibold"
+                    >
+                      <CheckCircle2 class="w-2.5 h-2.5" />
+                      Tercatat BKK
+                    </span>
+                  </div>
+                  <p class="text-[11px] font-semibold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                    {{ spotlightFlight.airline || 'Penerbangan Sipil' }}
+                    <span v-if="spotlightFlight.aircraft_desc || spotlightFlight.aircraft_type" class="text-slate-500 dark:text-slate-400 font-normal">
+                      &bull; {{ spotlightFlight.aircraft_desc || spotlightFlight.aircraft_type }}
+                    </span>
+                  </p>
+                </div>
 
-              <Link
-                :href="`/travel-consent/aircraft?aircraft_search=${encodeURIComponent(spotlightFlight.registration || spotlightFlight.callsign)}`"
-                class="inline-flex items-center gap-0.5 font-semibold text-slate-600 dark:text-slate-300 hover:text-[#005851] dark:hover:text-[#99CC33]"
-              >
-                <span>Cek Sanitasi Pesawat</span>
-                <ArrowUpRight class="w-3 h-3" />
-              </Link>
+                <span
+                  class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0 border"
+                  :class="spotlightFlight.phase === 'approach'
+                    ? 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800/60'
+                    : 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 dark:border-sky-800/60'"
+                >
+                  {{ spotlightFlight.phase_label }}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 text-[10px] tabular-nums">
+                <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
+                  <span class="text-[9px] text-slate-400 block">Ketinggian</span>
+                  <strong class="text-slate-900 dark:text-white">{{ formatAltitudeFt(spotlightFlight.altitude_ft, spotlightFlight.on_ground) }}</strong>
+                </div>
+                <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
+                  <span class="text-[9px] text-slate-400 block">Kecepatan</span>
+                  <strong class="text-slate-900 dark:text-white">{{ formatSpeedKmh(spotlightFlight.ground_speed_kmh, spotlightFlight.ground_speed_kts) }}</strong>
+                </div>
+                <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
+                  <span class="text-[9px] text-slate-400 block">Arah &amp; Jarak</span>
+                  <strong class="text-[#005851] dark:text-[#5eead4]">
+                    {{ spotlightFlight.track_deg }}&deg; {{ getHeadingCardinal(spotlightFlight.track_deg) }} &bull; {{ spotlightFlight.nearest_distance_km }} km {{ spotlightFlight.nearest_airport_code }}
+                  </strong>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-0.5 text-[10.5px]">
+                <button
+                  type="button"
+                  @click="selectFlight(spotlightFlight, true)"
+                  class="inline-flex items-center gap-1 font-semibold text-[#005851] dark:text-[#5eead4] hover:underline cursor-pointer"
+                >
+                  <Crosshair class="w-3 h-3" />
+                  <span>Fokus di Peta</span>
+                </button>
+                <Link
+                  :href="`/travel-consent/aircraft?aircraft_search=${encodeURIComponent(spotlightFlight.registration || spotlightFlight.callsign)}`"
+                  class="inline-flex items-center gap-0.5 font-semibold text-slate-600 dark:text-slate-300 hover:text-[#005851] dark:hover:text-[#99CC33]"
+                >
+                  <span>Cek Sanitasi Pesawat</span>
+                  <ArrowUpRight class="w-3 h-3" />
+                </Link>
+              </div>
             </div>
-          </div>
+          </template>
+
+          <!-- ==================== TAB 2: VESSELS (AIS) ==================== -->
+          <template v-else>
+            <div class="flex items-center justify-between text-[10.5px] text-slate-500 dark:text-slate-400">
+              <span class="font-semibold text-slate-700 dark:text-slate-200">
+                Radar Kapal AIS (Selat Sunda &amp; Laut Jawa)
+              </span>
+              <span class="tabular-nums">
+                Sumber: <strong class="font-mono text-[#005851] dark:text-[#5eead4]">{{ vesselProvider }}</strong>
+                <span v-if="vesselFetchedAt"> &bull; {{ vesselFetchedAt }}</span>
+              </span>
+            </div>
+
+            <div class="space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1 text-[10.5px]">
+                <button
+                  v-for="tab in vesselZoneFilterTabs"
+                  :key="tab.id"
+                  type="button"
+                  @click="activeVesselZoneFilter = tab.id"
+                  class="px-2 py-0.5 rounded-md font-semibold transition-colors cursor-pointer border"
+                  :class="activeVesselZoneFilter === tab.id
+                    ? 'bg-[#005851] text-white border-[#005851]'
+                    : 'bg-slate-50 dark:bg-[#132623] text-slate-600 dark:text-slate-300 border-slate-200/80 dark:border-slate-800 hover:border-[#00A99D]'"
+                >
+                  {{ tab.label }}
+                </button>
+              </div>
+
+              <div class="relative">
+                <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+                <input
+                  v-model="searchVessel"
+                  type="text"
+                  placeholder="Cari nama kapal, MMSI, IMO, tujuan..."
+                  class="w-full pl-8 pr-2.5 py-1.5 rounded-lg bg-slate-50 dark:bg-[#132623] border border-slate-200 dark:border-slate-800 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#00A99D]"
+                />
+              </div>
+            </div>
+
+            <!-- Spotlight Vessel -->
+            <div
+              v-if="spotlightVessel"
+              class="rounded-lg bg-[#F4FBF9] dark:bg-[#002D29]/65 border border-[#00A99D]/30 p-2.5 space-y-2"
+            >
+              <div class="flex items-start justify-between gap-2">
+                <div class="min-w-0">
+                  <div class="flex flex-wrap items-center gap-1.5">
+                    <span class="px-1.5 py-0.5 rounded bg-[#005851] text-white font-mono text-[10.5px] font-bold">
+                      {{ spotlightVessel.name }}
+                    </span>
+                    <span class="px-1.5 py-0.5 rounded bg-white dark:bg-[#0e1b19] border border-slate-200 dark:border-slate-700 font-mono text-[10px] font-semibold text-slate-700 dark:text-slate-200">
+                      MMSI {{ spotlightVessel.mmsi }}
+                    </span>
+                    <span
+                      v-if="spotlightVessel.inspected_in_sadaya"
+                      class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-emerald-100 dark:bg-emerald-950/60 text-emerald-800 dark:text-emerald-300 text-[9.5px] font-semibold"
+                    >
+                      <CheckCircle2 class="w-2.5 h-2.5" />
+                      Tercatat BKK
+                    </span>
+                  </div>
+                  <p class="text-[11px] font-semibold text-slate-800 dark:text-slate-100 mt-1 truncate">
+                    {{ spotlightVessel.vessel_type }}
+                    <span v-if="spotlightVessel.destination" class="text-slate-500 dark:text-slate-400 font-normal">
+                      &bull; Tujuan: {{ spotlightVessel.destination }}
+                    </span>
+                  </p>
+                </div>
+
+                <span
+                  class="px-1.5 py-0.5 rounded-full text-[9.5px] font-semibold shrink-0 border"
+                  :class="spotlightVessel.in_west_java_corridor
+                    ? 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300 dark:border-teal-800/60'
+                    : 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/40 dark:text-indigo-300 dark:border-indigo-800/60'"
+                >
+                  {{ spotlightVessel.zone_label }}
+                </span>
+              </div>
+
+              <div class="grid grid-cols-3 gap-1.5 text-[10px] tabular-nums">
+                <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
+                  <span class="text-[9px] text-slate-400 block">Kecepatan</span>
+                  <strong class="text-slate-900 dark:text-white">{{ formatKnots(spotlightVessel.speed_kts) }} ({{ spotlightVessel.speed_kmh }} km/j)</strong>
+                </div>
+                <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
+                  <span class="text-[9px] text-slate-400 block">Haluan</span>
+                  <strong class="text-slate-900 dark:text-white">{{ spotlightVessel.course_deg }}&deg; {{ getHeadingCardinal(spotlightVessel.course_deg) }}</strong>
+                </div>
+                <div class="rounded bg-white dark:bg-[#0e1b19] border border-slate-200/80 dark:border-slate-800 px-2 py-1">
+                  <span class="text-[9px] text-slate-400 block">Pel. Terdekat</span>
+                  <strong class="text-[#005851] dark:text-[#5eead4]">
+                    {{ spotlightVessel.nearest_distance_km }} km {{ spotlightVessel.nearest_port_code }}
+                  </strong>
+                </div>
+              </div>
+
+              <div class="flex items-center justify-between gap-2 pt-0.5 text-[10.5px]">
+                <button
+                  type="button"
+                  @click="selectVessel(spotlightVessel, true)"
+                  class="inline-flex items-center gap-1 font-semibold text-[#005851] dark:text-[#5eead4] hover:underline cursor-pointer"
+                >
+                  <Crosshair class="w-3 h-3" />
+                  <span>Fokus di Peta</span>
+                </button>
+                <Link
+                  :href="`/travel-consent/ship?ship_search=${encodeURIComponent(spotlightVessel.name)}`"
+                  class="inline-flex items-center gap-0.5 font-semibold text-slate-600 dark:text-slate-300 hover:text-[#005851] dark:hover:text-[#99CC33]"
+                >
+                  <span>Cek Sanitasi Kapal</span>
+                  <ArrowUpRight class="w-3 h-3" />
+                </Link>
+              </div>
+            </div>
+          </template>
         </div>
 
-        <!-- Live Flights List -->
+        <!-- Scrollable List -->
         <div class="flex-1 min-h-0 flex flex-col">
-          <div v-if="flightError && flights.length === 0" class="rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-3 text-center space-y-2 my-auto">
-            <AlertCircle class="w-5 h-5 text-amber-600 dark:text-amber-400 mx-auto" />
-            <p class="text-[11px] text-amber-800 dark:text-amber-200">{{ flightError }}</p>
-            <button
-              type="button"
-              @click="fetchFlights(true)"
-              class="px-2.5 py-1 rounded-md bg-[#005851] text-white text-[11px] font-semibold cursor-pointer"
-            >
-              Coba Lagi
-            </button>
-          </div>
+          <!-- Flight List View -->
+          <template v-if="activeRadarTab === 'flights'">
+            <div v-if="flightError && flights.length === 0" class="rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-3 text-center space-y-2 my-auto">
+              <AlertCircle class="w-5 h-5 text-amber-600 dark:text-amber-400 mx-auto" />
+              <p class="text-[11px] text-amber-800 dark:text-amber-200">{{ flightError }}</p>
+              <button
+                type="button"
+                @click="fetchFlights(true)"
+                class="px-2.5 py-1 rounded-md bg-[#005851] text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            </div>
 
-          <div v-else-if="isLoadingFlights && flights.length === 0" class="space-y-1.5 py-2">
-            <div v-for="n in 4" :key="n" class="h-11 rounded-lg bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
-          </div>
+            <div v-else-if="isLoadingFlights && flights.length === 0" class="space-y-1.5 py-2">
+              <div v-for="n in 4" :key="n" class="h-11 rounded-lg bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
+            </div>
 
-          <div v-else-if="filteredFlights.length === 0" class="rounded-lg border border-dashed border-slate-200 dark:border-slate-700 p-4 text-center my-auto">
-            <Plane class="w-5 h-5 text-slate-400 mx-auto mb-1" />
-            <p class="text-[11px] text-slate-500 dark:text-slate-400">
-              Tidak ada pesawat yang cocok dengan filter di ruang udara Jawa Barat saat ini.
-            </p>
-          </div>
+            <div v-else-if="filteredFlights.length === 0" class="rounded-lg border border-dashed border-slate-200 dark:border-slate-700 p-4 text-center my-auto">
+              <Plane class="w-5 h-5 text-slate-400 mx-auto mb-1" />
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Tidak ada pesawat yang cocok dengan filter di ruang udara Jawa Barat saat ini.
+              </p>
+            </div>
 
-          <div v-else class="space-y-1 max-h-[225px] overflow-y-auto pr-0.5">
-            <button
-              v-for="flight in filteredFlights"
-              :key="flight.hex || flight.callsign"
-              type="button"
-              @click="selectFlight(flight, true)"
-              class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer"
-              :class="selectedFlightHex === flight.hex
-                ? 'bg-[#E6F7F5] dark:bg-[#00A99D]/20 border-[#00A99D] text-[#004640] dark:text-white'
-                : 'bg-slate-50/75 dark:bg-[#132623] border-slate-200/75 dark:border-slate-800 hover:bg-white dark:hover:bg-[#18312d] text-slate-700 dark:text-slate-200'"
-            >
-              <div class="flex items-center gap-2 min-w-0">
-                <div
-                  class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 border"
-                  :class="flight.phase === 'approach'
-                    ? 'bg-amber-50 border-amber-200 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-300'
-                    : 'bg-sky-50 border-sky-200 text-sky-600 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-300'"
-                >
-                  <Navigation
-                    class="w-3 h-3"
-                    :style="{ transform: `rotate(${Number(flight.track_deg || 0)}deg)` }"
-                  />
-                </div>
-                <div class="min-w-0">
-                  <div class="flex items-center gap-1.5">
-                    <span class="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
-                      {{ flight.callsign }}
-                    </span>
-                    <span v-if="flight.registration" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
-                      {{ flight.registration }}
-                    </span>
-                    <span v-if="flight.aircraft_type" class="text-[9.5px] px-1 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
-                      {{ flight.aircraft_type }}
-                    </span>
+            <div v-else class="space-y-1 max-h-[225px] overflow-y-auto pr-0.5">
+              <button
+                v-for="flight in filteredFlights"
+                :key="flight.hex || flight.callsign"
+                type="button"
+                @click="selectFlight(flight, true)"
+                class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer"
+                :class="selectedFlightHex === flight.hex
+                  ? 'bg-[#E6F7F5] dark:bg-[#00A99D]/20 border-[#00A99D] text-[#004640] dark:text-white'
+                  : 'bg-slate-50/75 dark:bg-[#132623] border-slate-200/75 dark:border-slate-800 hover:bg-white dark:hover:bg-[#18312d] text-slate-700 dark:text-slate-200'"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <div
+                    class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 border"
+                    :class="flight.phase === 'approach'
+                      ? 'bg-amber-50 border-amber-200 text-amber-600 dark:bg-amber-950/50 dark:border-amber-800 dark:text-amber-300'
+                      : 'bg-sky-50 border-sky-200 text-sky-600 dark:bg-sky-950/50 dark:border-sky-800 dark:text-sky-300'"
+                  >
+                    <Navigation
+                      class="w-3 h-3"
+                      :style="{ transform: `rotate(${Number(flight.track_deg || 0)}deg)` }"
+                    />
                   </div>
-                  <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                    {{ flight.airline || flight.aircraft_desc || 'Penerbangan Sipil' }} &bull; {{ flight.nearest_distance_km }} km ke {{ flight.nearest_airport_code }}
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-mono text-[11px] font-bold text-slate-900 dark:text-white">
+                        {{ flight.callsign }}
+                      </span>
+                      <span v-if="flight.registration" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">
+                        {{ flight.registration }}
+                      </span>
+                      <span v-if="flight.aircraft_type" class="text-[9.5px] px-1 rounded bg-slate-200/70 dark:bg-slate-800 text-slate-600 dark:text-slate-300 font-mono">
+                        {{ flight.aircraft_type }}
+                      </span>
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {{ flight.airline || flight.aircraft_desc || 'Penerbangan Sipil' }} &bull; {{ flight.nearest_distance_km }} km ke {{ flight.nearest_airport_code }}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <div class="text-right font-mono tabular-nums shrink-0">
-                <div class="text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
-                  {{ formatAltitudeFt(flight.altitude_ft, flight.on_ground) }}
+                <div class="text-right font-mono tabular-nums shrink-0">
+                  <div class="text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
+                    {{ formatAltitudeFt(flight.altitude_ft, flight.on_ground) }}
+                  </div>
+                  <div class="text-[9.5px] text-slate-500 dark:text-slate-400">
+                    {{ formatSpeedKmh(flight.ground_speed_kmh, flight.ground_speed_kts) }}
+                  </div>
                 </div>
-                <div class="text-[9.5px] text-slate-500 dark:text-slate-400">
-                  {{ formatSpeedKmh(flight.ground_speed_kmh, flight.ground_speed_kts) }}
+              </button>
+            </div>
+          </template>
+
+          <!-- Vessel List View -->
+          <template v-else>
+            <div v-if="vesselError && vessels.length === 0" class="rounded-lg border border-amber-200 dark:border-amber-800/60 bg-amber-50/70 dark:bg-amber-950/30 p-3 text-center space-y-2 my-auto">
+              <AlertCircle class="w-5 h-5 text-amber-600 dark:text-amber-400 mx-auto" />
+              <p class="text-[11px] text-amber-800 dark:text-amber-200">{{ vesselError }}</p>
+              <button
+                type="button"
+                @click="fetchVessels(true)"
+                class="px-2.5 py-1 rounded-md bg-[#005851] text-white text-[11px] font-semibold cursor-pointer"
+              >
+                Tarik Data AIS
+              </button>
+            </div>
+
+            <div v-else-if="isLoadingVessels && vessels.length === 0" class="space-y-1.5 py-2 text-center">
+              <div v-for="n in 3" :key="n" class="h-11 rounded-lg bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
+              <p class="text-[10px] text-slate-400">Menghubungkan stream AISStream Laut Jawa (~20 detik)...</p>
+            </div>
+
+            <div v-else-if="filteredVessels.length === 0" class="rounded-lg border border-dashed border-slate-200 dark:border-slate-700 p-4 text-center my-auto space-y-1.5">
+              <Ship class="w-5 h-5 text-slate-400 mx-auto" />
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Belum ada sinyal kapal AIS yang tertangkap oleh stasiun komunitas di area filter ini.
+              </p>
+              <p class="text-[10px] text-slate-400 dark:text-slate-500">
+                Cakupan gratis AISStream bergantung pada receiver sukarelawan pesisir Laut Jawa.
+              </p>
+            </div>
+
+            <div v-else class="space-y-1 max-h-[225px] overflow-y-auto pr-0.5">
+              <button
+                v-for="vessel in filteredVessels"
+                :key="vessel.mmsi"
+                type="button"
+                @click="selectVessel(vessel, true)"
+                class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border text-left transition-colors cursor-pointer"
+                :class="selectedVesselMmsi === vessel.mmsi
+                  ? 'bg-[#E6F7F5] dark:bg-[#00A99D]/20 border-[#00A99D] text-[#004640] dark:text-white'
+                  : 'bg-slate-50/75 dark:bg-[#132623] border-slate-200/75 dark:border-slate-800 hover:bg-white dark:hover:bg-[#18312d] text-slate-700 dark:text-slate-200'"
+              >
+                <div class="flex items-center gap-2 min-w-0">
+                  <div
+                    class="w-6 h-6 rounded-md flex items-center justify-center shrink-0 border"
+                    :class="vessel.in_west_java_corridor
+                      ? 'bg-teal-50 border-teal-200 text-teal-600 dark:bg-teal-950/50 dark:border-teal-800 dark:text-teal-300'
+                      : 'bg-indigo-50 border-indigo-200 text-indigo-600 dark:bg-indigo-950/50 dark:border-indigo-800 dark:text-indigo-300'"
+                  >
+                    <Navigation
+                      class="w-3 h-3"
+                      :style="{ transform: `rotate(${Number(vessel.course_deg || 0)}deg)` }"
+                    />
+                  </div>
+                  <div class="min-w-0">
+                    <div class="flex items-center gap-1.5">
+                      <span class="font-mono text-[11px] font-bold text-slate-900 dark:text-white truncate">
+                        {{ vessel.name }}
+                      </span>
+                      <span class="text-[9.5px] font-mono text-slate-500 dark:text-slate-400">
+                        {{ vessel.mmsi }}
+                      </span>
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                      {{ vessel.vessel_type }} &bull; {{ vessel.nearest_distance_km }} km ke {{ vessel.nearest_port_code }} &bull; {{ formatSeenMinutesAgo(vessel.seen_ago_min) }}
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </button>
-          </div>
+
+                <div class="text-right font-mono tabular-nums shrink-0">
+                  <div class="text-[10.5px] font-bold text-slate-800 dark:text-slate-100">
+                    {{ formatKnots(vessel.speed_kts) }}
+                  </div>
+                  <div class="text-[9.5px] text-slate-500 dark:text-slate-400">
+                    {{ vessel.course_deg }}&deg; {{ getHeadingCardinal(vessel.course_deg) }}
+                  </div>
+                </div>
+              </button>
+            </div>
+          </template>
         </div>
       </div>
     </div>

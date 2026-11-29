@@ -8,6 +8,9 @@ use Illuminate\Support\Facades\Schedule;
 // Automatic Background Synchronization for Simply (CI4) Database
 Schedule::command('simply:auto-sync')->everyMinute()->withoutOverlapping();
 
+// Collect live AIS vessel traffic over Sunda Strait & Java Sea (runs every 2 minutes when API key set)
+Schedule::command('ais:collect-java-sea --duration=26')->everyTwoMinutes()->withoutOverlapping();
+
 // Daily audit log retention & backup cleanup maintenance
 Schedule::command('activitylog:clean --days=180')->dailyAt('02:30')->withoutOverlapping();
 Schedule::command('backup:clean')->dailyAt('03:00')->withoutOverlapping();

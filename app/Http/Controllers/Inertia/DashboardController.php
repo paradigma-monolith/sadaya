@@ -10,6 +10,7 @@ use App\Models\KantorWilker;
 use App\Models\LoginHistory;
 use App\Models\ShipSanitationInspection;
 use App\Models\User;
+use App\Services\JavaSeaAisRadarService;
 use App\Services\SinkarkesDashboardService;
 use App\Services\WestJavaFlightRadarService;
 use App\Support\DashboardCache;
@@ -315,6 +316,15 @@ class DashboardController extends Controller
     {
         $forceRefresh = $request->boolean('refresh');
         return response()->json($flightRadar->getLiveFlights($forceRefresh));
+    }
+
+    /**
+     * Return cached live AIS vessels across Sunda Strait & Java Sea from AISStream.
+     */
+    public function vesselRadar(Request $request, JavaSeaAisRadarService $vesselRadar): JsonResponse
+    {
+        $forceRefresh = $request->boolean('refresh');
+        return response()->json($vesselRadar->getLiveVessels($forceRefresh));
     }
 
     /**
