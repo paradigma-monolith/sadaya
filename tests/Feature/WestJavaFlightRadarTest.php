@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\AircraftSanitationInspection;
+use App\Models\ShipHealthSurveillance;
 use App\Models\ShipSanitationInspection;
 use App\Models\User;
 use App\Services\JavaSeaAisRadarService;
@@ -63,6 +64,18 @@ class WestJavaFlightRadarTest extends TestCase
                         'baro_rate' => -600,
                     ],
                     [
+                        'hex' => '76cd01',
+                        'flight' => 'SIA952  ',
+                        'r' => '9V-SJH',
+                        't' => 'A359',
+                        'desc' => 'AIRBUS A-350-900',
+                        'lat' => -6.45,
+                        'lon' => 107.85,
+                        'alt_baro' => 33000,
+                        'gs' => 475,
+                        'track' => 132,
+                    ],
+                    [
                         // Outside West Java (East Java) - must be excluded
                         'hex' => '8a9999',
                         'flight' => 'LNI999',
@@ -81,12 +94,17 @@ class WestJavaFlightRadarTest extends TestCase
 
         $res->assertOk()
             ->assertJsonPath('provider', 'adsb.fi')
-            ->assertJsonPath('stats.total', 1)
+            ->assertJsonPath('stats.total', 2)
+            ->assertJsonPath('stats.domestic', 1)
+            ->assertJsonPath('stats.international', 1)
             ->assertJsonPath('flights.0.callsign', 'GIA172')
+            ->assertJsonPath('flights.0.scope', 'domestic')
             ->assertJsonPath('flights.0.registration', 'PK-GFM')
             ->assertJsonPath('flights.0.airline', 'Garuda Indonesia')
             ->assertJsonPath('flights.0.nearest_airport_code', 'BDO')
-            ->assertJsonPath('flights.0.inspected_in_sadaya', true);
+            ->assertJsonPath('flights.0.inspected_in_sadaya', true)
+            ->assertJsonPath('flights.1.callsign', 'SIA952')
+            ->assertJsonPath('flights.1.scope', 'international');
     }
 
     public function test_flight_radar_falls_back_to_adsb_lol_and_opensky_when_primary_fails(): void
@@ -182,6 +200,53 @@ class WestJavaFlightRadarTest extends TestCase
                 ->assertJsonPath('vessels.0.name', 'KM PATIMBAN SEJAHTERA')
                 ->assertJsonPath('vessels.0.nearest_port_code', 'PTB')
                 ->assertJsonPath('vessels.0.inspected_in_sadaya', true);
+        } finally {
+            if ($backup !== null) {
+                file_put_contents($snapshotPath, $backup);
+            } elseif (is_file($snapshotPath)) {
+                @unlink($snapshotPath);
+            }
+        }
+    }
+
+    public function test_vessel_radar_merges_recent_tangkap_port_arrivals_with_offshore_coordinates(): void
+    {
+        ShipHealthSurveillance::create([
+            'registration_no' => 'BKK-MDH-TEST-99',
+            'nama_kapal' => 'MV SAMUDERA RAYA',
+            'datang_dari' => 'Singapura',
+            'origin_country' => 'Singapore',
+            'pelabuhan' => 'Pelabuhan Patimban',
+            'gross_tonnage' => 18500,
+            'jml_crew' => 24,
+            'kategori' => 'luar_negeri',
+            'kresiko' => 'Merah',
+            'status_verifikasi' => 'pending',
+            'tanggal_kedatangan' => '2026-11-29',
+        ]);
+
+        config(['services.aisstream.key' => 'test-ais-key']);
+        $snapshotPath = app(JavaSeaAisRadarService::class)->snapshotPath();
+        $backup = is_file($snapshotPath) ? file_get_contents($snapshotPath) : null;
+
+        try {
+            @mkdir(dirname($snapshotPath), 0775, true);
+            file_put_contents($snapshotPath, json_encode([
+                'provider' => 'AISStream',
+                'collected_unix' => time(),
+                'vessels' => [],
+            ]));
+
+            $res = $this->actingAs($this->admin)->getJson('/dashboard/vessel-radar');
+
+            $res->assertOk()
+                ->assertJsonPath('stats.total', 1)
+                ->assertJsonPath('stats.port_mdh', 1)
+                ->assertJsonPath('stats.high_risk', 1)
+                ->assertJsonPath('vessels.0.name', 'MV SAMUDERA RAYA')
+                ->assertJsonPath('vessels.0.source_type', 'tangkap_mdh')
+                ->assertJsonPath('vessels.0.risk_level', 'merah')
+                ->assertJsonPath('vessels.0.nearest_port_code', 'PTB');
         } finally {
             if ($backup !== null) {
                 file_put_contents($snapshotPath, $backup);

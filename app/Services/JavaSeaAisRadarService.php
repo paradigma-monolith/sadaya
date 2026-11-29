@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Models\ShipHealthSurveillance;
 use App\Models\ShipSanitationInspection;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
@@ -94,9 +95,18 @@ class JavaSeaAisRadarService
         $collectedUnix = (int) ($raw['collected_unix'] ?? 0);
         $error = ! empty($raw['error']) ? (string) $raw['error'] : null;
 
-        $enriched = $this->enrichVessels($rawVessels);
+        $aisVessels = $this->enrichVessels($rawVessels);
+        $existingNames = [];
+        foreach ($aisVessels as $av) {
+            $norm = strtoupper(preg_replace('/\s+/', ' ', trim((string) ($av['name'] ?? ''))));
+            if ($norm !== '') {
+                $existingNames[$norm] = true;
+            }
+        }
+        $portVessels = $this->loadRecentTangkapPortVessels($existingNames);
+        $merged = array_merge($aisVessels, $portVessels);
 
-        return $this->buildPayload($enriched, true, $error, $collectedUnix);
+        return $this->buildPayload($merged, true, $error, $collectedUnix);
     }
 
     public function snapshotPath(): string
@@ -156,6 +166,9 @@ class JavaSeaAisRadarService
                 'mmsi' => $mmsi,
                 'imo' => $imo !== '' ? $imo : null,
                 'name' => $name !== '' ? $name : "Kapal {$mmsi}",
+                'source_type' => 'ais_live',
+                'source_label' => 'AIS Live',
+                'risk_level' => 'normal',
                 'callsign' => ! empty($v['callsign']) ? trim((string) $v['callsign']) : null,
                 'destination' => ! empty($v['destination']) ? trim((string) $v['destination']) : null,
                 'vessel_type' => $this->resolveShipTypeLabel(isset($v['ship_type_code']) ? (int) $v['ship_type_code'] : null),
@@ -259,14 +272,20 @@ class JavaSeaAisRadarService
 
     protected function buildPayload(array $vessels, bool $configured, ?string $error, int $collectedUnix): array
     {
-        $corridorCount = count(array_filter($vessels, fn (array $v) => $v['in_west_java_corridor']));
+        $corridorCount = count(array_filter($vessels, fn (array $v) => ! empty($v['in_west_java_corridor'])));
+        $aisLiveCount = count(array_filter($vessels, fn (array $v) => ($v['source_type'] ?? 'ais_live') === 'ais_live'));
+        $portMdhCount = count(array_filter($vessels, fn (array $v) => ($v['source_type'] ?? '') === 'tangkap_mdh'));
+        $highRiskCount = count(array_filter($vessels, fn (array $v) => in_array(strtolower((string) ($v['risk_level'] ?? '')), ['merah', 'kuning', 'high'], true)));
 
         return [
             'vessels' => $vessels,
             'stats' => [
                 'total' => count($vessels),
+                'ais_live' => $aisLiveCount,
+                'port_mdh' => $portMdhCount,
                 'west_java_corridor' => $corridorCount,
                 'java_sea' => max(0, count($vessels) - $corridorCount),
+                'high_risk' => $highRiskCount,
             ],
             'provider' => 'AISStream',
             'configured' => $configured,
@@ -275,5 +294,151 @@ class JavaSeaAisRadarService
                 ? Carbon::createFromTimestamp($collectedUnix, 'Asia/Jakarta')->format('H:i:s').' WIB'
                 : null,
         ];
+    }
+
+    /**
+     * Load recent TANGKAP port arrival declarations placed at offshore anchorage zones around Wilker ports.
+     */
+    protected function loadRecentTangkapPortVessels(array $existingNames): array
+    {
+        try {
+            if (! Schema::hasTable('ship_health_surveillances')) {
+                return [];
+            }
+
+            $rows = ShipHealthSurveillance::query()
+                ->select([
+                    'id',
+                    'registration_no',
+                    'nama_kapal',
+                    'datang_dari',
+                    'origin_country',
+                    'pelabuhan',
+                    'gross_tonnage',
+                    'jml_crew',
+                    'kategori',
+                    'kresiko',
+                    'status_verifikasi',
+                    'tanggal_kedatangan',
+                    'created_at',
+                ])
+                ->orderByDesc('tanggal_kedatangan')
+                ->orderByDesc('id')
+                ->limit(40)
+                ->get();
+
+            $seenNames = $existingNames;
+            $portCounters = [];
+            $vessels = [];
+
+            foreach ($rows as $row) {
+                $name = trim((string) ($row->nama_kapal ?? ''));
+                if ($name === '') {
+                    continue;
+                }
+                $normName = strtoupper(preg_replace('/\s+/', ' ', $name));
+                if (isset($seenNames[$normName])) {
+                    continue;
+                }
+                $seenNames[$normName] = true;
+
+                $portCode = $this->resolvePortCode((string) ($row->pelabuhan ?? ''));
+                $portMeta = self::PORTS[$portCode] ?? self::PORTS['CBN'];
+                $slotIdx = $portCounters[$portCode] ?? 0;
+                $portCounters[$portCode] = $slotIdx + 1;
+                [$lat, $lng] = $this->anchorageCoordinates($portCode, $slotIdx);
+
+                $riskRaw = strtolower(trim((string) ($row->kresiko ?? 'hijau')));
+                $riskLevel = str_contains($riskRaw, 'merah')
+                    ? 'merah'
+                    : (str_contains($riskRaw, 'kuning') ? 'kuning' : 'hijau');
+
+                $arrivalDate = $row->tanggal_kedatangan
+                    ? Carbon::parse($row->tanggal_kedatangan)->format('d M Y')
+                    : ($row->created_at ? Carbon::parse($row->created_at)->format('d M Y') : null);
+
+                $vessels[] = [
+                    'mmsi' => 'MDH-'.$row->id,
+                    'imo' => null,
+                    'name' => $name,
+                    'source_type' => 'tangkap_mdh',
+                    'source_label' => 'MDH Pelabuhan',
+                    'registration_no' => $row->registration_no,
+                    'surveillance_id' => $row->id,
+                    'origin' => trim((string) ($row->datang_dari ?: $row->origin_country ?: '-')),
+                    'callsign' => null,
+                    'destination' => $portMeta['name'],
+                    'vessel_type' => ucfirst(strtolower(trim((string) ($row->kategori ?: 'Kapal Niaga')))),
+                    'gross_tonnage' => (int) ($row->gross_tonnage ?? 0),
+                    'crew_count' => (int) ($row->jml_crew ?? 0),
+                    'risk_level' => $riskLevel,
+                    'verification_status' => $row->status_verifikasi ?: 'pending',
+                    'arrival_date' => $arrivalDate,
+                    'lat' => round($lat, 5),
+                    'lng' => round($lng, 5),
+                    'speed_kts' => 0.0,
+                    'speed_kmh' => 0,
+                    'course_deg' => 0,
+                    'heading_deg' => 0,
+                    'nearest_port_code' => $portCode,
+                    'nearest_port_name' => $portMeta['name'],
+                    'nearest_distance_km' => 3,
+                    'in_west_java_corridor' => true,
+                    'zone_label' => 'Pelabuhan '.$portCode,
+                    'inspected_in_sadaya' => true,
+                    'seen_ago_min' => 0,
+                    'updated_unix' => $row->created_at ? Carbon::parse($row->created_at)->timestamp : time(),
+                ];
+
+                if (count($vessels) >= 16) {
+                    break;
+                }
+            }
+
+            return $vessels;
+        } catch (\Throwable $e) {
+            return [];
+        }
+    }
+
+    protected function resolvePortCode(string $pelabuhan): string
+    {
+        $hay = strtolower($pelabuhan);
+        if (str_contains($hay, 'patimban') || str_contains($hay, 'subang')) {
+            return 'PTB';
+        }
+        if (str_contains($hay, 'indramayu')) {
+            return 'IDM';
+        }
+        if (str_contains($hay, 'pelabuhanratu') || str_contains($hay, 'pelabuharatu') || str_contains($hay, 'sukabumi')) {
+            return 'PLR';
+        }
+        return 'CBN';
+    }
+
+    protected function anchorageCoordinates(string $portCode, int $idx): array
+    {
+        $ring = intdiv($idx, 4);
+        $slot = $idx % 4;
+        $base = self::PORTS[$portCode] ?? self::PORTS['CBN'];
+
+        return match ($portCode) {
+            'PTB' => [
+                $base['lat'] + 0.022 + ($ring * 0.010),
+                $base['lng'] + (($slot - 1.5) * 0.012),
+            ],
+            'IDM' => [
+                $base['lat'] + 0.022 + ($ring * 0.010),
+                $base['lng'] + 0.012 + (($slot - 1.5) * 0.012),
+            ],
+            'PLR' => [
+                $base['lat'] - 0.012 - ($ring * 0.008),
+                $base['lng'] - 0.024 - ($slot * 0.010),
+            ],
+            default => [
+                $base['lat'] + (($slot - 1.5) * 0.010),
+                $base['lng'] + 0.024 + ($ring * 0.010),
+            ],
+        };
     }
 }

@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
-import { Plane, Ship, Stethoscope, Pill } from 'lucide-vue-next';
+import { router } from '@inertiajs/vue3';
+import { Plane, Ship, Stethoscope, Pill, Anchor } from 'lucide-vue-next';
 
 const props = defineProps({
   selectedModuleKey: { type: String, required: true },
@@ -8,13 +9,28 @@ const props = defineProps({
   aircraftStats: { type: Object, required: true },
   shipStats: { type: Object, required: true },
   medicalStats: { type: Object, required: true },
+  tangkapStats: {
+    type: Object,
+    default: () => ({ total: 0, period: 0, pending: 0, risk_red: 0, risk_yellow: 0 }),
+  },
 });
 
 const emit = defineEmits(['toggle-module']);
 
+const handleCardClick = (card) => {
+  if (card.navigateTo) {
+    router.visit(card.navigateTo);
+    return;
+  }
+  emit('toggle-module', card.key);
+};
+
 const cards = computed(() => {
   const shipTotal = props.shipStats.total || 0;
   const shipProgress = shipTotal > 0 ? Math.max(15, Math.round((props.shipStats.sscec / shipTotal) * 100)) : 75;
+  const tangkapTotal = Number(props.tangkapStats?.total || 0);
+  const tangkapRisk = Number(props.tangkapStats?.risk_red || 0) + Number(props.tangkapStats?.risk_yellow || 0);
+  const tangkapCleanPct = tangkapTotal > 0 ? Math.max(15, Math.round(((tangkapTotal - tangkapRisk) / tangkapTotal) * 100)) : 90;
 
   return [
     {
@@ -93,22 +109,42 @@ const cards = computed(() => {
       idleHoverClass: 'hover:border-[#00A99D]/70',
       iconWrapClass: 'bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#5eead4]',
     },
+    {
+      key: 'tangkap',
+      title: 'Kedatangan Kapal',
+      icon: Anchor,
+      navigateTo: '/ship-surveillance',
+      badge: `${props.tangkapStats?.period || 0} / 30h`,
+      badgeClass: 'bg-teal-50 dark:bg-teal-950/60 text-[#005851] dark:text-teal-300',
+      value: tangkapTotal,
+      unit: 'mdh',
+      leftDetail: `${props.tangkapStats?.pending || 0} Proses`,
+      leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
+      rightDetail: `${tangkapRisk} Risiko`,
+      rightDetailClass: tangkapRisk > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400 dark:text-slate-500',
+      progress: tangkapCleanPct,
+      barClass: 'bg-gradient-to-r from-[#007D74] to-[#14b8a6]',
+      accentClass: 'from-[#007D74] via-[#14b8a6] to-[#5eead4]',
+      activeClass: 'border-[#00A99D] ring-1 ring-[#00A99D] bg-[#F4FBF9] dark:bg-[#0b2825] shadow-md',
+      idleHoverClass: 'hover:border-[#00A99D]/70',
+      iconWrapClass: 'bg-teal-50 dark:bg-teal-950/50 text-[#005851] dark:text-teal-300',
+    },
   ];
 });
 </script>
 
 <template>
   <!-- ========================================================================= -->
-  <!-- 4 CLINICAL SERVICE KPI CARDS (ENTERPRISE COMPACT)                         -->
+  <!-- 5 CLINICAL & MARITIME SURVEILLANCE KPI CARDS (COMPACT)                    -->
   <!-- ========================================================================= -->
-  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 font-sans">
+  <div class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-5 gap-3 font-sans">
     <button
       v-for="card in cards"
       :key="card.key"
       type="button"
-      @click="emit('toggle-module', card.key)"
-      :aria-pressed="selectedModuleKey === card.key"
-      :title="`Klik untuk memfilter live feed modul ${card.title}`"
+      @click="handleCardClick(card)"
+      :aria-pressed="!card.navigateTo && selectedModuleKey === card.key"
+      :title="card.navigateTo ? `Buka modul ${card.title}` : `Klik untuk memfilter live feed modul ${card.title}`"
       class="relative overflow-hidden w-full text-left rounded-xl p-3 pt-3.5 transition-all duration-200 cursor-pointer border shadow-[0_1px_2px_rgba(15,23,42,0.03)] hover:-translate-y-0.5 hover:shadow-md group"
       :class="selectedModuleKey === card.key
         ? card.activeClass

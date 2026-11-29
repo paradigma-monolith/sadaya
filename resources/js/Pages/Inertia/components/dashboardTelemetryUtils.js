@@ -5,7 +5,7 @@
 
 export const DASHBOARD_VIEW_MODE_STORAGE_KEY = 'sadaya:dashboard_view_mode:v1';
 
-const ALLOWED_DASHBOARD_VIEW_MODES = ['all', 'sinkarkes', 'geospatial'];
+const ALLOWED_DASHBOARD_VIEW_MODES = ['all', 'sinkarkes', 'geospatial', 'analytics'];
 
 const MODULE_LABELS = {
     aircraft: 'Sanitasi Pesawat',
@@ -13,6 +13,7 @@ const MODULE_LABELS = {
     alat: 'Alkes P3K',
     obat: 'Obat P3K',
     jenazah: 'Izin Angkut Jenazah',
+    tangkap: 'Kedatangan Kapal (TANGKAP)',
 };
 
 /**

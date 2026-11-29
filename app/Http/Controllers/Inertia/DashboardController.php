@@ -8,6 +8,7 @@ use App\Models\FlightMedicalInspection;
 use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
 use App\Models\LoginHistory;
+use App\Models\ShipHealthSurveillance;
 use App\Models\ShipSanitationInspection;
 use App\Models\User;
 use App\Services\JavaSeaAisRadarService;
@@ -660,6 +661,38 @@ class DashboardController extends Controller
 
         $totalUsers = User::count();
 
+        $tangkapStats = [
+            'total' => 0,
+            'period' => 0,
+            'pending' => 0,
+            'risk_red' => 0,
+            'risk_yellow' => 0,
+        ];
+        if (Schema::hasTable('ship_health_surveillances')) {
+            $tangkapBase = ShipHealthSurveillance::query();
+            $tangkapStats = [
+                'total' => (clone $tangkapBase)->count(),
+                'period' => (clone $tangkapBase)
+                    ->where(function ($q) use ($periodStart): void {
+                        $q->whereDate('tanggal_kedatangan', '>=', $periodStart->toDateString())
+                            ->orWhere(function ($sub) use ($periodStart): void {
+                                $sub->whereNull('tanggal_kedatangan')
+                                    ->where('created_at', '>=', $periodStart->copy()->startOfDay());
+                            });
+                    })
+                    ->count(),
+                'pending' => (clone $tangkapBase)
+                    ->whereIn('status_verifikasi', ['pending', 'submitted', 'menunggu'])
+                    ->count(),
+                'risk_red' => (clone $tangkapBase)
+                    ->whereRaw('LOWER(kresiko) LIKE ?', ['%merah%'])
+                    ->count(),
+                'risk_yellow' => (clone $tangkapBase)
+                    ->whereRaw('LOWER(kresiko) LIKE ?', ['%kuning%'])
+                    ->count(),
+            ];
+        }
+
         return [
             'period' => [
                 'days' => $periodDays,
@@ -672,6 +705,7 @@ class DashboardController extends Controller
             'aircraft_stats' => $aircraftStats,
             'ship_stats' => $shipStats,
             'medical_stats' => $medicalStats,
+            'tangkap_stats' => $tangkapStats,
             'trend' => $trend,
             'offices' => $officeStats,
             'unassigned' => $unassigned,

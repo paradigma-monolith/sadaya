@@ -83,6 +83,10 @@ const props = defineProps({
     type: Object,
     default: () => ({ total: 0, alat: 0, obat: 0, embarkasi: [] }),
   },
+  tangkap_stats: {
+    type: Object,
+    default: () => ({ total: 0, period: 0, pending: 0, risk_red: 0, risk_yellow: 0 }),
+  },
   trend: {
     type: Object,
     default: () => ({ dates: [], iso: [], aircraft: [], ship: [], alat: [], obat: [], total: [] }),
@@ -555,21 +559,30 @@ onUnmounted(() => {
               </button>
               <button
                 type="button"
+                @click="dashboardViewMode = 'geospatial'"
+                class="px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1"
+                :class="dashboardViewMode === 'geospatial' ? 'bg-[#00A99D] text-white shadow-[0_0_12px_rgba(0,169,157,0.35)]' : 'text-slate-300 hover:text-white'"
+              >
+                <Globe class="w-3 h-3 text-[#99DFD6]" />
+                <span>Fokus Radar</span>
+              </button>
+              <button
+                type="button"
+                @click="dashboardViewMode = 'analytics'"
+                class="px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1"
+                :class="dashboardViewMode === 'analytics' ? 'bg-[#00A99D] text-white shadow-[0_0_12px_rgba(0,169,157,0.35)]' : 'text-slate-300 hover:text-white'"
+              >
+                <ChartLine class="w-3 h-3 text-[#99DFD6]" />
+                <span>Analitik</span>
+              </button>
+              <button
+                type="button"
                 @click="dashboardViewMode = 'sinkarkes'"
                 class="px-2.5 py-1 rounded-md transition-all cursor-pointer flex items-center gap-1"
                 :class="dashboardViewMode === 'sinkarkes' ? 'bg-[#00A99D] text-white shadow-[0_0_12px_rgba(0,169,157,0.35)]' : 'text-slate-300 hover:text-white'"
               >
                 <BarChart3 class="w-3 h-3 text-[#99CC33]" />
                 <span>SINKARKES</span>
-              </button>
-              <button
-                type="button"
-                @click="dashboardViewMode = 'geospatial'"
-                class="px-2.5 py-1 rounded-md transition-all cursor-pointer inline-flex items-center gap-1"
-                :class="dashboardViewMode === 'geospatial' ? 'bg-[#00A99D] text-white shadow-[0_0_12px_rgba(0,169,157,0.35)]' : 'text-slate-300 hover:text-white'"
-              >
-                <Globe class="w-3 h-3 text-[#99DFD6]" />
-                <span>Peta</span>
               </button>
             </div>
 
@@ -619,6 +632,11 @@ onUnmounted(() => {
               <strong>{{ kpi.compliance_rate || 0 }}%</strong>
             </span>
 
+            <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-500/15 border border-teal-400/35 text-teal-100">
+              <span class="opacity-75">TANGKAP 30H</span>
+              <strong class="text-white">{{ tangkap_stats.period || 0 }}</strong>
+            </span>
+
             <span
               v-if="activeMapNode"
               class="hidden sm:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 border border-white/15 text-slate-100 font-sans text-[10.5px]"
@@ -663,22 +681,11 @@ onUnmounted(() => {
         </div>
       </div>
 
-      <!-- 4 CLINICAL SERVICE KPI CARDS -->
-      <DashboardKpiDeck
-        v-if="dashboardViewMode !== 'sinkarkes'"
-        :selected-module-key="selectedModuleKey"
-        :kpi="kpi"
-        :aircraft-stats="aircraft_stats"
-        :ship-stats="ship_stats"
-        :medical-stats="medical_stats"
-        @toggle-module="(key) => (selectedModuleKey = selectedModuleKey === key ? 'all' : key)"
-      />
-
       <!-- ========================================================================= -->
-      <!-- CENTERPIECE: GEOSPATIAL COMMAND CENTER (Lazy Component + Async MapLibre)  -->
+      <!-- HERO: RADAR & MAP SURVEILLANCE COMMAND CENTER (ABOVE THE FOLD)            -->
       <!-- ========================================================================= -->
       <GeospatialDeck
-        v-if="dashboardViewMode !== 'sinkarkes'"
+        v-if="dashboardViewMode === 'all' || dashboardViewMode === 'geospatial'"
         ref="geospatialDeckRef"
         :bkk-map-markers="bkkMapMarkers"
         :selected-office="selectedOffice"
@@ -689,10 +696,23 @@ onUnmounted(() => {
         @jump-pending="jumpToPendingInspections"
       />
 
+      <!-- 5 CLINICAL & MARITIME SURVEILLANCE KPI CARDS -->
+      <DashboardKpiDeck
+        v-if="dashboardViewMode === 'all' || dashboardViewMode === 'analytics'"
+        :selected-module-key="selectedModuleKey"
+        :kpi="kpi"
+        :aircraft-stats="aircraft_stats"
+        :ship-stats="ship_stats"
+        :medical-stats="medical_stats"
+        :tangkap-stats="tangkap_stats"
+        @toggle-module="(key) => (selectedModuleKey = selectedModuleKey === key ? 'all' : key)"
+      />
+
       <!-- ========================================================================= -->
-      <!-- MULTI-RADAR & WILKER TELEMETRY DECK (Lazy Component)                      -->
+      <!-- MULTI-RADAR & WILKER TELEMETRY DECK (Dedicated Analytics Mode)            -->
       <!-- ========================================================================= -->
       <RadarTelemetryDeck
+        v-if="dashboardViewMode === 'analytics'"
         :offices-list="officesList"
         :filtered-offices="filteredOffices"
         :selected-office="selectedOffice"
@@ -707,14 +727,9 @@ onUnmounted(() => {
       />
 
       <!-- ========================================================================= -->
-      <!-- INTEGRATED SINKARKES EXECUTIVE SUMMARY, CHARTS & TABLES (Lazy Component)  -->
-      <!-- ========================================================================= -->
-      <SinkarkesSection v-if="dashboardViewMode !== 'geospatial'" :sinkarkes="sinkarkes" />
-
-      <!-- ========================================================================= -->
       <!-- ANALYTICS COCKPIT: DYNAMIC TREND + OPERATIONAL RISK FOCUS                 -->
       <!-- ========================================================================= -->
-      <div v-if="dashboardViewMode !== 'sinkarkes'" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 font-sans">
+      <div v-if="dashboardViewMode === 'all' || dashboardViewMode === 'analytics'" class="grid grid-cols-1 lg:grid-cols-12 gap-3.5 font-sans">
         
         <!-- 30-Day Trend Multi-Series ECharts (7 Cols) -->
         <div class="lg:col-span-7 clinical-surface p-4 flex flex-col justify-between">
@@ -852,10 +867,44 @@ onUnmounted(() => {
       </div>
 
       <!-- ========================================================================= -->
+      <!-- SINKARKES: COMPACT SUMMARY STRIP IN 'ALL' MODE OR FULL IN 'SINKARKES'     -->
+      <!-- ========================================================================= -->
+      <div
+        v-if="dashboardViewMode === 'all'"
+        class="clinical-surface px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-xs font-sans"
+      >
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#5eead4] flex items-center justify-center shrink-0">
+            <BarChart3 class="w-4 h-4" />
+          </div>
+          <div class="min-w-0">
+            <h3 class="text-xs sm:text-sm font-bold text-slate-900 dark:text-slate-100 truncate">
+              Ringkasan Eksekutif SINKARKES {{ sinkarkes?.year || 2026 }}
+            </h3>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 tabular-nums truncate">
+              Kepatuhan Balai: <strong class="text-[#005851] dark:text-[#5eead4]">{{ sinkarkes?.kpi?.compliance_rate || 0 }}%</strong>
+              &bull; Total Alat Angkut: <strong>{{ Number(sinkarkes?.kpi?.total_transport || 0).toLocaleString('id-ID') }}</strong>
+              &bull; Dokumen Terbit: <strong>{{ Number(sinkarkes?.kpi?.total_documents || 0).toLocaleString('id-ID') }}</strong>
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          @click="dashboardViewMode = 'sinkarkes'"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#005851] hover:bg-[#004640] text-white text-[11px] font-semibold cursor-pointer transition-colors shrink-0"
+        >
+          <BarChart3 class="w-3.5 h-3.5 text-[#99CC33]" />
+          <span>Buka Analitik SINKARKES</span>
+        </button>
+      </div>
+
+      <SinkarkesSection v-if="dashboardViewMode === 'sinkarkes'" :sinkarkes="sinkarkes" />
+
+      <!-- ========================================================================= -->
       <!-- COMPACT LIVE FEED & AUDIT TRAIL TABLE (Lazy Component)                    -->
       <!-- ========================================================================= -->
       <div
-        v-if="dashboardViewMode !== 'sinkarkes'"
+        v-if="dashboardViewMode === 'all' || dashboardViewMode === 'analytics'"
         ref="liveFeedWrapRef"
         class="scroll-mt-16"
       >

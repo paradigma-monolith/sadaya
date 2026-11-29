@@ -3,6 +3,7 @@ import { ref, shallowRef, onMounted, onUnmounted, watch } from 'vue';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useSidebar } from '@/composables/useSidebar';
+import { buildCirclePolygonCoords, projectDestinationPoint } from '../Pages/Inertia/components/flightRadarUtils';
 
 const { isCollapsed, isOpen } = useSidebar();
 
@@ -26,6 +27,22 @@ const props = defineProps({
   selectedVesselMmsi: {
     type: String,
     default: '',
+  },
+  showFlights: {
+    type: Boolean,
+    default: true,
+  },
+  showVessels: {
+    type: Boolean,
+    default: true,
+  },
+  showRangeRings: {
+    type: Boolean,
+    default: true,
+  },
+  showHeadingVectors: {
+    type: Boolean,
+    default: true,
   },
   initialCenter: {
     type: Array,
@@ -157,6 +174,7 @@ const clearFlightMarkers = () => {
 const renderFlightMarkers = () => {
   if (!mapInstance.value) return;
   clearFlightMarkers();
+  if (!props.showFlights) return;
 
   (props.flights || []).forEach((flight) => {
     const lat = Number(flight?.lat);
@@ -249,10 +267,11 @@ const clearVesselMarkers = () => {
   vesselMarkerInstances = [];
 };
 
-// Render live AIS maritime vessel markers rotated to their course over ground
+// Render live AIS & TANGKAP MDH maritime vessel markers
 const renderVesselMarkers = () => {
   if (!mapInstance.value) return;
   clearVesselMarkers();
+  if (!props.showVessels) return;
 
   (props.vessels || []).forEach((vessel) => {
     const lat = Number(vessel?.lat);
@@ -260,9 +279,19 @@ const renderVesselMarkers = () => {
     if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
 
     const isSelected = Boolean(props.selectedVesselMmsi && vessel.mmsi === props.selectedVesselMmsi);
+    const isMdhPort = vessel.source_type === 'tangkap_mdh';
     const isCorridor = Boolean(vessel.in_west_java_corridor);
+    const riskLower = String(vessel.risk_level || 'hijau').toLowerCase();
     const courseDeg = Number.isFinite(Number(vessel.course_deg)) ? Number(vessel.course_deg) : 0;
-    const fillColor = isSelected ? '#99CC33' : (isCorridor ? '#14b8a6' : '#6366f1');
+
+    let fillColor = '#6366f1';
+    if (isSelected) {
+      fillColor = '#99CC33';
+    } else if (isMdhPort) {
+      fillColor = riskLower === 'merah' ? '#ef4444' : (riskLower === 'kuning' ? '#f59e0b' : '#10b981');
+    } else if (isCorridor) {
+      fillColor = '#14b8a6';
+    }
     const strokeColor = isSelected ? '#003B36' : '#ffffff';
 
     const el = document.createElement('div');
@@ -271,42 +300,48 @@ const renderVesselMarkers = () => {
     el.style.zIndex = isSelected ? '29' : '21';
 
     const safeName = escapeHtml(vessel.name || `Kapal ${vessel.mmsi}`);
-    const safeMmsi = escapeHtml(vessel.mmsi || '-');
+    const safeMmsi = escapeHtml(isMdhPort ? (vessel.registration_no || vessel.mmsi) : (vessel.mmsi || '-'));
     const safeImo = escapeHtml(vessel.imo || '-');
-    const safeType = escapeHtml(vessel.vessel_type || 'Kapal AIS');
+    const safeType = escapeHtml(isMdhPort ? `MDH ${(vessel.risk_level || 'hijau').toUpperCase()}` : (vessel.vessel_type || 'Kapal AIS'));
     const safeDest = escapeHtml(vessel.destination || '-');
+    const safeOrigin = escapeHtml(vessel.origin || '-');
     const safePort = escapeHtml(vessel.nearest_port_code || 'PTB');
     const speedLabel = `${Number(vessel.speed_kts || 0).toFixed(1)} kts`;
 
+    const iconSvg = isMdhPort
+      ? `<svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="${fillColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`
+      : `<svg viewBox="0 0 24 24" width="13" height="13" style="transform: rotate(${courseDeg}deg); transition: transform 0.3s ease;"><path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="1" /></svg>`;
+
+    const borderColor = isSelected
+      ? '#99CC33'
+      : (isMdhPort ? fillColor : 'rgba(94, 234, 212, 0.85)');
+
     el.innerHTML = `
       <div style="display: flex; flex-direction: column; align-items: center; transform: translateY(-2px);">
-        <div style="width: 24px; height: 24px; border-radius: 6px; display: flex; align-items: center; justify-content: center; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.78)'}; border: ${isSelected ? '2px solid #99CC33' : '1.5px solid rgba(94, 234, 212, 0.85)'}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
-          <svg viewBox="0 0 24 24" width="13" height="13" style="transform: rotate(${courseDeg}deg); transition: transform 0.3s ease;">
-            <path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="1" />
-          </svg>
+        <div style="width: 24px; height: 24px; border-radius: ${isMdhPort ? '9999px' : '6px'}; display: flex; align-items: center; justify-content: center; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.82)'}; border: ${isSelected ? '2px solid #99CC33' : `1.5px solid ${borderColor}`}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
+          ${iconSvg}
         </div>
-        <span style="margin-top: 2px; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.84)'}; color: ${isSelected ? '#d9f99d' : '#99f6e4'}; border: 1px solid ${isSelected ? '#99CC33' : 'rgba(20, 184, 166, 0.45)'}; font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis;">
+        <span style="margin-top: 2px; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.86)'}; color: ${isSelected ? '#d9f99d' : (isMdhPort ? '#fde68a' : '#99f6e4')}; border: 1px solid ${borderColor}; font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; max-width: 96px; overflow: hidden; text-overflow: ellipsis;">
           ${safeName}
         </span>
       </div>
     `;
 
-    const popup = new maplibregl.Popup({
-      offset: 16,
-      closeButton: true,
-      closeOnClick: true,
-      maxWidth: '225px',
-      className: 'custom-maplibre-popup',
-    }).setHTML(`
-      <div class="bkk-map-popup">
-        <div class="bkk-popup-hdr">
-          <div class="bkk-popup-title">
-            <span class="bkk-popup-badge">${safeMmsi}</span>
-            <span>${safeName}</span>
+    const popupRowsHtml = isMdhPort
+      ? `
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">Asal Pelayaran</span>
+            <span class="bkk-popup-val">${safeOrigin}</span>
           </div>
-          <span class="bkk-popup-status">${safeType}</span>
-        </div>
-        <div class="bkk-popup-rows">
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">Muatan / ABK</span>
+            <span class="bkk-popup-val">${Number(vessel.gross_tonnage || 0).toLocaleString('id-ID')} GT &bull; ${Number(vessel.crew_count || 0)} ABK</span>
+          </div>
+          <div class="bkk-popup-addr">
+            Sandar: Pel. ${safePort} (${escapeHtml(vessel.arrival_date || '-')})
+          </div>
+        `
+      : `
           <div class="bkk-popup-row">
             <span class="bkk-popup-lbl">IMO / Kec</span>
             <span class="bkk-popup-val">${safeImo} &bull; ${speedLabel}</span>
@@ -318,6 +353,25 @@ const renderVesselMarkers = () => {
           <div class="bkk-popup-addr">
             Terdekat: ${vessel.nearest_distance_km ?? 0} km ke Pel. ${safePort} (${courseDeg}&deg;)
           </div>
+        `;
+
+    const popup = new maplibregl.Popup({
+      offset: 16,
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: '235px',
+      className: 'custom-maplibre-popup',
+    }).setHTML(`
+      <div class="bkk-map-popup">
+        <div class="bkk-popup-hdr">
+          <div class="bkk-popup-title">
+            <span class="bkk-popup-badge">${safeMmsi}</span>
+            <span>${safeName}</span>
+          </div>
+          <span class="bkk-popup-status">${safeType}</span>
+        </div>
+        <div class="bkk-popup-rows">
+          ${popupRowsHtml}
         </div>
       </div>
     `);
@@ -423,6 +477,200 @@ const renderMarkers = () => {
   });
 };
 
+const renderSurveillanceZones = (targetMap) => {
+  const map = targetMap || mapInstance.value;
+  if (!map || !map.isStyleLoaded()) return;
+
+  const features = [];
+  if (props.showRangeRings) {
+    (props.markers || [])
+      .filter((m) => !m.is_hq && m.no !== 1 && Number.isFinite(Number(m.lat)) && Number.isFinite(Number(m.lng)))
+      .forEach((m) => {
+        [25, 50].forEach((radiusKm) => {
+          features.push({
+            type: 'Feature',
+            properties: { radius: radiusKm, code: m.shortCode || m.code || '' },
+            geometry: {
+              type: 'Polygon',
+              coordinates: [buildCirclePolygonCoords(Number(m.lat), Number(m.lng), radiusKm, 48)],
+            },
+          });
+        });
+      });
+
+    // West Java airspace perimeter rectangle
+    features.push({
+      type: 'Feature',
+      properties: { kind: 'airspace_box' },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [106.35, -7.85],
+          [108.95, -7.85],
+          [108.95, -5.90],
+          [106.35, -5.90],
+          [106.35, -7.85],
+        ],
+      },
+    });
+  }
+
+  const data = { type: 'FeatureCollection', features };
+  if (map.getSource('bkk-surveillance-zones')) {
+    map.getSource('bkk-surveillance-zones').setData(data);
+    return;
+  }
+
+  map.addSource('bkk-surveillance-zones', { type: 'geojson', data });
+  map.addLayer({
+    id: 'bkk-surveillance-zones-fill',
+    type: 'fill',
+    source: 'bkk-surveillance-zones',
+    filter: ['==', ['geometry-type'], 'Polygon'],
+    paint: {
+      'fill-color': '#00A99D',
+      'fill-opacity': 0.04,
+    },
+  });
+  map.addLayer({
+    id: 'bkk-surveillance-zones-line',
+    type: 'line',
+    source: 'bkk-surveillance-zones',
+    paint: {
+      'line-color': currentStyleKey.value === 'dark' ? '#5eead4' : '#00A99D',
+      'line-width': 1.2,
+      'line-dasharray': [3, 3],
+      'line-opacity': 0.55,
+    },
+  });
+};
+
+const renderHeadingVectors = (targetMap) => {
+  const map = targetMap || mapInstance.value;
+  if (!map || !map.isStyleLoaded()) return;
+
+  const airFeatures = [];
+  const seaFeatures = [];
+
+  if (props.showHeadingVectors) {
+    if (props.showFlights) {
+      (props.flights || []).forEach((f) => {
+        const lat = Number(f?.lat);
+        const lng = Number(f?.lng);
+        const speedKmh = Number(f?.ground_speed_kmh || 0);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || f?.on_ground || speedKmh <= 40) return;
+
+        // 5-minute projection = speedKmh / 12
+        const distKm = Math.max(4, Math.min(80, speedKmh / 12));
+        const end = projectDestinationPoint(lat, lng, Number(f.track_deg || 0), distKm);
+        airFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: [[lng, lat], end] },
+        });
+      });
+    }
+
+    if (props.showVessels) {
+      (props.vessels || []).forEach((v) => {
+        const lat = Number(v?.lat);
+        const lng = Number(v?.lng);
+        const speedKmh = Number(v?.speed_kmh || 0);
+        if (!Number.isFinite(lat) || !Number.isFinite(lng) || v?.source_type === 'tangkap_mdh' || speedKmh <= 1) return;
+
+        // Projected maritime vector scaled visibly on West Java zoom
+        const distKm = Math.max(3, Math.min(25, (speedKmh / 12) * 2));
+        const end = projectDestinationPoint(lat, lng, Number(v.course_deg || 0), distKm);
+        seaFeatures.push({
+          type: 'Feature',
+          geometry: { type: 'LineString', coordinates: [[lng, lat], end] },
+        });
+      });
+    }
+  }
+
+  const airGeo = { type: 'FeatureCollection', features: airFeatures };
+  const seaGeo = { type: 'FeatureCollection', features: seaFeatures };
+
+  if (map.getSource('bkk-air-vectors')) {
+    map.getSource('bkk-air-vectors').setData(airGeo);
+  } else {
+    map.addSource('bkk-air-vectors', { type: 'geojson', data: airGeo });
+    map.addLayer({
+      id: 'bkk-air-vectors-layer',
+      type: 'line',
+      source: 'bkk-air-vectors',
+      paint: {
+        'line-color': '#38bdf8',
+        'line-width': 2,
+        'line-dasharray': [2, 2],
+        'line-opacity': 0.85,
+      },
+    });
+  }
+
+  if (map.getSource('bkk-sea-vectors')) {
+    map.getSource('bkk-sea-vectors').setData(seaGeo);
+  } else {
+    map.addSource('bkk-sea-vectors', { type: 'geojson', data: seaGeo });
+    map.addLayer({
+      id: 'bkk-sea-vectors-layer',
+      type: 'line',
+      source: 'bkk-sea-vectors',
+      paint: {
+        'line-color': '#2dd4bf',
+        'line-width': 2,
+        'line-dasharray': [2, 1.5],
+        'line-opacity': 0.85,
+      },
+    });
+  }
+};
+
+const fitTrafficBounds = (mode = 'all') => {
+  if (!mapInstance.value) return;
+  const bounds = new maplibregl.LngLatBounds();
+  let count = 0;
+
+  const pushCoords = (lng, lat) => {
+    const nLng = Number(lng);
+    const nLat = Number(lat);
+    if (Number.isFinite(nLng) && Number.isFinite(nLat)) {
+      bounds.extend([nLng, nLat]);
+      count += 1;
+    }
+  };
+
+  if (mode === 'all' || mode === 'flights') {
+    (props.flights || []).forEach((f) => pushCoords(f.lng, f.lat));
+  }
+  if (mode === 'all' || mode === 'vessels') {
+    (props.vessels || []).forEach((v) => pushCoords(v.lng, v.lat));
+  }
+  if (mode === 'all' || count === 0) {
+    (props.markers || []).forEach((m) => {
+      if (Array.isArray(m.coordinates) && m.coordinates.length >= 2) {
+        pushCoords(m.coordinates[0], m.coordinates[1]);
+      }
+    });
+  }
+
+  if (count > 0 && !bounds.isEmpty()) {
+    mapInstance.value.fitBounds(bounds, {
+      padding: { top: 60, bottom: 75, left: 65, right: 65 },
+      maxZoom: 10.5,
+      pitch: 25,
+      bearing: 0,
+      duration: 850,
+    });
+  }
+};
+
+const resizeMap = () => {
+  if (mapInstance.value) {
+    mapInstance.value.resize();
+  }
+};
+
 const renderNetworkLines = (targetMap) => {
   const map = targetMap || mapInstance.value;
   if (!map || !props.markers || props.markers.length < 2) return;
@@ -510,7 +758,9 @@ const initMap = () => {
 
   map.on('load', () => {
     mapInstance.value = map;
+    renderSurveillanceZones(map);
     renderNetworkLines(map);
+    renderHeadingVectors(map);
     renderMarkers();
     renderFlightMarkers();
     renderVesselMarkers();
@@ -563,10 +813,12 @@ const setStyle = (styleKey) => {
   const style = resolveStyle(styleKey);
   mapInstance.value.setStyle(style);
   mapInstance.value.once('style.load', () => {
+    renderSurveillanceZones(mapInstance.value);
+    renderNetworkLines(mapInstance.value);
+    renderHeadingVectors(mapInstance.value);
     renderMarkers();
     renderFlightMarkers();
     renderVesselMarkers();
-    renderNetworkLines(mapInstance.value);
   });
 };
 
@@ -656,15 +908,26 @@ onMounted(() => {
 watch(() => props.markers, () => {
   renderMarkers();
   renderNetworkLines(mapInstance.value);
+  renderSurveillanceZones(mapInstance.value);
 }, { deep: true });
 
-watch(() => [props.flights, props.selectedFlightHex], () => {
+watch(() => [props.flights, props.selectedFlightHex, props.showFlights], () => {
   renderFlightMarkers();
+  renderHeadingVectors(mapInstance.value);
 }, { deep: true });
 
-watch(() => [props.vessels, props.selectedVesselMmsi], () => {
+watch(() => [props.vessels, props.selectedVesselMmsi, props.showVessels], () => {
   renderVesselMarkers();
+  renderHeadingVectors(mapInstance.value);
 }, { deep: true });
+
+watch(() => props.showRangeRings, () => {
+  renderSurveillanceZones(mapInstance.value);
+});
+
+watch(() => props.showHeadingVectors, () => {
+  renderHeadingVectors(mapInstance.value);
+});
 
 watch(() => props.styleType, (newVal) => {
   setStyle(newVal);
@@ -709,6 +972,8 @@ defineExpose({
   setStyle,
   resetView,
   fitAllMarkers,
+  fitTrafficBounds,
+  resizeMap,
   toggle3DPitch,
   toggleOrbit,
   renderMarkers,

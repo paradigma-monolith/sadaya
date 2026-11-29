@@ -62,6 +62,11 @@ class WestJavaFlightRadarService
         'SVA' => 'Saudia',
     ];
 
+    private const FOREIGN_AIRLINE_PREFIXES = [
+        'SIA', 'MAS', 'AXM', 'QFA', 'JST', 'SVA', 'UAE', 'QTR', 'THA',
+        'CPA', 'EVA', 'CAL', 'ANA', 'JAL', 'KLM', 'TUR', 'ETD', 'SCO', 'TRK',
+    ];
+
     /**
      * Fetch live West Java flights with short server-side caching and multi-provider fallback.
      */
@@ -319,6 +324,13 @@ class WestJavaFlightRadarService
             $prefix = substr(preg_replace('/[^A-Z]/', '', $callsign), 0, 3);
             $airline = self::AIRLINE_PREFIXES[$prefix] ?? null;
 
+            $regUpper = strtoupper(trim((string) ($f['registration'] ?? '')));
+            if ($regUpper !== '') {
+                $isInternational = ! str_starts_with($regUpper, 'PK-');
+            } else {
+                $isInternational = in_array($prefix, self::FOREIGN_AIRLINE_PREFIXES, true);
+            }
+
             $regClean = strtoupper(str_replace(['-', ' '], '', (string) ($f['registration'] ?? '')));
             $matchedSadaya = $regClean !== '' && isset($knownRegistrations[$regClean]);
 
@@ -329,6 +341,8 @@ class WestJavaFlightRadarService
                 'aircraft_type' => $f['aircraft_type'] ?: null,
                 'aircraft_desc' => $f['aircraft_desc'] ?: null,
                 'airline' => $airline,
+                'scope' => $isInternational ? 'international' : 'domestic',
+                'scope_label' => $isInternational ? 'Internasional' : 'Domestik',
                 'lat' => round($lat, 5),
                 'lng' => round($lng, 5),
                 'altitude_ft' => $altFt,
@@ -415,6 +429,7 @@ class WestJavaFlightRadarService
     protected function buildPayload(array $flights, string $provider, ?string $error): array
     {
         $nearWilker = count(array_filter($flights, fn (array $f) => $f['phase'] === 'approach' || $f['phase'] === 'ground'));
+        $international = count(array_filter($flights, fn (array $f) => ($f['scope'] ?? 'domestic') === 'international'));
 
         return [
             'flights' => $flights,
@@ -422,6 +437,8 @@ class WestJavaFlightRadarService
                 'total' => count($flights),
                 'near_wilker' => $nearWilker,
                 'transit' => max(0, count($flights) - $nearWilker),
+                'international' => $international,
+                'domestic' => max(0, count($flights) - $international),
             ],
             'provider' => $provider,
             'error' => $error,
