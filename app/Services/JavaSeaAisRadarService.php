@@ -17,10 +17,10 @@ class JavaSeaAisRadarService
     public const MAX_VESSEL_AGE_SECONDS = 1800; // 30 minutes rolling window
 
     private const PORTS = [
-        'PTB' => ['code' => 'PTB', 'name' => 'Pelabuhan Patimban', 'lat' => -6.2415, 'lng' => 107.9048],
-        'IDM' => ['code' => 'IDM', 'name' => 'Pelabuhan Indramayu', 'lat' => -6.3276, 'lng' => 108.3249],
-        'CBN' => ['code' => 'CBN', 'name' => 'Pelabuhan Cirebon', 'lat' => -6.7320, 'lng' => 108.5523],
-        'PLR' => ['code' => 'PLR', 'name' => 'Pelabuhanratu', 'lat' => -6.9875, 'lng' => 106.5514],
+        'PTB' => ['code' => 'PTB', 'name' => 'Pelabuhan Patimban', 'lat' => -6.2258, 'lng' => 107.9056],
+        'IDM' => ['code' => 'IDM', 'name' => 'Pelabuhan Indramayu', 'lat' => -6.3035, 'lng' => 108.3695],
+        'CBN' => ['code' => 'CBN', 'name' => 'Pelabuhan Cirebon', 'lat' => -6.7175, 'lng' => 108.5735],
+        'PLR' => ['code' => 'PLR', 'name' => 'Pelabuhanratu', 'lat' => -6.9896, 'lng' => 106.5425],
     ];
 
     /**
@@ -98,7 +98,7 @@ class JavaSeaAisRadarService
         $aisVessels = $this->enrichVessels($rawVessels);
         $existingNames = [];
         foreach ($aisVessels as $av) {
-            $norm = strtoupper(preg_replace('/\s+/', ' ', trim((string) ($av['name'] ?? ''))));
+            $norm = $this->normalizeVesselIdentityName((string) ($av['name'] ?? ''));
             if ($norm !== '') {
                 $existingNames[$norm] = true;
             }
@@ -140,27 +140,40 @@ class JavaSeaAisRadarService
                 continue;
             }
 
-            $updatedUnix = (int) ($v['updated_unix'] ?? time());
-            if ($updatedUnix < $cutoff) {
+            $lat = (float) $lat;
+            $lng = (float) $lng;
+            if (abs($lat) > 90 || abs($lng) > 180 || (abs($lat) < 0.0001 && abs($lng) < 0.0001)) {
                 continue;
             }
 
-            $lat = (float) $lat;
-            $lng = (float) $lng;
-            $nearest = $this->findNearestPort($lat, $lng);
+            $posUnix = (int) ($v['position_unix'] ?? $v['updated_unix'] ?? time());
+            if ($posUnix < $cutoff) {
+                continue;
+            }
 
-            $inWestJavaCorridor = ($lat >= -8.5 && $lat <= -5.4 && $lng >= 105.5 && $lng <= 109.2);
+            $ageSeconds = max(0, time() - $posUnix);
             $speedKts = isset($v['speed_kts']) && is_numeric($v['speed_kts']) ? round((float) $v['speed_kts'], 1) : 0.0;
             $speedKmh = (int) round($speedKts * 1.852);
-            $courseDeg = isset($v['course_deg']) && is_numeric($v['course_deg']) ? (((int) round((float) $v['course_deg'])) % 360) : 0;
+            $courseDeg = isset($v['course_deg']) && is_numeric($v['course_deg']) ? ((((int) round((float) $v['course_deg'])) % 360) + 360) % 360 : 0;
+
+            $nearest = $this->findNearestPort($lat, $lng);
+
+            // Conservative dead-reckoning strictly for open-sea underway vessels with recent GNSS fixes
+            $navStatus = isset($v['nav_status']) && is_numeric($v['nav_status']) ? (int) $v['nav_status'] : 0;
+            if ($speedKts >= 2.0 && $speedKts <= 35.0 && $navStatus === 0 && $nearest['distance_km'] >= 10 && $ageSeconds > 5) {
+                $projectSeconds = min(240, $ageSeconds);
+                $distKm = ($speedKts * 1.852) * ($projectSeconds / 3600.0);
+                [$lat, $lng] = $this->projectForwardCoordinate($lat, $lng, $courseDeg, $distKm);
+                $nearest = $this->findNearestPort($lat, $lng);
+            }
+
+            $inWestJavaCorridor = ($lat >= -8.5 && $lat <= -5.4 && $lng >= 105.5 && $lng <= 109.2);
 
             $name = trim((string) ($v['name'] ?? ''));
             $imo = trim((string) ($v['imo'] ?? ''));
-            $normalizedName = strtoupper(preg_replace('/\s+/', ' ', $name));
+            $normalizedName = $this->normalizeVesselIdentityName($name);
             $matchedSadaya = ($imo !== '' && isset($knownShips['imo'][$imo]))
                 || ($normalizedName !== '' && isset($knownShips['name'][$normalizedName]));
-
-            $ageSeconds = max(0, time() - $updatedUnix);
 
             $list[] = [
                 'mmsi' => $mmsi,
@@ -172,8 +185,8 @@ class JavaSeaAisRadarService
                 'callsign' => ! empty($v['callsign']) ? trim((string) $v['callsign']) : null,
                 'destination' => ! empty($v['destination']) ? trim((string) $v['destination']) : null,
                 'vessel_type' => $this->resolveShipTypeLabel(isset($v['ship_type_code']) ? (int) $v['ship_type_code'] : null),
-                'lat' => round($lat, 5),
-                'lng' => round($lng, 5),
+                'lat' => round($lat, 6),
+                'lng' => round($lng, 6),
                 'speed_kts' => $speedKts,
                 'speed_kmh' => $speedKmh,
                 'course_deg' => $courseDeg,
@@ -185,7 +198,7 @@ class JavaSeaAisRadarService
                 'zone_label' => $inWestJavaCorridor ? 'Koridor Jabar' : 'Laut Jawa / Sunda',
                 'inspected_in_sadaya' => $matchedSadaya,
                 'seen_ago_min' => (int) floor($ageSeconds / 60),
-                'updated_unix' => $updatedUnix,
+                'updated_unix' => $posUnix,
             ];
         }
 
@@ -259,7 +272,7 @@ class JavaSeaAisRadarService
                 if ($imo !== '') {
                     $known['imo'][$imo] = true;
                 }
-                $name = strtoupper(preg_replace('/\s+/', ' ', trim((string) ($row->nama_kapal ?? ''))));
+                $name = $this->normalizeVesselIdentityName((string) ($row->nama_kapal ?? ''));
                 if ($name !== '') {
                     $known['name'][$name] = true;
                 }
@@ -336,8 +349,8 @@ class JavaSeaAisRadarService
                 if ($name === '') {
                     continue;
                 }
-                $normName = strtoupper(preg_replace('/\s+/', ' ', $name));
-                if (isset($seenNames[$normName])) {
+                $normName = $this->normalizeVesselIdentityName($name);
+                if ($normName === '' || isset($seenNames[$normName])) {
                     continue;
                 }
                 $seenNames[$normName] = true;
@@ -374,8 +387,8 @@ class JavaSeaAisRadarService
                     'risk_level' => $riskLevel,
                     'verification_status' => $row->status_verifikasi ?: 'pending',
                     'arrival_date' => $arrivalDate,
-                    'lat' => round($lat, 5),
-                    'lng' => round($lng, 5),
+                    'lat' => round($lat, 6),
+                    'lng' => round($lng, 6),
                     'speed_kts' => 0.0,
                     'speed_kmh' => 0,
                     'course_deg' => 0,
@@ -420,25 +433,55 @@ class JavaSeaAisRadarService
     {
         $ring = intdiv($idx, 4);
         $slot = $idx % 4;
-        $base = self::PORTS[$portCode] ?? self::PORTS['CBN'];
 
+        // Strictly placed in verified open offshore roadstead water (never on inland addresses)
         return match ($portCode) {
             'PTB' => [
-                $base['lat'] + 0.022 + ($ring * 0.010),
-                $base['lng'] + (($slot - 1.5) * 0.012),
+                -6.2020 + ($ring * 0.0085),
+                107.9080 + (($slot - 1.5) * 0.0090),
             ],
             'IDM' => [
-                $base['lat'] + 0.022 + ($ring * 0.010),
-                $base['lng'] + 0.012 + (($slot - 1.5) * 0.012),
+                -6.2760 + ($ring * 0.0085),
+                108.3880 + (($slot - 1.5) * 0.0090),
             ],
             'PLR' => [
-                $base['lat'] - 0.012 - ($ring * 0.008),
-                $base['lng'] - 0.024 - ($slot * 0.010),
+                -6.9965 - ($ring * 0.0075),
+                106.5250 - ($slot * 0.0080),
             ],
             default => [
-                $base['lat'] + (($slot - 1.5) * 0.010),
-                $base['lng'] + 0.024 + ($ring * 0.010),
+                -6.7120 + (($slot - 1.5) * 0.0075),
+                108.5960 + ($ring * 0.0095),
             ],
         };
+    }
+
+    /**
+     * Normalize ship identity across AIS telemetry and Sadaya forms (strip prefixes like MV, TB, KM, SPB, SPOB).
+     */
+    protected function normalizeVesselIdentityName(string $name): string
+    {
+        $clean = strtoupper(preg_replace('/[^A-Z0-9\s]/', ' ', trim($name)));
+        $clean = preg_replace('/\b(MV|MT|TB|KM|KMP|SPOB|SPB|TK|BG|KN)\b\s*/i', '', $clean);
+        return trim((string) preg_replace('/\s+/', ' ', (string) $clean));
+    }
+
+    /**
+     * Project a spherical coordinate forward along bearingDeg for distanceKm.
+     */
+    protected function projectForwardCoordinate(float $lat, float $lng, float $bearingDeg, float $distanceKm): array
+    {
+        $earthRadius = 6371.0;
+        $lat1 = deg2rad($lat);
+        $lng1 = deg2rad($lng);
+        $brng = deg2rad($bearingDeg);
+        $d = $distanceKm / $earthRadius;
+
+        $lat2 = asin(sin($lat1) * cos($d) + cos($lat1) * sin($d) * cos($brng));
+        $lng2 = $lng1 + atan2(
+            sin($brng) * sin($d) * cos($lat1),
+            cos($d) - sin($lat1) * sin($lat2)
+        );
+
+        return [rad2deg($lat2), rad2deg($lng2)];
     }
 }

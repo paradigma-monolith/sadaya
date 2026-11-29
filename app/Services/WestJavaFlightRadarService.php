@@ -36,8 +36,8 @@ class WestJavaFlightRadarService
         'KJT' => [
             'code' => 'KJT',
             'name' => 'BIJB Kertajati',
-            'lat' => -6.6561,
-            'lng' => 108.1578,
+            'lat' => -6.6453,
+            'lng' => 108.1575,
         ],
     ];
 
@@ -76,11 +76,11 @@ class WestJavaFlightRadarService
             $cooldownKey = 'west_java_flight_radar:cooldown';
             if (! Cache::has($cooldownKey)) {
                 Cache::forget(self::CACHE_KEY);
-                Cache::put($cooldownKey, true, now()->addSeconds(10));
+                Cache::put($cooldownKey, true, now()->addSeconds(5));
             }
         }
 
-        return Cache::remember(self::CACHE_KEY, now()->addSeconds(35), function (): array {
+        return Cache::remember(self::CACHE_KEY, now()->addSeconds(12), function (): array {
             return $this->fetchFromProviders();
         });
     }
@@ -263,12 +263,12 @@ class WestJavaFlightRadarService
             'lat' => isset($item['lat']) && is_numeric($item['lat']) ? (float) $item['lat'] : null,
             'lng' => isset($item['lon']) && is_numeric($item['lon']) ? (float) $item['lon'] : null,
             'altitude_ft' => max(0, $altFt),
-            'ground_speed_kts' => is_numeric($item['gs'] ?? null) ? (int) round((float) $item['gs']) : 0,
+            'ground_speed_kts' => is_numeric($item['gs'] ?? null) ? round((float) $item['gs'], 1) : 0.0,
             'track_deg' => is_numeric($item['track'] ?? null) ? ((int) round((float) $item['track']) + 360) % 360 : 0,
             'vertical_rate_fpm' => is_numeric($item['baro_rate'] ?? null) ? (int) round((float) $item['baro_rate']) : 0,
             'on_ground' => $onGround,
             'squawk' => trim((string) ($item['squawk'] ?? '')),
-            'seen_sec' => is_numeric($item['seen_pos'] ?? null) ? (int) round((float) $item['seen_pos']) : 0,
+            'seen_sec' => is_numeric($item['seen_pos'] ?? null) ? round((float) $item['seen_pos'], 1) : 0.0,
         ];
     }
 
@@ -300,6 +300,16 @@ class WestJavaFlightRadarService
                 continue;
             }
 
+            $speedKtsF = (float) ($f['ground_speed_kts'] ?? 0);
+            $seenSec = (float) ($f['seen_sec'] ?? 0);
+            $trackDeg = (int) ($f['track_deg'] ?? 0);
+
+            // Compensate ADS-B position report age (seen_pos) along aircraft track vector
+            if (! $f['on_ground'] && $speedKtsF >= 55 && $seenSec > 0 && $seenSec <= 20) {
+                $driftKm = ($speedKtsF * 1.852) * ($seenSec / 3600.0);
+                [$lat, $lng] = $this->projectForwardCoordinate($lat, $lng, $trackDeg, $driftKm);
+            }
+
             // Exclude surface/taxiing clutter outside West Java airports (e.g. far NW corner near Banten/CGK border)
             $nearest = $this->findNearestWilkerAirport($lat, $lng);
             if ($f['on_ground'] && $nearest['distance_km'] > 25) {
@@ -307,9 +317,9 @@ class WestJavaFlightRadarService
             }
 
             $altFt = (int) ($f['altitude_ft'] ?? 0);
-            $speedKts = (int) ($f['ground_speed_kts'] ?? 0);
+            $speedKts = (int) round($speedKtsF);
             $altMeters = (int) round($altFt * 0.3048);
-            $speedKmh = (int) round($speedKts * 1.852);
+            $speedKmh = (int) round($speedKtsF * 1.852);
 
             $phase = 'transit';
             $phaseLabel = 'Lintas Udara';
@@ -343,17 +353,17 @@ class WestJavaFlightRadarService
                 'airline' => $airline,
                 'scope' => $isInternational ? 'international' : 'domestic',
                 'scope_label' => $isInternational ? 'Internasional' : 'Domestik',
-                'lat' => round($lat, 5),
-                'lng' => round($lng, 5),
+                'lat' => round($lat, 6),
+                'lng' => round($lng, 6),
                 'altitude_ft' => $altFt,
                 'altitude_m' => $altMeters,
                 'ground_speed_kts' => $speedKts,
                 'ground_speed_kmh' => $speedKmh,
-                'track_deg' => (int) ($f['track_deg'] ?? 0),
+                'track_deg' => $trackDeg,
                 'vertical_rate_fpm' => (int) ($f['vertical_rate_fpm'] ?? 0),
                 'on_ground' => (bool) $f['on_ground'],
                 'squawk' => $f['squawk'] ?: null,
-                'seen_sec' => (int) ($f['seen_sec'] ?? 0),
+                'seen_sec' => (int) round($seenSec),
                 'nearest_airport_code' => $nearest['code'],
                 'nearest_airport_name' => $nearest['name'],
                 'nearest_distance_km' => $nearest['distance_km'],
@@ -426,6 +436,23 @@ class WestJavaFlightRadarService
         }
     }
 
+    protected function projectForwardCoordinate(float $lat, float $lng, float $bearingDeg, float $distanceKm): array
+    {
+        $earthRadius = 6371.0;
+        $lat1 = deg2rad($lat);
+        $lng1 = deg2rad($lng);
+        $brng = deg2rad($bearingDeg);
+        $d = $distanceKm / $earthRadius;
+
+        $lat2 = asin(sin($lat1) * cos($d) + cos($lat1) * sin($d) * cos($brng));
+        $lng2 = $lng1 + atan2(
+            sin($brng) * sin($d) * cos($lat1),
+            cos($d) - sin($lat1) * sin($lat2)
+        );
+
+        return [rad2deg($lat2), rad2deg($lng2)];
+    }
+
     protected function buildPayload(array $flights, string $provider, ?string $error): array
     {
         $nearWilker = count(array_filter($flights, fn (array $f) => $f['phase'] === 'approach' || $f['phase'] === 'ground'));
@@ -448,6 +475,7 @@ class WestJavaFlightRadarService
                 'min_lng' => self::MIN_LNG,
                 'max_lng' => self::MAX_LNG,
             ],
+            'fetched_unix' => time(),
             'fetched_at' => now('Asia/Jakarta')->format('H:i:s').' WIB',
         ];
     }

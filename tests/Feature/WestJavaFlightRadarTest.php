@@ -255,4 +255,79 @@ class WestJavaFlightRadarTest extends TestCase
             }
         }
     }
+
+    public function test_tangkap_anchorages_stay_offshore_and_deduplicate_ais_prefixes(): void
+    {
+        foreach ([
+            ['reg' => 'BKK-MDH-PTB', 'name' => 'MV TANGKAP PATIMBAN', 'port' => 'Pelabuhan Patimban'],
+            ['reg' => 'BKK-MDH-IDM', 'name' => 'MV TANGKAP INDRAMAYU', 'port' => 'Pelabuhan Indramayu'],
+            ['reg' => 'BKK-MDH-CBN', 'name' => 'MV TANGKAP CIREBON', 'port' => 'Pelabuhan Cirebon'],
+            ['reg' => 'BKK-MDH-PLR', 'name' => 'MV TANGKAP RATU', 'port' => 'Pelabuhanratu'],
+            ['reg' => 'BKK-MDH-DUP', 'name' => 'LAMPAN', 'port' => 'Pelabuhan Cirebon'],
+        ] as $row) {
+            ShipHealthSurveillance::create([
+                'registration_no' => $row['reg'],
+                'nama_kapal' => $row['name'],
+                'datang_dari' => 'Pontianak',
+                'origin_country' => 'Indonesia',
+                'pelabuhan' => $row['port'],
+                'gross_tonnage' => 4500,
+                'jml_crew' => 15,
+                'kategori' => 'dalam_negeri',
+                'kresiko' => 'Hijau',
+                'status_verifikasi' => 'pending',
+                'tanggal_kedatangan' => '2026-11-29',
+            ]);
+        }
+
+        config(['services.aisstream.key' => 'test-ais-key']);
+        $snapshotPath = app(JavaSeaAisRadarService::class)->snapshotPath();
+        $backup = is_file($snapshotPath) ? file_get_contents($snapshotPath) : null;
+
+        try {
+            @mkdir(dirname($snapshotPath), 0775, true);
+            file_put_contents($snapshotPath, json_encode([
+                'provider' => 'AISStream',
+                'collected_unix' => time(),
+                'vessels' => [
+                    [
+                        'mmsi' => '525002014',
+                        'name' => 'SPB LAMPAN',
+                        'lat' => -6.09141,
+                        'lng' => 110.2895,
+                        'speed_kts' => 7.7,
+                        'course_deg' => 68,
+                        'updated_unix' => time(),
+                    ],
+                ],
+            ]));
+
+            $res = $this->actingAs($this->admin)->getJson('/dashboard/vessel-radar');
+            $res->assertOk();
+
+            $vessels = collect($res->json('vessels'));
+
+            // SPB LAMPAN (AIS) deduplicates MDH LAMPAN
+            $this->assertCount(1, $vessels->where('name', 'SPB LAMPAN'));
+            $this->assertCount(0, $vessels->where('name', 'LAMPAN'));
+
+            $ptb = $vessels->firstWhere('name', 'MV TANGKAP PATIMBAN');
+            $idm = $vessels->firstWhere('name', 'MV TANGKAP INDRAMAYU');
+            $cbn = $vessels->firstWhere('name', 'MV TANGKAP CIREBON');
+            $plr = $vessels->firstWhere('name', 'MV TANGKAP RATU');
+
+            $this->assertGreaterThan(-6.215, $ptb['lat']);
+            $this->assertGreaterThan(-6.285, $idm['lat']);
+            $this->assertGreaterThan(108.37, $idm['lng']);
+            $this->assertGreaterThan(108.585, $cbn['lng']);
+            $this->assertLessThan(-6.99, $plr['lat']);
+            $this->assertLessThan(106.535, $plr['lng']);
+        } finally {
+            if ($backup !== null) {
+                file_put_contents($snapshotPath, $backup);
+            } elseif (is_file($snapshotPath)) {
+                @unlink($snapshotPath);
+            }
+        }
+    }
 }

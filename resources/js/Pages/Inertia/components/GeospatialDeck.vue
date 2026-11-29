@@ -10,6 +10,7 @@ import {
   formatSeenMinutesAgo,
   getHeadingCardinal,
   computePolarBlipPosition,
+  projectDestinationPoint,
 } from './flightRadarUtils';
 import { computeRadarVectorMetrics } from './radarTelemetryUtils';
 import {
@@ -53,7 +54,9 @@ const mapComponentRef = ref(null);
 const mapViewportRef = ref(null);
 const shouldMountMap = ref(false);
 let mapObserver = null;
-let pollTimer = null;
+let flightPollTimer = null;
+let vesselPollTimer = null;
+let liveTickTimer = null;
 
 const activeMapLayer = ref('dark'); // 'dark' | 'auto' | 'osm' | 'osmde'
 const mapCenter = ref([107.68, -6.74]);
@@ -85,6 +88,8 @@ const isLoadingFlights = ref(false);
 const activeZoneFilter = ref('all');
 const searchFlight = ref('');
 const selectedFlightHex = ref('');
+const flightsFetchedAtMs = ref(Date.now());
+const liveTickNowMs = ref(Date.now());
 
 // Live Sunda Strait & Java Sea AIS + TANGKAP Port Vessels state
 const vessels = ref([]);
@@ -185,6 +190,8 @@ const fetchFlights = async (forceRefresh = false) => {
 
     const data = await res.json();
     flights.value = Array.isArray(data.flights) ? data.flights : [];
+    flightsFetchedAtMs.value = Date.now();
+    liveTickNowMs.value = Date.now();
     flightStats.value = data.stats || {
       total: flights.value.length,
       near_wilker: 0,
@@ -355,17 +362,48 @@ const wilkerModules = computed(() => {
   ];
 });
 
-// Normalized polar mini-radar blips
+// Smooth client-side geodesic projection for airborne aircraft between polls (capped at 18s)
+const interpolatedFlights = computed(() => {
+  const list = Array.isArray(flights.value) ? flights.value : [];
+  if (!autoRefreshEnabled.value) return list;
+
+  const elapsedSec = Math.min(18, Math.max(0, (liveTickNowMs.value - flightsFetchedAtMs.value) / 1000));
+  if (elapsedSec < 1.5) return list;
+
+  return list.map((f) => {
+    const speedKmh = Number(f?.ground_speed_kmh || 0);
+    if (!f || f.on_ground || speedKmh < 100 || !Number.isFinite(Number(f.lat)) || !Number.isFinite(Number(f.lng))) {
+      return f;
+    }
+    const distKm = speedKmh * (elapsedSec / 3600);
+    const [projLng, projLat] = projectDestinationPoint(Number(f.lat), Number(f.lng), Number(f.track_deg || 0), distKm);
+    return {
+      ...f,
+      lat: projLat,
+      lng: projLng,
+    };
+  });
+});
+
+const miniRadarRangeKm = computed(() =>
+  Math.round(Math.max(40, Math.min(480, 260 * Math.pow(2, 7.4 - mapZoom.value))))
+);
+
+// Normalized polar mini-radar blips synced directly to current map viewport center & dynamic range
 const miniRadarBlips = computed(() => {
+  const cLat = Number(mapCenter.value?.[1] ?? -6.74);
+  const cLng = Number(mapCenter.value?.[0] ?? 107.68);
+  const rangeKm = miniRadarRangeKm.value;
+
   const air = showFlights.value
-    ? (flights.value || []).slice(0, 35).map((f) => ({
+    ? (interpolatedFlights.value || []).slice(0, 35).map((f) => ({
         id: `air-${f.hex}`,
         kind: 'air',
         label: `${f.callsign || f.hex} (${f.nearest_distance_km ?? 0} km)`,
         isSelected: selectedFlightHex.value === f.hex,
         isAlert: f.phase === 'approach',
         item: f,
-        ...computePolarBlipPosition(f.lat, f.lng, -6.74, 107.68, 175),
+        ...computePolarBlipPosition(f.lat, f.lng, cLat, cLng, rangeKm),
       }))
     : [];
 
@@ -377,7 +415,7 @@ const miniRadarBlips = computed(() => {
         isSelected: selectedVesselMmsi.value === v.mmsi,
         isAlert: v.risk_level === 'merah' || v.risk_level === 'kuning',
         item: v,
-        ...computePolarBlipPosition(v.lat, v.lng, -6.74, 107.68, 175),
+        ...computePolarBlipPosition(v.lat, v.lng, cLat, cLng, rangeKm),
       }))
     : [];
 
@@ -422,12 +460,21 @@ onMounted(() => {
 
   fetchFlights(false);
   fetchVessels(false);
-  pollTimer = setInterval(() => {
+  flightPollTimer = setInterval(() => {
     if (autoRefreshEnabled.value && (typeof document === 'undefined' || !document.hidden)) {
       fetchFlights(false);
+    }
+  }, 15000);
+  vesselPollTimer = setInterval(() => {
+    if (autoRefreshEnabled.value && (typeof document === 'undefined' || !document.hidden)) {
       fetchVessels(false);
     }
-  }, 45000);
+  }, 30000);
+  liveTickTimer = setInterval(() => {
+    if (autoRefreshEnabled.value && (typeof document === 'undefined' || !document.hidden)) {
+      liveTickNowMs.value = Date.now();
+    }
+  }, 3000);
 });
 
 onUnmounted(() => {
@@ -438,9 +485,17 @@ onUnmounted(() => {
     mapObserver.disconnect();
     mapObserver = null;
   }
-  if (pollTimer) {
-    clearInterval(pollTimer);
-    pollTimer = null;
+  if (flightPollTimer) {
+    clearInterval(flightPollTimer);
+    flightPollTimer = null;
+  }
+  if (vesselPollTimer) {
+    clearInterval(vesselPollTimer);
+    vesselPollTimer = null;
+  }
+  if (liveTickTimer) {
+    clearInterval(liveTickTimer);
+    liveTickTimer = null;
   }
   if (isOrbiting.value && mapComponentRef.value) {
     mapComponentRef.value.toggleOrbit();
@@ -631,7 +686,7 @@ defineExpose({ flyToNode });
             :initialBearing="0"
             :styleType="activeMapLayer"
             :markers="bkkMapMarkers"
-            :flights="flights"
+            :flights="interpolatedFlights"
             :selectedFlightHex="selectedFlightHex"
             :vessels="vessels"
             :selectedVesselMmsi="selectedVesselMmsi"
@@ -752,7 +807,8 @@ defineExpose({ flyToNode });
                   <circle
                     :cx="blip.xPct"
                     :cy="blip.yPct"
-                    :r="blip.isSelected ? 3.1 : 2.1"
+                    :r="blip.isSelected ? 3.1 : (blip.inRange === false ? 1.35 : 2.1)"
+                    :fill-opacity="blip.isSelected || blip.inRange !== false ? 1 : 0.45"
                     :fill="blip.isSelected ? '#99CC33' : (blip.kind === 'air' ? (blip.isAlert ? '#f59e0b' : '#38bdf8') : (blip.isAlert ? '#ef4444' : '#2dd4bf'))"
                   />
                 </g>
@@ -772,7 +828,7 @@ defineExpose({ flyToNode });
               </div>
               <div class="flex items-center justify-between text-slate-400 px-0.5">
                 <span>{{ mapCenter[1].toFixed(2) }}, {{ mapCenter[0].toFixed(2) }}</span>
-                <span class="text-[#5eead4] font-semibold">{{ mapZoom.toFixed(1) }}x</span>
+                <span class="text-[#5eead4] font-semibold">{{ miniRadarRangeKm }}KM &bull; {{ mapZoom.toFixed(1) }}x</span>
               </div>
             </div>
           </div>

@@ -41,13 +41,23 @@ try {
   // ignore corrupted previous cache
 }
 
+const isValidAisCoord = (lat, lng) => (
+  Number.isFinite(lat)
+  && Number.isFinite(lng)
+  && Math.abs(lat) <= 90
+  && Math.abs(lng) <= 180
+  && !(Math.abs(lat) < 0.0001 && Math.abs(lng) < 0.0001)
+);
+
 const mergeVessel = (mmsi, patch) => {
   const cur = existingMap.get(mmsi) || { mmsi };
+  const nowUnix = Math.floor(Date.now() / 1000);
   existingMap.set(mmsi, {
     ...cur,
     ...patch,
     mmsi,
-    updated_unix: Math.floor(Date.now() / 1000),
+    position_unix: patch.position_unix || cur.position_unix || nowUnix,
+    updated_unix: patch.position_unix || cur.position_unix || nowUnix,
   });
 };
 
@@ -56,23 +66,57 @@ const extractVesselPatch = (msg) => {
   const mmsi = String(meta.MMSI || meta.MMSI_String || '').trim();
   if (!mmsi) return null;
 
+  const existing = existingMap.get(mmsi);
   const patch = {};
   const metaName = String(meta.ShipName || '').trim();
   if (metaName) patch.name = metaName;
-  if (Number.isFinite(Number(meta.latitude))) patch.lat = Number(meta.latitude);
-  if (Number.isFinite(Number(meta.longitude))) patch.lng = Number(meta.longitude);
 
   const type = msg?.MessageType;
   const body = msg?.Message?.[type] || {};
+  const isPositionReport = (
+    type === 'PositionReport'
+    || type === 'StandardClassBPositionReport'
+    || type === 'ExtendedClassBPositionReport'
+  );
 
-  if (type === 'PositionReport' || type === 'StandardClassBPositionReport' || type === 'ExtendedClassBPositionReport') {
-    if (Number.isFinite(Number(body.Sog))) patch.speed_kts = Number(Number(body.Sog).toFixed(1));
-    if (Number.isFinite(Number(body.Cog))) patch.course_deg = Math.round(((Number(body.Cog) % 360) + 360) % 360);
+  if (isPositionReport) {
+    const bodyLat = Number(body.Latitude);
+    const bodyLng = Number(body.Longitude);
+    const metaLat = Number(meta.latitude);
+    const metaLng = Number(meta.longitude);
+
+    if (isValidAisCoord(bodyLat, bodyLng)) {
+      patch.lat = Number(bodyLat.toFixed(6));
+      patch.lng = Number(bodyLng.toFixed(6));
+      patch.position_unix = Math.floor(Date.now() / 1000);
+    } else if (isValidAisCoord(metaLat, metaLng)) {
+      patch.lat = Number(metaLat.toFixed(6));
+      patch.lng = Number(metaLng.toFixed(6));
+      patch.position_unix = Math.floor(Date.now() / 1000);
+    }
+
+    if (Number.isFinite(Number(body.Sog)) && Number(body.Sog) < 102.3) {
+      patch.speed_kts = Number(Number(body.Sog).toFixed(1));
+    }
+    if (Number.isFinite(Number(body.Cog)) && Number(body.Cog) < 360) {
+      patch.course_deg = Math.round(((Number(body.Cog) % 360) + 360) % 360);
+    }
     if (Number.isFinite(Number(body.TrueHeading)) && Number(body.TrueHeading) < 360) {
       patch.heading_deg = Math.round(Number(body.TrueHeading));
     }
-    if (Number.isFinite(Number(body.NavigationalStatus))) patch.nav_status = Number(body.NavigationalStatus);
-    if (typeof body.Name === 'string' && body.Name.trim()) patch.name = body.Name.trim();
+    if (Number.isFinite(Number(body.NavigationalStatus))) {
+      patch.nav_status = Number(body.NavigationalStatus);
+    }
+    if (typeof body.Name === 'string' && body.Name.trim()) {
+      patch.name = body.Name.trim();
+    }
+  } else if (!existing || !isValidAisCoord(Number(existing.lat), Number(existing.lng))) {
+    const metaLat = Number(meta.latitude);
+    const metaLng = Number(meta.longitude);
+    if (isValidAisCoord(metaLat, metaLng)) {
+      patch.lat = Number(metaLat.toFixed(6));
+      patch.lng = Number(metaLng.toFixed(6));
+    }
   }
 
   if (type === 'ShipStaticData') {

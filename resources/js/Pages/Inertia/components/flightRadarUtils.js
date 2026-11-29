@@ -160,8 +160,8 @@ export const projectDestinationPoint = (lat, lng, bearingDeg = 0, distanceKm = 1
   );
 
   return [
-    Number(((lng2 * 180) / Math.PI).toFixed(5)),
-    Number(((lat2 * 180) / Math.PI).toFixed(5)),
+    Number(((lng2 * 180) / Math.PI).toFixed(6)),
+    Number(((lat2 * 180) / Math.PI).toFixed(6)),
   ];
 };
 
@@ -179,7 +179,8 @@ export const buildCirclePolygonCoords = (lat, lng, radiusKm, steps = 48) => {
 };
 
 /**
- * Normalize a target lat/lng into a percentage position (xPct, yPct in [8..92]) inside the polar mini-radar scope.
+ * Normalize a target lat/lng into a percentage position (xPct, yPct in [8..92]) inside the polar mini-radar scope
+ * using exact spherical Haversine distance and true forward bearing.
  */
 export const computePolarBlipPosition = (
   lat,
@@ -191,14 +192,21 @@ export const computePolarBlipPosition = (
   const numLat = Number(lat);
   const numLng = Number(lng);
   if (!Number.isFinite(numLat) || !Number.isFinite(numLng)) {
-    return { xPct: 50, yPct: 50, distanceKm: 0 };
+    return { xPct: 50, yPct: 50, distanceKm: 0, inRange: true };
   }
 
-  const dLatKm = (numLat - centerLat) * 110.574;
-  const dLngKm = (numLng - centerLng) * (111.32 * Math.cos((centerLat * Math.PI) / 180));
-  const distKm = Math.sqrt(dLatKm * dLatKm + dLngKm * dLngKm);
-  const clampedR = Math.min(42, (distKm / Math.max(1, maxRangeKm)) * 42);
-  const angle = Math.atan2(dLngKm, dLatKm);
+  const lat1 = (Number(centerLat) * Math.PI) / 180;
+  const lat2 = (numLat * Math.PI) / 180;
+  const dLat = lat2 - lat1;
+  const dLng = ((numLng - Number(centerLng)) * Math.PI) / 180;
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) ** 2;
+  const distKm = 2 * EARTH_RADIUS_KM * Math.asin(Math.min(1, Math.sqrt(a)));
+  const angle = Math.atan2(
+    Math.sin(dLng) * Math.cos(lat2),
+    Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLng)
+  );
+  const inRange = distKm <= maxRangeKm;
+  const clampedR = Math.min(43, (distKm / Math.max(1, maxRangeKm)) * 42);
 
   const rawX = 50 + clampedR * Math.sin(angle);
   const rawY = 50 - clampedR * Math.cos(angle);
@@ -207,5 +215,6 @@ export const computePolarBlipPosition = (
     xPct: Number(Math.max(8, Math.min(92, rawX)).toFixed(2)),
     yPct: Number(Math.max(8, Math.min(92, rawY)).toFixed(2)),
     distanceKm: Math.round(distKm),
+    inRange,
   };
 };
