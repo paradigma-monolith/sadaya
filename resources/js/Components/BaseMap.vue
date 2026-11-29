@@ -3,9 +3,11 @@ import { ref, shallowRef, onMounted, onUnmounted, watch } from 'vue';
 import * as maplibregl from 'maplibre-gl';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useSidebar } from '@/composables/useSidebar';
+import { useTheme } from '@/composables/useTheme';
 import { buildCirclePolygonCoords, projectDestinationPoint } from '../Pages/Inertia/components/flightRadarUtils';
 
 const { isCollapsed, isOpen } = useSidebar();
+const { isDark } = useTheme();
 
 const props = defineProps({
   markers: {
@@ -66,7 +68,7 @@ const props = defineProps({
   },
   styleType: {
     type: String,
-    default: 'osm', // 'auto' | 'dark' | 'light' | 'voyager' | 'osm'
+    default: 'auto', // 'auto' | 'dark' | 'light' | 'voyager' | 'osm'
   },
 });
 
@@ -74,7 +76,7 @@ const emit = defineEmits(['selectMarker', 'selectFlight', 'selectVessel', 'mapMo
 
 const mapContainer = ref(null);
 const mapInstance = shallowRef(null);
-const currentStyleKey = ref('osm');
+const currentStyleKey = ref('auto');
 const activeMarkerId = ref(null);
 const currentZoomLevel = ref(props.initialZoom);
 let markerInstances = [];
@@ -143,12 +145,13 @@ const STYLES = {
   ),
   voyager: createRasterStyle(
     ['a', 'b', 'c'],
-    'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
+    'https://{s}.tile.openstreetmap.de/{z}/{x}/{y}.png',
     '&copy; OpenStreetMap contributors'
   ),
 };
 
 const isDarkMode = () => {
+  if (isDark.value) return true;
   if (typeof document === 'undefined') return false;
   return document.documentElement.classList.contains('dark');
 };
@@ -748,7 +751,7 @@ const initMap = () => {
   }
 
   const initialStyle = resolveStyle(props.styleType);
-  currentStyleKey.value = props.styleType === 'auto' ? (isDarkMode() ? 'dark' : 'light') : props.styleType;
+  currentStyleKey.value = props.styleType === 'auto' ? (isDarkMode() ? 'dark' : 'osm') : props.styleType;
 
   const map = new maplibregl.Map({
     container: mapContainer.value,
@@ -820,7 +823,7 @@ const flyTo = (coords, zoom = 12, pitch = 45, bearing = 0) => {
 
 const setStyle = (styleKey) => {
   if (!mapInstance.value) return;
-  currentStyleKey.value = styleKey === 'auto' ? (isDarkMode() ? 'dark' : 'light') : styleKey;
+  currentStyleKey.value = styleKey === 'auto' ? (isDarkMode() ? 'dark' : 'osm') : styleKey;
   const style = resolveStyle(styleKey);
   mapInstance.value.setStyle(style);
   mapInstance.value.once('style.load', () => {
@@ -899,12 +902,12 @@ onMounted(() => {
     resizeObserver.observe(mapContainer.value);
   }
 
-  // Theme Observer for Dark / Light Mode
+  // Theme Observer for Dark / Light Mode (DOM class + reactive useTheme state)
   if (typeof MutationObserver !== 'undefined' && typeof document !== 'undefined') {
     themeObserver = new MutationObserver((mutations) => {
       for (const mutation of mutations) {
         if (mutation.attributeName === 'class' && props.styleType === 'auto') {
-          const targetKey = isDarkMode() ? 'dark' : 'light';
+          const targetKey = document.documentElement.classList.contains('dark') ? 'dark' : 'osm';
           if (targetKey !== currentStyleKey.value) {
             setStyle('auto');
           }
@@ -913,6 +916,14 @@ onMounted(() => {
       }
     });
     themeObserver.observe(document.documentElement, { attributes: true });
+  }
+});
+
+watch(isDark, (dark) => {
+  if (props.styleType !== 'auto') return;
+  const targetKey = dark ? 'dark' : 'osm';
+  if (targetKey !== currentStyleKey.value) {
+    setStyle('auto');
   }
 });
 

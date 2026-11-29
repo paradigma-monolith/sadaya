@@ -56,7 +56,7 @@ let mapObserver = null;
 let flightPollTimer = null;
 let vesselPollTimer = null;
 
-const activeMapLayer = ref('dark'); // 'dark' | 'auto' | 'osm' | 'osmde'
+const activeMapLayer = ref('auto'); // 'auto' | 'dark' | 'osm' | 'osmde'
 const mapCenter = ref([117.5, -2.4]);
 const mapZoom = ref(4.55);
 const mapPitch = ref(0);
@@ -511,6 +511,15 @@ defineExpose({ flyToNode });
         <div class="inline-flex items-center p-0.5 rounded-md bg-[#001F1C] border border-white/15 text-[10px] font-semibold">
           <button
             type="button"
+            @click="switchMapLayer('auto')"
+            class="px-2 py-0.5 rounded transition-colors cursor-pointer"
+            :class="activeMapLayer === 'auto' ? 'bg-[#00A99D] text-white' : 'text-slate-300 hover:text-white'"
+            title="Otomatis: Radar Gelap saat Mode Malam & OSM saat Mode Terang"
+          >
+            Auto
+          </button>
+          <button
+            type="button"
             @click="switchMapLayer('dark')"
             class="px-2 py-0.5 rounded transition-colors cursor-pointer"
             :class="activeMapLayer === 'dark' ? 'bg-[#00A99D] text-white' : 'text-slate-300 hover:text-white'"
@@ -520,17 +529,10 @@ defineExpose({ flyToNode });
           </button>
           <button
             type="button"
-            @click="switchMapLayer('auto')"
-            class="px-2 py-0.5 rounded transition-colors cursor-pointer"
-            :class="activeMapLayer === 'auto' ? 'bg-[#00A99D] text-white' : 'text-slate-300 hover:text-white'"
-          >
-            Auto
-          </button>
-          <button
-            type="button"
             @click="switchMapLayer('osm')"
             class="px-2 py-0.5 rounded transition-colors cursor-pointer"
             :class="activeMapLayer === 'osm' ? 'bg-[#00A99D] text-white' : 'text-slate-300 hover:text-white'"
+            title="Mode peta terang OpenStreetMap"
           >
             OSM
           </button>
