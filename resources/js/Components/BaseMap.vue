@@ -11,6 +11,14 @@ const props = defineProps({
     type: Array,
     default: () => [],
   },
+  flights: {
+    type: Array,
+    default: () => [],
+  },
+  selectedFlightHex: {
+    type: String,
+    default: '',
+  },
   initialCenter: {
     type: Array,
     default: () => [106.8272, -6.1751], // Jakarta [lng, lat]
@@ -37,16 +45,24 @@ const props = defineProps({
   },
 });
 
-const emit = defineEmits(['selectMarker', 'mapMove', 'mapLoaded']);
+const emit = defineEmits(['selectMarker', 'selectFlight', 'mapMove', 'mapLoaded']);
 
 const mapContainer = ref(null);
 const mapInstance = shallowRef(null);
 const currentStyleKey = ref('osm');
 const activeMarkerId = ref(null);
 let markerInstances = [];
+let flightMarkerInstances = [];
 let resizeObserver = null;
 let themeObserver = null;
 let orbitInterval = null;
+
+const escapeHtml = (val) => String(val ?? '')
+  .replace(/&/g, '&amp;')
+  .replace(/</g, '&lt;')
+  .replace(/>/g, '&gt;')
+  .replace(/"/g, '&quot;')
+  .replace(/'/g, '&#39;');
 
 // Helper to create reliable raster style specifications (Fast, zero glyph/worker network failures)
 const createRasterStyle = (subdomains, tileTemplate, attribution, paint = {}) => ({
@@ -121,6 +137,102 @@ const resolveStyle = (styleKey) => {
 const clearMarkers = () => {
   markerInstances.forEach(marker => marker.remove());
   markerInstances = [];
+};
+
+const clearFlightMarkers = () => {
+  flightMarkerInstances.forEach(marker => marker.remove());
+  flightMarkerInstances = [];
+};
+
+// Render live ADS-B aircraft markers rotated to their true track heading
+const renderFlightMarkers = () => {
+  if (!mapInstance.value) return;
+  clearFlightMarkers();
+
+  (props.flights || []).forEach((flight) => {
+    const lat = Number(flight?.lat);
+    const lng = Number(flight?.lng);
+    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+    const isSelected = Boolean(props.selectedFlightHex && flight.hex === props.selectedFlightHex);
+    const isNearWilker = flight.phase === 'approach' || flight.phase === 'ground';
+    const trackDeg = Number.isFinite(Number(flight.track_deg)) ? Number(flight.track_deg) : 0;
+    const fillColor = isSelected ? '#99CC33' : (isNearWilker ? '#f59e0b' : '#0ea5e9');
+    const strokeColor = isSelected ? '#003B36' : '#ffffff';
+
+    const el = document.createElement('div');
+    el.className = 'maplibre-flight-marker';
+    el.style.cursor = 'pointer';
+    el.style.zIndex = isSelected ? '30' : '22';
+
+    const safeCallsign = escapeHtml(flight.callsign || flight.hex || 'FLT');
+    const safeModel = escapeHtml(flight.aircraft_desc || flight.aircraft_type || 'Pesawat');
+    const safeReg = escapeHtml(flight.registration || '-');
+    const safeAirline = escapeHtml(flight.airline || 'Maskapai');
+    const safePhase = escapeHtml(flight.phase_label || 'Lintas Udara');
+    const safeAirport = escapeHtml(flight.nearest_airport_code || 'BDO');
+    const altLabel = flight.on_ground ? 'Di Darat' : `${Number(flight.altitude_ft || 0).toLocaleString('id-ID')} ft`;
+    const speedLabel = `${Number(flight.ground_speed_kmh || 0).toLocaleString('id-ID')} km/j`;
+
+    el.innerHTML = `
+      <div style="display: flex; flex-direction: column; align-items: center; transform: translateY(-2px);">
+        <div style="width: 26px; height: 26px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background: ${isSelected ? 'rgba(0, 88, 81, 0.92)' : 'rgba(15, 23, 42, 0.72)'}; border: ${isSelected ? '2px solid #99CC33' : '1.5px solid rgba(255,255,255,0.85)'}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
+          <svg viewBox="0 0 24 24" width="15" height="15" style="transform: rotate(${trackDeg}deg); transition: transform 0.3s ease;">
+            <path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="0.6" />
+          </svg>
+        </div>
+        <span style="margin-top: 2px; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.84)'}; color: ${isSelected ? '#d9f99d' : '#f8fafc'}; border: 1px solid ${isSelected ? '#99CC33' : 'rgba(255,255,255,0.22)'}; font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700; line-height: 1.35; white-space: nowrap;">
+          ${safeCallsign}
+        </span>
+      </div>
+    `;
+
+    const popup = new maplibregl.Popup({
+      offset: 16,
+      closeButton: true,
+      closeOnClick: true,
+      maxWidth: '225px',
+      className: 'custom-maplibre-popup',
+    }).setHTML(`
+      <div class="bkk-map-popup">
+        <div class="bkk-popup-hdr">
+          <div class="bkk-popup-title">
+            <span class="bkk-popup-badge">${safeCallsign}</span>
+            <span>${safeAirline}</span>
+          </div>
+          <span class="bkk-popup-status">${safePhase}</span>
+        </div>
+        <div class="bkk-popup-rows">
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">Registrasi</span>
+            <span class="bkk-popup-val">${safeReg}</span>
+          </div>
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">Tipe</span>
+            <span class="bkk-popup-val">${safeModel}</span>
+          </div>
+          <div class="bkk-popup-row">
+            <span class="bkk-popup-lbl">Ketinggian / Kec</span>
+            <span class="bkk-popup-val">${altLabel} &bull; ${speedLabel}</span>
+          </div>
+          <div class="bkk-popup-addr">
+            Terdekat: ${flight.nearest_distance_km ?? 0} km dari ${safeAirport} (${trackDeg}&deg;)
+          </div>
+        </div>
+      </div>
+    `);
+
+    const marker = new maplibregl.Marker({ element: el })
+      .setLngLat([lng, lat])
+      .setPopup(popup)
+      .addTo(mapInstance.value);
+
+    el.addEventListener('click', () => {
+      emit('selectFlight', flight);
+    });
+
+    flightMarkerInstances.push(marker);
+  });
 };
 
 // Render custom HTML Markers with glowing animated radar rings & interactive popups
@@ -300,6 +412,7 @@ const initMap = () => {
     mapInstance.value = map;
     renderNetworkLines(map);
     renderMarkers();
+    renderFlightMarkers();
     const center = map.getCenter();
     emit('mapMove', {
       lng: Number(center.lng.toFixed(4)),
@@ -325,6 +438,7 @@ const initMap = () => {
   mapInstance.value = map;
   // Render markers immediately
   renderMarkers();
+  renderFlightMarkers();
 };
 
 // API Exposes for Parent Component
@@ -348,6 +462,7 @@ const setStyle = (styleKey) => {
   mapInstance.value.setStyle(style);
   mapInstance.value.once('style.load', () => {
     renderMarkers();
+    renderFlightMarkers();
     renderNetworkLines(mapInstance.value);
   });
 };
@@ -440,6 +555,10 @@ watch(() => props.markers, () => {
   renderNetworkLines(mapInstance.value);
 }, { deep: true });
 
+watch(() => [props.flights, props.selectedFlightHex], () => {
+  renderFlightMarkers();
+}, { deep: true });
+
 watch(() => props.styleType, (newVal) => {
   setStyle(newVal);
 });
@@ -469,6 +588,7 @@ onUnmounted(() => {
     themeObserver = null;
   }
   clearMarkers();
+  clearFlightMarkers();
   if (mapInstance.value) {
     mapInstance.value.remove();
     mapInstance.value = null;

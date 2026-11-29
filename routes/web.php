@@ -132,6 +132,7 @@ Route::middleware('auth')->group(function () {
     // Primary Dashboard (Landing post-login)
     Route::get('/', [DashboardController::class, 'dashboard'])->name('home');
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
+    Route::get('/dashboard/flight-radar', [DashboardController::class, 'flightRadar'])->name('dashboard.flight-radar');
 
     // Inertia.js Bridge Routes
     Route::prefix('inertia')->name('inertia.')->group(function () {

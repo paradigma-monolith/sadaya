@@ -11,7 +11,9 @@ use App\Models\LoginHistory;
 use App\Models\ShipSanitationInspection;
 use App\Models\User;
 use App\Services\SinkarkesDashboardService;
+use App\Services\WestJavaFlightRadarService;
 use App\Support\DashboardCache;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Schema;
@@ -304,6 +306,15 @@ class DashboardController extends Controller
             'bkk_offices' => $offices,
             'sinkarkes' => $sinkarkesData,
         ]));
+    }
+
+    /**
+     * Return cached live flights over West Java from free community ADS-B feeds.
+     */
+    public function flightRadar(Request $request, WestJavaFlightRadarService $flightRadar): JsonResponse
+    {
+        $forceRefresh = $request->boolean('refresh');
+        return response()->json($flightRadar->getLiveFlights($forceRefresh));
     }
 
     /**
