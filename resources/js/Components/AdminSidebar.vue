@@ -57,7 +57,16 @@ const avatarLoadError = ref(false);
 const userInitials = computed(() => getUserInitials(currentUser.value?.name, 'AD'));
 
 // Synchronized persistent sidebar state via composable
-const { isOpen, isCollapsed, toggleCollapse, closeMobile } = useSidebar();
+const {
+  isOpen,
+  isCollapsed,
+  openSections,
+  openSubMenus,
+  setSectionOpen,
+  setSubMenuOpen,
+  toggleCollapse,
+  closeMobile,
+} = useSidebar();
 
 const handleNavClick = (targetPath, isExternal, e) => {
   if (typeof window !== 'undefined' && window.innerWidth < 1024) {
@@ -104,10 +113,8 @@ const handleLogout = () => {
   window.location.href = getUrl('/logout');
 };
 
-// Collapsible dropdown state for sidebar sections & submenus
-const openSections = ref({});
-const openSubMenus = ref({ TANGKAP: true });
 const hoveredTooltip = ref(null);
+const transitionsReady = ref(false);
 
 const showCollapsedTooltip = (label, e) => {
   if (!isCollapsed.value || !e?.currentTarget) return;
@@ -128,74 +135,48 @@ const getSectionKey = (section) => section.key || section.title;
 const isSectionOpen = (section) => {
   if (section.collapsible === false) return true;
   const key = getSectionKey(section);
-  if (openSections.value[key] === undefined) {
-    const hasActive = section.items && section.items.some(i => i.active || (i.children && i.children.some(c => c.active)));
-    openSections.value[key] = hasActive ? true : false;
+  if (openSections.value[key] !== undefined) {
+    return !!openSections.value[key];
   }
-  return !!openSections.value[key];
+  return !!(section.items && section.items.some(i => i.active || (i.children && i.children.some(c => c.active))));
 };
 
 const toggleSection = (section) => {
   const key = getSectionKey(section);
-  openSections.value[key] = !openSections.value[key];
-  try {
-    localStorage.setItem('sadaya_sidebar_sections', JSON.stringify(openSections.value));
-  } catch (e) {}
+  setSectionOpen(key, !isSectionOpen(section), true);
 };
 
 const isSubMenuOpen = (item) => {
   if (openSubMenus.value[item.name] !== undefined) {
     return !!openSubMenus.value[item.name];
   }
-  const hasActive = item.children && item.children.some(c => c.active);
-  openSubMenus.value[item.name] = hasActive ? true : false;
-  return !!openSubMenus.value[item.name];
+  return !!(item.children && item.children.some(c => c.active));
 };
 
-const toggleSubMenu = (name) => {
-  openSubMenus.value[name] = !openSubMenus.value[name];
-  try {
-    localStorage.setItem('sadaya_sidebar_submenus', JSON.stringify(openSubMenus.value));
-  } catch (e) {}
+const toggleSubMenu = (item) => {
+  setSubMenuOpen(item.name, !isSubMenuOpen(item), true);
 };
 
 onMounted(() => {
-  try {
-    const saved = localStorage.getItem('sadaya_sidebar_sections');
-    if (saved) {
-      const parsed = JSON.parse(saved);
-      if (parsed && typeof parsed === 'object') {
-        openSections.value = { ...openSections.value, ...parsed };
-      }
-    }
-    const savedSubs = localStorage.getItem('sadaya_sidebar_submenus');
-    if (savedSubs) {
-      const parsedSubs = JSON.parse(savedSubs);
-      if (parsedSubs && typeof parsedSubs === 'object') {
-        openSubMenus.value = { ...openSubMenus.value, ...parsedSubs };
-      }
-    }
-  } catch (e) {}
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(() => {
+      transitionsReady.value = true;
+    });
+  } else {
+    transitionsReady.value = true;
+  }
+});
 
-  // Ensure section & submenu containing active route is always expanded
-  navSections.value.forEach((sec) => {
-    if (sec.items) {
-      const secKey = getSectionKey(sec);
-      const secHasActive = sec.items.some(i => i.active || (i.children && i.children.some(c => c.active)));
-      if (secHasActive) {
-        openSections.value[secKey] = true;
-      }
-      sec.items.forEach((item) => {
-        if (item.children && item.children.some(c => c.active)) {
-          openSubMenus.value[item.name] = true;
-        }
-      });
-    }
-  });
+const activePath = computed(() => {
+  try {
+    const pageUrl = usePage()?.url;
+    if (pageUrl) return pageUrl.split('?')[0];
+  } catch (e) {}
+  return typeof window !== 'undefined' ? window.location.pathname : '';
 });
 
 const navSections = computed(() => {
-  const currentPath = typeof window !== 'undefined' ? window.location.pathname : '';
+  const currentPath = activePath.value;
 
   return [
     {
@@ -371,6 +352,21 @@ const navSections = computed(() => {
     },
   ];
 });
+
+// Synchronize active section & submenu before initial paint (prevents mount open/close flicker)
+navSections.value.forEach((sec) => {
+  if (!sec.items) return;
+  const secKey = getSectionKey(sec);
+  const secHasActive = sec.items.some(i => i.active || (i.children && i.children.some(c => c.active)));
+  if (secHasActive) {
+    setSectionOpen(secKey, true, false);
+  }
+  sec.items.forEach((item) => {
+    if (item.children && item.children.some(c => c.active)) {
+      setSubMenuOpen(item.name, true, false);
+    }
+  });
+});
 </script>
 
 <template>
@@ -496,12 +492,12 @@ const navSections = computed(() => {
 
           <!-- Section Links Container with transition and indentation -->
           <transition
-            enter-active-class="transition-all duration-200 ease-out overflow-hidden"
-            enter-from-class="max-h-0 opacity-0 -translate-y-1"
-            enter-to-class="max-h-[600px] opacity-100 translate-y-0"
-            leave-active-class="transition-all duration-150 ease-in overflow-hidden"
-            leave-from-class="max-h-[600px] opacity-100 translate-y-0"
-            leave-to-class="max-h-0 opacity-0 -translate-y-1"
+            :enter-active-class="transitionsReady ? 'transition-all duration-200 ease-out overflow-hidden' : ''"
+            :enter-from-class="transitionsReady ? 'max-h-0 opacity-0 -translate-y-1' : ''"
+            :enter-to-class="transitionsReady ? 'max-h-[600px] opacity-100 translate-y-0' : ''"
+            :leave-active-class="transitionsReady ? 'transition-all duration-150 ease-in overflow-hidden' : ''"
+            :leave-from-class="transitionsReady ? 'max-h-[600px] opacity-100 translate-y-0' : ''"
+            :leave-to-class="transitionsReady ? 'max-h-0 opacity-0 -translate-y-1' : ''"
           >
             <div 
               v-show="isCollapsed || isSectionOpen(section)"
@@ -516,7 +512,7 @@ const navSections = computed(() => {
                 <div v-if="item.children && item.children.length && !isCollapsed" class="space-y-0.5">
                   <button
                     type="button"
-                    @click="toggleSubMenu(item.name)"
+                    @click="toggleSubMenu(item)"
                     class="w-full flex items-center justify-between rounded-md text-xs transition-colors group relative cursor-pointer px-2.5 py-1.5 text-left select-none"
                     :class="[
                       (item.active || item.children.some(c => c.active))
@@ -548,12 +544,12 @@ const navSections = computed(() => {
 
                   <!-- Indented Submenu Items -->
                   <transition
-                    enter-active-class="transition-all duration-200 ease-out overflow-hidden"
-                    enter-from-class="max-h-0 opacity-0 -translate-y-1"
-                    enter-to-class="max-h-[300px] opacity-100 translate-y-0"
-                    leave-active-class="transition-all duration-150 ease-in overflow-hidden"
-                    leave-from-class="max-h-[300px] opacity-100 translate-y-0"
-                    leave-to-class="max-h-0 opacity-0 -translate-y-1"
+                    :enter-active-class="transitionsReady ? 'transition-all duration-200 ease-out overflow-hidden' : ''"
+                    :enter-from-class="transitionsReady ? 'max-h-0 opacity-0 -translate-y-1' : ''"
+                    :enter-to-class="transitionsReady ? 'max-h-[300px] opacity-100 translate-y-0' : ''"
+                    :leave-active-class="transitionsReady ? 'transition-all duration-150 ease-in overflow-hidden' : ''"
+                    :leave-from-class="transitionsReady ? 'max-h-[300px] opacity-100 translate-y-0' : ''"
+                    :leave-to-class="transitionsReady ? 'max-h-0 opacity-0 -translate-y-1' : ''"
                   >
                     <div v-show="isSubMenuOpen(item)" class="ml-2.5 pl-2 border-l border-emerald-200/80 dark:border-emerald-800/50 space-y-0.5 my-0.5">
                       <a

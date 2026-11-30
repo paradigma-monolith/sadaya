@@ -55,6 +55,7 @@ const activeNav = computed(() => {
   if (p.includes('/aircraft-inspections/dashboard')) return 'aircraft-dashboard';
   if (p.includes('/aircraft-inspections')) return 'aircraft-index';
   if (p.includes('/ship-inspections')) return 'ship-inspections';
+  if (p.includes('/barang')) return 'barang';
   if (p.includes('/jenazah-inspections')) return 'jenazah-inspections';
   if (p.includes('/flight-medical-inspections/alat')) return 'flight-medical-alat';
   if (p.includes('/flight-medical-inspections/obat')) return 'flight-medical-obat';
@@ -89,7 +90,8 @@ const breadcrumbLabel = computed(() => {
     'travel-consent-alat': 'Travel Consent • Alkes P3K',
     'travel-consent-obat': 'Travel Consent • Obat P3K',
     'travel-consent-jenazah': 'Travel Consent • Izin Angkut Jenazah',
-    'ship-surveillance': 'TANGKAP Surveillance',
+    'ship-surveillance': 'TANGKAP • Kapal',
+    barang: 'TANGKAP • Barang',
     'aircraft-dashboard': 'Dashboard Inspeksi Pesawat',
     'aircraft-index': 'Data Inspeksi Pesawat',
     'ship-inspections': 'Inspeksi Sanitasi Kapal',

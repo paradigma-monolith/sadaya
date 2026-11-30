@@ -1,9 +1,32 @@
 import { ref } from 'vue';
 
+const readJsonStorage = (key, fallback = {}) => {
+  if (typeof window === 'undefined' || typeof localStorage === 'undefined') {
+    return { ...fallback };
+  }
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return { ...fallback };
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? { ...fallback, ...parsed } : { ...fallback };
+  } catch {
+    return { ...fallback };
+  }
+};
+
+const writeJsonStorage = (key, value) => {
+  if (typeof localStorage === 'undefined') return;
+  try {
+    localStorage.setItem(key, JSON.stringify(value));
+  } catch {}
+};
+
 const isOpen = ref(false); // Mobile drawer open state
 const isCollapsed = ref(false); // Desktop compact width state
+const openSections = ref(readJsonStorage('sadaya_sidebar_sections', {}));
+const openSubMenus = ref(readJsonStorage('sadaya_sidebar_submenus', { TANGKAP: true }));
 
-if (typeof window !== 'undefined') {
+if (typeof window !== 'undefined' && typeof localStorage !== 'undefined') {
   const savedCollapsed = localStorage.getItem('hybrid_sidebar_collapsed');
   if (savedCollapsed !== null) {
     isCollapsed.value = savedCollapsed === 'true';
@@ -15,6 +38,20 @@ export function useSidebar() {
     isCollapsed.value = !isCollapsed.value;
     if (typeof localStorage !== 'undefined') {
       localStorage.setItem('hybrid_sidebar_collapsed', isCollapsed.value.toString());
+    }
+  };
+
+  const setSectionOpen = (key, value, persist = true) => {
+    openSections.value[key] = !!value;
+    if (persist) {
+      writeJsonStorage('sadaya_sidebar_sections', openSections.value);
+    }
+  };
+
+  const setSubMenuOpen = (name, value, persist = true) => {
+    openSubMenus.value[name] = !!value;
+    if (persist) {
+      writeJsonStorage('sadaya_sidebar_submenus', openSubMenus.value);
     }
   };
 
@@ -33,6 +70,10 @@ export function useSidebar() {
   return {
     isOpen,
     isCollapsed,
+    openSections,
+    openSubMenus,
+    setSectionOpen,
+    setSubMenuOpen,
     toggleCollapse,
     toggleOpen,
     closeMobile,
