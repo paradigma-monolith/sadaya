@@ -280,7 +280,7 @@ const navSections = computed(() => {
                 currentPath.includes('/ship-surveillance'),
             },
             {
-              name: 'BARANG',
+              name: 'Barang',
               path: '/barang',
               url: getUrl('/barang'),
               icon: Package,
