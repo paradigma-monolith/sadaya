@@ -80,8 +80,12 @@ const currentStyleKey = ref('auto');
 const activeMarkerId = ref(null);
 const currentZoomLevel = ref(props.initialZoom);
 let markerInstances = [];
-let flightMarkerInstances = [];
-let vesselMarkerInstances = [];
+let activeTargetLabelMarker = null;
+let activeTargetPopup = null;
+const flightsByKey = new Map();
+const vesselsByKey = new Map();
+let iconsReady = false;
+let lastMapMoveEmitAt = 0;
 let resizeObserver = null;
 let themeObserver = null;
 let orbitInterval = null;
@@ -170,63 +174,166 @@ const clearMarkers = () => {
 };
 
 const clearFlightMarkers = () => {
-  flightMarkerInstances.forEach(marker => marker.remove());
-  flightMarkerInstances = [];
+  if (activeTargetLabelMarker && activeTargetLabelMarker.__kind === 'flight') {
+    activeTargetLabelMarker.remove();
+    activeTargetLabelMarker = null;
+  }
+  const map = mapInstance.value;
+  if (map && map.getSource('bkk-flights-source')) {
+    map.getSource('bkk-flights-source').setData({ type: 'FeatureCollection', features: [] });
+  }
 };
 
-// Render live ADS-B aircraft markers rotated to their true track heading
-const renderFlightMarkers = () => {
-  if (!mapInstance.value) return;
-  clearFlightMarkers();
-  if (!props.showFlights) return;
+const clearVesselMarkers = () => {
+  if (activeTargetLabelMarker && activeTargetLabelMarker.__kind === 'vessel') {
+    activeTargetLabelMarker.remove();
+    activeTargetLabelMarker = null;
+  }
+  const map = mapInstance.value;
+  if (map && map.getSource('bkk-vessels-source')) {
+    map.getSource('bkk-vessels-source').setData({ type: 'FeatureCollection', features: [] });
+  }
+};
 
-  (props.flights || []).forEach((flight) => {
-    const lat = Number(flight?.lat);
-    const lng = Number(flight?.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+// Draw crisp HiDPI sprite icons on offscreen canvases once per style load for GPU symbol layers
+const createCanvasImage = (size, drawFn) => {
+  const ratio = 2;
+  const canvas = document.createElement('canvas');
+  canvas.width = size * ratio;
+  canvas.height = size * ratio;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return null;
+  ctx.scale(ratio, ratio);
+  drawFn(ctx, size);
+  return ctx.getImageData(0, 0, size * ratio, size * ratio);
+};
 
-    const isSelected = Boolean(props.selectedFlightHex && flight.hex === props.selectedFlightHex);
-    const isNearWilker = flight.phase === 'approach' || flight.phase === 'ground';
-    const trackDeg = Number.isFinite(Number(flight.track_deg)) ? Number(flight.track_deg) : 0;
-    const fillColor = isSelected ? '#99CC33' : (isNearWilker ? '#f59e0b' : '#0ea5e9');
-    const strokeColor = isSelected ? '#003B36' : '#ffffff';
+const ensureTrafficIcons = (map) => {
+  if (!map || typeof document === 'undefined') return;
+  if (iconsReady && map.hasImage('bkk-flight-sky')) return;
 
-    const el = document.createElement('div');
-    el.className = isSelected ? 'maplibre-flight-marker is-selected' : 'maplibre-flight-marker';
-    el.style.width = '26px';
-    el.style.height = '26px';
-    el.style.cursor = 'pointer';
-    el.style.zIndex = isSelected ? '30' : '22';
+  const addSprite = (name, size, drawFn) => {
+    if (map.hasImage(name)) return;
+    const imgData = createCanvasImage(size, drawFn);
+    if (imgData) {
+      map.addImage(name, imgData, { pixelRatio: 2 });
+    }
+  };
 
-    const safeCallsign = escapeHtml(flight.callsign || flight.hex || 'FLT');
-    const safeModel = escapeHtml(flight.aircraft_desc || flight.aircraft_type || 'Pesawat');
-    const safeReg = escapeHtml(flight.registration || '-');
-    const safeAirline = escapeHtml(flight.airline || 'Maskapai');
-    const safePhase = escapeHtml(flight.phase_label || 'Lintas Udara');
-    const safeAirport = escapeHtml(flight.nearest_airport_code || 'BDO');
-    const altLabel = flight.on_ground ? 'Di Darat' : `${Number(flight.altitude_ft || 0).toLocaleString('id-ID')} ft`;
-    const speedLabel = `${Number(flight.ground_speed_kmh || 0).toLocaleString('id-ID')} km/j`;
+  const drawPlaneBadge = (fill, stroke, bg, border, borderWidth = 1.5) => (ctx, s) => {
+    const r = s / 2 - 2;
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, r, 0, Math.PI * 2);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = borderWidth;
+    ctx.strokeStyle = border;
+    ctx.stroke();
 
-    el.innerHTML = `
-      <div style="position: relative; width: 26px; height: 26px;">
-        <div style="width: 26px; height: 26px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; background: ${isSelected ? 'rgba(0, 88, 81, 0.92)' : 'rgba(15, 23, 42, 0.72)'}; border: ${isSelected ? '2px solid #99CC33' : '1.5px solid rgba(255,255,255,0.85)'}; box-shadow: 0 2px 8px rgba(0,0,0,0.35);">
-          <svg viewBox="0 0 24 24" width="15" height="15" style="transform: rotate(${trackDeg}deg); transition: transform 0.3s ease;">
-            <path d="M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="0.6" />
-          </svg>
-        </div>
-        <span class="bkk-target-label" style="position: absolute; top: 28px; left: 50%; transform: translateX(-50%); pointer-events: none; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.88)'}; color: ${isSelected ? '#d9f99d' : '#f8fafc'}; border: 1px solid ${isSelected ? '#99CC33' : 'rgba(255,255,255,0.22)'}; font-family: ui-monospace, monospace; font-size: 9px; font-weight: 700; line-height: 1.35; white-space: nowrap;">
-          ${safeCallsign}
-        </span>
-      </div>
-    `;
+    ctx.save();
+    ctx.translate(s / 2 - 9.5, s / 2 - 9.5);
+    ctx.scale(19 / 24, 19 / 24);
+    const p = new Path2D('M21 16v-2l-8-5V3.5A1.5 1.5 0 0 0 11.5 2 1.5 1.5 0 0 0 10 3.5V9l-8 5v2l8-2.5V19l-2 1.5V22l3.5-1 3.5 1v-1.5L13 19v-5.5l8 2.5z');
+    ctx.fillStyle = fill;
+    ctx.fill(p);
+    ctx.lineWidth = 0.7;
+    ctx.strokeStyle = stroke;
+    ctx.stroke(p);
+    ctx.restore();
+  };
 
-    const popup = new maplibregl.Popup({
+  const drawVesselArrowBadge = (fill, stroke, bg, border, borderWidth = 1.5) => (ctx, s) => {
+    ctx.beginPath();
+    ctx.roundRect(2, 2, s - 4, s - 4, 6);
+    ctx.fillStyle = bg;
+    ctx.fill();
+    ctx.lineWidth = borderWidth;
+    ctx.strokeStyle = border;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(s / 2 - 7, s / 2 - 7);
+    ctx.scale(14 / 24, 14 / 24);
+    const p = new Path2D('M12 2L19 20L12 16.5L5 20L12 2Z');
+    ctx.fillStyle = fill;
+    ctx.fill(p);
+    ctx.lineWidth = 1.2;
+    ctx.strokeStyle = stroke;
+    ctx.stroke(p);
+    ctx.restore();
+  };
+
+  const drawMdhAnchorBadge = (color, isSelected = false) => (ctx, s) => {
+    const r = s / 2 - 2;
+    ctx.beginPath();
+    ctx.arc(s / 2, s / 2, r, 0, Math.PI * 2);
+    ctx.fillStyle = isSelected ? '#005851' : 'rgba(15, 23, 42, 0.88)';
+    ctx.fill();
+    ctx.lineWidth = isSelected ? 2 : 1.5;
+    ctx.strokeStyle = isSelected ? '#99CC33' : color;
+    ctx.stroke();
+
+    ctx.save();
+    ctx.translate(s / 2 - 7, s / 2 - 7);
+    ctx.scale(14 / 24, 14 / 24);
+    ctx.strokeStyle = isSelected ? '#99CC33' : color;
+    ctx.lineWidth = 2.4;
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
+    ctx.beginPath();
+    ctx.arc(12, 5, 2.5, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(12, 7.5);
+    ctx.lineTo(12, 21);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(12, 12, 10, 0, Math.PI, false);
+    ctx.stroke();
+    ctx.restore();
+  };
+
+  addSprite('bkk-flight-sky', 28, drawPlaneBadge('#0ea5e9', '#ffffff', 'rgba(15, 23, 42, 0.78)', 'rgba(255,255,255,0.88)', 1.5));
+  addSprite('bkk-flight-amber', 28, drawPlaneBadge('#f59e0b', '#ffffff', 'rgba(15, 23, 42, 0.78)', 'rgba(255,255,255,0.88)', 1.5));
+  addSprite('bkk-flight-selected', 32, drawPlaneBadge('#99CC33', '#003B36', 'rgba(0, 88, 81, 0.94)', '#99CC33', 2));
+
+  addSprite('bkk-vessel-indigo', 24, drawVesselArrowBadge('#6366f1', '#ffffff', 'rgba(15, 23, 42, 0.86)', 'rgba(94, 234, 212, 0.85)', 1.5));
+  addSprite('bkk-vessel-teal', 24, drawVesselArrowBadge('#14b8a6', '#ffffff', 'rgba(15, 23, 42, 0.86)', 'rgba(94, 234, 212, 0.85)', 1.5));
+  addSprite('bkk-vessel-selected', 28, drawVesselArrowBadge('#99CC33', '#003B36', '#005851', '#99CC33', 2));
+
+  addSprite('bkk-mdh-green', 24, drawMdhAnchorBadge('#10b981', false));
+  addSprite('bkk-mdh-amber', 24, drawMdhAnchorBadge('#f59e0b', false));
+  addSprite('bkk-mdh-red', 24, drawMdhAnchorBadge('#ef4444', false));
+  addSprite('bkk-mdh-selected', 28, drawMdhAnchorBadge('#99CC33', true));
+
+  iconsReady = true;
+};
+
+const showFlightPopup = (map, flight, lngLat) => {
+  if (!map || !flight) return;
+  const trackDeg = Number.isFinite(Number(flight.track_deg)) ? Number(flight.track_deg) : 0;
+  const safeCallsign = escapeHtml(flight.callsign || flight.hex || 'FLT');
+  const safeModel = escapeHtml(flight.aircraft_desc || flight.aircraft_type || 'Pesawat');
+  const safeReg = escapeHtml(flight.registration || '-');
+  const safeAirline = escapeHtml(flight.airline || 'Maskapai');
+  const safePhase = escapeHtml(flight.phase_label || 'Lintas Udara');
+  const safeAirport = escapeHtml(flight.nearest_airport_code || 'BDO');
+  const altLabel = flight.on_ground ? 'Di Darat' : `${Number(flight.altitude_ft || 0).toLocaleString('id-ID')} ft`;
+  const speedLabel = `${Number(flight.ground_speed_kmh || 0).toLocaleString('id-ID')} km/j`;
+
+  if (!activeTargetPopup) {
+    activeTargetPopup = new maplibregl.Popup({
       offset: 16,
       closeButton: true,
       closeOnClick: true,
-      maxWidth: '225px',
+      maxWidth: '235px',
       className: 'custom-maplibre-popup',
-    }).setHTML(`
+    });
+  }
+
+  activeTargetPopup
+    .setLngLat(lngLat || [Number(flight.lng), Number(flight.lat)])
+    .setHTML(`
       <div class="bkk-map-popup">
         <div class="bkk-popup-hdr">
           <div class="bkk-popup-title">
@@ -253,127 +360,64 @@ const renderFlightMarkers = () => {
           </div>
         </div>
       </div>
-    `);
-
-    const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
-      .setLngLat([lng, lat])
-      .setPopup(popup)
-      .addTo(mapInstance.value);
-
-    el.addEventListener('click', () => {
-      emit('selectFlight', flight);
-    });
-
-    flightMarkerInstances.push(marker);
-  });
+    `)
+    .addTo(map);
 };
 
-const clearVesselMarkers = () => {
-  vesselMarkerInstances.forEach(marker => marker.remove());
-  vesselMarkerInstances = [];
-};
+const showVesselPopup = (map, vessel, lngLat) => {
+  if (!map || !vessel) return;
+  const isMdhPort = vessel.source_type === 'tangkap_mdh';
+  const courseDeg = Number.isFinite(Number(vessel.course_deg)) ? Number(vessel.course_deg) : 0;
+  const safeName = escapeHtml(vessel.name || `Kapal ${vessel.mmsi}`);
+  const safeMmsi = escapeHtml(isMdhPort ? (vessel.registration_no || vessel.mmsi) : (vessel.mmsi || '-'));
+  const safeImo = escapeHtml(vessel.imo || '-');
+  const safeType = escapeHtml(isMdhPort ? `MDH ${(vessel.risk_level || 'hijau').toUpperCase()}` : (vessel.vessel_type || 'Kapal AIS'));
+  const safeDest = escapeHtml(vessel.destination || '-');
+  const safeOrigin = escapeHtml(vessel.origin || '-');
+  const safePort = escapeHtml(vessel.nearest_port_code || 'PTB');
+  const speedLabel = `${Number(vessel.speed_kts || 0).toFixed(1)} kts`;
 
-// Render live AIS & TANGKAP MDH maritime vessel markers
-const renderVesselMarkers = () => {
-  if (!mapInstance.value) return;
-  clearVesselMarkers();
-  if (!props.showVessels) return;
-
-  (props.vessels || []).forEach((vessel) => {
-    const lat = Number(vessel?.lat);
-    const lng = Number(vessel?.lng);
-    if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
-
-    const isSelected = Boolean(props.selectedVesselMmsi && vessel.mmsi === props.selectedVesselMmsi);
-    const isMdhPort = vessel.source_type === 'tangkap_mdh';
-    const isCorridor = Boolean(vessel.in_west_java_corridor);
-    const riskLower = String(vessel.risk_level || 'hijau').toLowerCase();
-    const courseDeg = Number.isFinite(Number(vessel.course_deg)) ? Number(vessel.course_deg) : 0;
-    const rawHeading = Number(vessel.heading_deg);
-    const rotDeg = (Number.isFinite(rawHeading) && rawHeading >= 0 && rawHeading < 360 && Number(vessel.speed_kts || 0) >= 0.5)
-      ? rawHeading
-      : courseDeg;
-
-    let fillColor = '#6366f1';
-    if (isSelected) {
-      fillColor = '#99CC33';
-    } else if (isMdhPort) {
-      fillColor = riskLower === 'merah' ? '#ef4444' : (riskLower === 'kuning' ? '#f59e0b' : '#10b981');
-    } else if (isCorridor) {
-      fillColor = '#14b8a6';
-    }
-    const strokeColor = isSelected ? '#003B36' : '#ffffff';
-
-    const el = document.createElement('div');
-    el.className = isSelected ? 'maplibre-vessel-marker is-selected' : 'maplibre-vessel-marker';
-    el.style.width = '22px';
-    el.style.height = '22px';
-    el.style.cursor = 'pointer';
-    el.style.zIndex = isSelected ? '29' : '21';
-
-    const safeName = escapeHtml(vessel.name || `Kapal ${vessel.mmsi}`);
-    const safeMmsi = escapeHtml(isMdhPort ? (vessel.registration_no || vessel.mmsi) : (vessel.mmsi || '-'));
-    const safeImo = escapeHtml(vessel.imo || '-');
-    const safeType = escapeHtml(isMdhPort ? `MDH ${(vessel.risk_level || 'hijau').toUpperCase()}` : (vessel.vessel_type || 'Kapal AIS'));
-    const safeDest = escapeHtml(vessel.destination || '-');
-    const safeOrigin = escapeHtml(vessel.origin || '-');
-    const safePort = escapeHtml(vessel.nearest_port_code || 'PTB');
-    const speedLabel = `${Number(vessel.speed_kts || 0).toFixed(1)} kts`;
-
-    const iconSvg = isMdhPort
-      ? `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="${fillColor}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 7.5V21"/><path d="M5 12H2a10 10 0 0 0 20 0h-3"/></svg>`
-      : `<svg viewBox="0 0 24 24" width="12" height="12" style="transform: rotate(${rotDeg}deg); transition: transform 0.3s ease;"><path d="M12 2L19 20L12 16.5L5 20L12 2Z" fill="${fillColor}" stroke="${strokeColor}" stroke-width="1" /></svg>`;
-
-    const borderColor = isSelected
-      ? '#99CC33'
-      : (isMdhPort ? fillColor : 'rgba(94, 234, 212, 0.85)');
-
-    el.innerHTML = `
-      <div style="position: relative; width: 22px; height: 22px;">
-        <div style="width: 22px; height: 22px; border-radius: ${isMdhPort ? '9999px' : '6px'}; display: flex; align-items: center; justify-content: center; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.84)'}; border: ${isSelected ? '2px solid #99CC33' : `1.5px solid ${borderColor}`}; box-shadow: 0 2px 6px rgba(0,0,0,0.35);">
-          ${iconSvg}
+  const popupRowsHtml = isMdhPort
+    ? `
+        <div class="bkk-popup-row">
+          <span class="bkk-popup-lbl">Asal Pelayaran</span>
+          <span class="bkk-popup-val">${safeOrigin}</span>
         </div>
-        <span class="bkk-target-label" style="position: absolute; top: 24px; left: 50%; transform: translateX(-50%); pointer-events: none; padding: 0 4px; border-radius: 4px; background: ${isSelected ? '#005851' : 'rgba(15, 23, 42, 0.88)'}; color: ${isSelected ? '#d9f99d' : (isMdhPort ? '#fde68a' : '#99f6e4')}; border: 1px solid ${borderColor}; font-family: ui-monospace, monospace; font-size: 8.5px; font-weight: 700; line-height: 1.35; white-space: nowrap; max-width: 110px; overflow: hidden; text-overflow: ellipsis;">
-          ${safeName}
-        </span>
-      </div>
-    `;
+        <div class="bkk-popup-row">
+          <span class="bkk-popup-lbl">Muatan / ABK</span>
+          <span class="bkk-popup-val">${Number(vessel.gross_tonnage || 0).toLocaleString('id-ID')} GT &bull; ${Number(vessel.crew_count || 0)} ABK</span>
+        </div>
+        <div class="bkk-popup-addr">
+          Sandar: Pel. ${safePort} (${escapeHtml(vessel.arrival_date || '-')})
+        </div>
+      `
+    : `
+        <div class="bkk-popup-row">
+          <span class="bkk-popup-lbl">IMO / Kec</span>
+          <span class="bkk-popup-val">${safeImo} &bull; ${speedLabel}</span>
+        </div>
+        <div class="bkk-popup-row">
+          <span class="bkk-popup-lbl">Tujuan</span>
+          <span class="bkk-popup-val">${safeDest}</span>
+        </div>
+        <div class="bkk-popup-addr">
+          Terdekat: ${vessel.nearest_distance_km ?? 0} km ke Pel. ${safePort} (${courseDeg}&deg;)
+        </div>
+      `;
 
-    const popupRowsHtml = isMdhPort
-      ? `
-          <div class="bkk-popup-row">
-            <span class="bkk-popup-lbl">Asal Pelayaran</span>
-            <span class="bkk-popup-val">${safeOrigin}</span>
-          </div>
-          <div class="bkk-popup-row">
-            <span class="bkk-popup-lbl">Muatan / ABK</span>
-            <span class="bkk-popup-val">${Number(vessel.gross_tonnage || 0).toLocaleString('id-ID')} GT &bull; ${Number(vessel.crew_count || 0)} ABK</span>
-          </div>
-          <div class="bkk-popup-addr">
-            Sandar: Pel. ${safePort} (${escapeHtml(vessel.arrival_date || '-')})
-          </div>
-        `
-      : `
-          <div class="bkk-popup-row">
-            <span class="bkk-popup-lbl">IMO / Kec</span>
-            <span class="bkk-popup-val">${safeImo} &bull; ${speedLabel}</span>
-          </div>
-          <div class="bkk-popup-row">
-            <span class="bkk-popup-lbl">Tujuan</span>
-            <span class="bkk-popup-val">${safeDest}</span>
-          </div>
-          <div class="bkk-popup-addr">
-            Terdekat: ${vessel.nearest_distance_km ?? 0} km ke Pel. ${safePort} (${courseDeg}&deg;)
-          </div>
-        `;
-
-    const popup = new maplibregl.Popup({
+  if (!activeTargetPopup) {
+    activeTargetPopup = new maplibregl.Popup({
       offset: 16,
       closeButton: true,
       closeOnClick: true,
       maxWidth: '235px',
       className: 'custom-maplibre-popup',
-    }).setHTML(`
+    });
+  }
+
+  activeTargetPopup
+    .setLngLat(lngLat || [Number(vessel.lng), Number(vessel.lat)])
+    .setHTML(`
       <div class="bkk-map-popup">
         <div class="bkk-popup-hdr">
           <div class="bkk-popup-title">
@@ -386,19 +430,229 @@ const renderVesselMarkers = () => {
           ${popupRowsHtml}
         </div>
       </div>
-    `);
+    `)
+    .addTo(map);
+};
 
-    const marker = new maplibregl.Marker({ element: el, anchor: 'center' })
-      .setLngLat([lng, lat])
-      .setPopup(popup)
-      .addTo(mapInstance.value);
+const syncSelectedTargetLabel = (map) => {
+  if (activeTargetLabelMarker) {
+    activeTargetLabelMarker.remove();
+    activeTargetLabelMarker = null;
+  }
+  if (!map) return;
 
-    el.addEventListener('click', () => {
+  let target = null;
+  let kind = '';
+  let text = '';
+  let coords = null;
+
+  if (props.selectedFlightHex && props.showFlights) {
+    target = flightsByKey.get(props.selectedFlightHex);
+    if (target && Number.isFinite(Number(target.lng)) && Number.isFinite(Number(target.lat))) {
+      kind = 'flight';
+      text = target.callsign || target.hex || 'FLT';
+      coords = [Number(target.lng), Number(target.lat)];
+    }
+  } else if (props.selectedVesselMmsi && props.showVessels) {
+    target = vesselsByKey.get(String(props.selectedVesselMmsi));
+    if (target && Number.isFinite(Number(target.lng)) && Number.isFinite(Number(target.lat))) {
+      kind = 'vessel';
+      text = target.name || `Kapal ${target.mmsi}`;
+      coords = [Number(target.lng), Number(target.lat)];
+    }
+  }
+
+  if (!coords) return;
+
+  const el = document.createElement('div');
+  el.style.pointerEvents = 'none';
+  el.style.marginTop = '24px';
+  el.style.padding = '1px 6px';
+  el.style.borderRadius = '4px';
+  el.style.background = '#005851';
+  el.style.color = '#d9f99d';
+  el.style.border = '1px solid #99CC33';
+  el.style.fontFamily = 'ui-monospace, monospace';
+  el.style.fontSize = '9.5px';
+  el.style.fontWeight = '700';
+  el.style.whiteSpace = 'nowrap';
+  el.style.boxShadow = '0 2px 6px rgba(0,0,0,0.4)';
+  el.textContent = text;
+
+  activeTargetLabelMarker = new maplibregl.Marker({ element: el, anchor: 'top' })
+    .setLngLat(coords)
+    .addTo(map);
+  activeTargetLabelMarker.__kind = kind;
+};
+
+// Render live ADS-B aircraft directly in MapLibre WebGL symbol layer (0 DOM markers per aircraft)
+const renderFlightMarkers = () => {
+  const map = mapInstance.value;
+  if (!map || !map.isStyleLoaded()) return;
+
+  ensureTrafficIcons(map);
+  flightsByKey.clear();
+
+  const features = [];
+  if (props.showFlights) {
+    (props.flights || []).forEach((flight) => {
+      const lat = Number(flight?.lat);
+      const lng = Number(flight?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      flightsByKey.set(flight.hex, flight);
+      const isSelected = Boolean(props.selectedFlightHex && flight.hex === props.selectedFlightHex);
+      const isNearWilker = flight.phase === 'approach' || flight.phase === 'ground';
+      const icon = isSelected ? 'bkk-flight-selected' : (isNearWilker ? 'bkk-flight-amber' : 'bkk-flight-sky');
+      const heading = Number.isFinite(Number(flight.track_deg)) ? Number(flight.track_deg) : 0;
+
+      features.push({
+        type: 'Feature',
+        properties: {
+          hex: flight.hex,
+          icon,
+          heading,
+          sortKey: isSelected ? 10 : (isNearWilker ? 5 : 1),
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [lng, lat],
+        },
+      });
+    });
+  }
+
+  const data = { type: 'FeatureCollection', features };
+  if (map.getSource('bkk-flights-source')) {
+    map.getSource('bkk-flights-source').setData(data);
+  } else {
+    map.addSource('bkk-flights-source', { type: 'geojson', data });
+    map.addLayer({
+      id: 'bkk-flights-layer',
+      type: 'symbol',
+      source: 'bkk-flights-source',
+      layout: {
+        'icon-image': ['get', 'icon'],
+        'icon-rotate': ['get', 'heading'],
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'symbol-sort-key': ['get', 'sortKey'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.72, 8, 0.92, 12, 1.08],
+      },
+    });
+    map.on('click', 'bkk-flights-layer', (e) => {
+      const feature = e.features?.[0];
+      const hex = feature?.properties?.hex;
+      const flight = flightsByKey.get(hex);
+      if (!flight) return;
+      showFlightPopup(map, flight, e.lngLat);
+      emit('selectFlight', flight);
+    });
+    map.on('mouseenter', 'bkk-flights-layer', () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'bkk-flights-layer', () => {
+      map.getCanvas().style.cursor = '';
+    });
+  }
+
+  syncSelectedTargetLabel(map);
+};
+
+// Render live AIS & TANGKAP MDH vessels directly in MapLibre WebGL symbol layer (0 DOM markers per vessel)
+const renderVesselMarkers = () => {
+  const map = mapInstance.value;
+  if (!map || !map.isStyleLoaded()) return;
+
+  ensureTrafficIcons(map);
+  vesselsByKey.clear();
+
+  const features = [];
+  if (props.showVessels) {
+    (props.vessels || []).forEach((vessel) => {
+      const lat = Number(vessel?.lat);
+      const lng = Number(vessel?.lng);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng)) return;
+
+      const key = String(vessel.mmsi);
+      vesselsByKey.set(key, vessel);
+
+      const isSelected = Boolean(props.selectedVesselMmsi && key === String(props.selectedVesselMmsi));
+      const isMdhPort = vessel.source_type === 'tangkap_mdh';
+      const isCorridor = Boolean(vessel.in_west_java_corridor);
+      const riskLower = String(vessel.risk_level || 'hijau').toLowerCase();
+      const courseDeg = Number.isFinite(Number(vessel.course_deg)) ? Number(vessel.course_deg) : 0;
+      const rawHeading = Number(vessel.heading_deg);
+      const rotDeg = isMdhPort
+        ? 0
+        : ((Number.isFinite(rawHeading) && rawHeading >= 0 && rawHeading < 360 && Number(vessel.speed_kts || 0) >= 0.5)
+          ? rawHeading
+          : courseDeg);
+
+      let icon = 'bkk-vessel-indigo';
+      if (isMdhPort) {
+        icon = isSelected
+          ? 'bkk-mdh-selected'
+          : (riskLower === 'merah' ? 'bkk-mdh-red' : (riskLower === 'kuning' ? 'bkk-mdh-amber' : 'bkk-mdh-green'));
+      } else if (isSelected) {
+        icon = 'bkk-vessel-selected';
+      } else if (isCorridor) {
+        icon = 'bkk-vessel-teal';
+      }
+
+      features.push({
+        type: 'Feature',
+        properties: {
+          mmsi: key,
+          icon,
+          heading: rotDeg,
+          sortKey: isSelected ? 10 : (isMdhPort ? 5 : 1),
+        },
+        geometry: {
+          type: 'Point',
+          coordinates: [lng, lat],
+        },
+      });
+    });
+  }
+
+  const data = { type: 'FeatureCollection', features };
+  if (map.getSource('bkk-vessels-source')) {
+    map.getSource('bkk-vessels-source').setData(data);
+  } else {
+    map.addSource('bkk-vessels-source', { type: 'geojson', data });
+    map.addLayer({
+      id: 'bkk-vessels-layer',
+      type: 'symbol',
+      source: 'bkk-vessels-source',
+      layout: {
+        'icon-image': ['get', 'icon'],
+        'icon-rotate': ['get', 'heading'],
+        'icon-rotation-alignment': 'map',
+        'icon-allow-overlap': true,
+        'icon-ignore-placement': true,
+        'symbol-sort-key': ['get', 'sortKey'],
+        'icon-size': ['interpolate', ['linear'], ['zoom'], 4, 0.72, 8, 0.92, 12, 1.08],
+      },
+    });
+    map.on('click', 'bkk-vessels-layer', (e) => {
+      const feature = e.features?.[0];
+      const key = String(feature?.properties?.mmsi ?? '');
+      const vessel = vesselsByKey.get(key);
+      if (!vessel) return;
+      showVesselPopup(map, vessel, e.lngLat);
       emit('selectVessel', vessel);
     });
+    map.on('mouseenter', 'bkk-vessels-layer', () => {
+      map.getCanvas().style.cursor = 'pointer';
+    });
+    map.on('mouseleave', 'bkk-vessels-layer', () => {
+      map.getCanvas().style.cursor = '';
+    });
+  }
 
-    vesselMarkerInstances.push(marker);
-  });
+  syncSelectedTargetLabel(map);
 };
 
 // Render custom HTML Markers with glowing animated radar rings & interactive popups
@@ -425,10 +679,8 @@ const renderMarkers = () => {
 
     el.innerHTML = `
       <div class="bkk-radar-marker" style="position: relative; width: 46px; height: 46px; display: flex; align-items: center; justify-content: center;">
-        <span style="position: absolute; width: 100%; height: 100%; border-radius: 9999px; opacity: 0.75; animation: maplibre-pulse-ping 1.8s cubic-bezier(0, 0, 0.2, 1) infinite; background-color: ${ringColor};"></span>
-        <span style="position: absolute; width: 100%; height: 100%; border-radius: 9999px; opacity: 0.5; animation: maplibre-pulse-ping 1.8s cubic-bezier(0, 0, 0.2, 1) 0.7s infinite; border: 1.5px solid ${ringColor};"></span>
-        <span style="position: absolute; width: 42px; height: 42px; border-radius: 9999px; border: 1.5px dashed ${isSelected ? '#99CC33' : 'rgba(0, 169, 157, 0.65)'}; animation: maplibre-radar-spin 6s linear infinite;"></span>
-        <div style="position: relative; z-index: 10; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9999px; box-shadow: 0 0 14px ${ringColor}, 0 4px 6px -1px rgba(0, 0, 0, 0.45); border: 2px solid ${isPrimary ? '#99CC33' : '#ffffff'}; background: ${isPrimary ? 'linear-gradient(135deg, #003B36, #00A99D)' : 'linear-gradient(135deg, #005851, #00A99D)'}; color: #ffffff; font-size: ${badgeLabel.length > 2 ? '9.5px' : '11px'}; font-family: monospace; font-weight: 900; cursor: pointer; transition: transform 0.25s cubic-bezier(0.34, 1.56, 0.64, 1);">
+        ${(isPrimary || isSelected) ? `<span style="position: absolute; width: 100%; height: 100%; border-radius: 9999px; opacity: 0.65; animation: maplibre-pulse-ping 2.2s cubic-bezier(0, 0, 0.2, 1) infinite; background-color: ${ringColor};"></span>` : ''}
+        <div style="position: relative; z-index: 10; display: flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 9999px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4); border: 2px solid ${isPrimary ? '#99CC33' : '#ffffff'}; background: ${isPrimary ? 'linear-gradient(135deg, #003B36, #00A99D)' : 'linear-gradient(135deg, #005851, #00A99D)'}; color: #ffffff; font-size: ${badgeLabel.length > 2 ? '9.5px' : '11px'}; font-family: monospace; font-weight: 900; cursor: pointer; transition: transform 0.2s ease;">
           ${badgeLabel}
         </div>
       </div>
@@ -768,6 +1020,24 @@ const initMap = () => {
   map.addControl(new maplibregl.FullscreenControl(), 'top-right');
   map.addControl(new maplibregl.ScaleControl({ unit: 'metric' }), 'bottom-left');
 
+  const emitCameraState = (force = false) => {
+    const now = Date.now();
+    if (!force && now - lastMapMoveEmitAt < 160) {
+      return;
+    }
+    lastMapMoveEmitAt = now;
+    const center = map.getCenter();
+    const zoom = map.getZoom();
+    currentZoomLevel.value = zoom;
+    emit('mapMove', {
+      lng: Number(center.lng.toFixed(4)),
+      lat: Number(center.lat.toFixed(4)),
+      zoom: Number(zoom.toFixed(2)),
+      pitch: Number(map.getPitch().toFixed(0)),
+      bearing: Number(map.getBearing().toFixed(0)),
+    });
+  };
+
   map.on('load', () => {
     mapInstance.value = map;
     renderSurveillanceZones(map);
@@ -776,35 +1046,15 @@ const initMap = () => {
     renderMarkers();
     renderFlightMarkers();
     renderVesselMarkers();
-    const center = map.getCenter();
-    currentZoomLevel.value = map.getZoom();
-    emit('mapMove', {
-      lng: Number(center.lng.toFixed(4)),
-      lat: Number(center.lat.toFixed(4)),
-      zoom: Number(map.getZoom().toFixed(2)),
-      pitch: Number(map.getPitch().toFixed(0)),
-      bearing: Number(map.getBearing().toFixed(0)),
-    });
+    emitCameraState(true);
     emit('mapLoaded', map);
   });
 
-  map.on('move', () => {
-    const center = map.getCenter();
-    currentZoomLevel.value = map.getZoom();
-    emit('mapMove', {
-      lng: Number(center.lng.toFixed(4)),
-      lat: Number(center.lat.toFixed(4)),
-      zoom: Number(map.getZoom().toFixed(2)),
-      pitch: Number(map.getPitch().toFixed(0)),
-      bearing: Number(map.getBearing().toFixed(0)),
-    });
-  });
+  map.on('move', () => emitCameraState(false));
+  map.on('moveend', () => emitCameraState(true));
 
   mapInstance.value = map;
-  // Render markers immediately
   renderMarkers();
-  renderFlightMarkers();
-  renderVesselMarkers();
 };
 
 // API Exposes for Parent Component
@@ -823,6 +1073,7 @@ const flyTo = (coords, zoom = 12, pitch = 45, bearing = 0) => {
 
 const setStyle = (styleKey) => {
   if (!mapInstance.value) return;
+  iconsReady = false;
   currentStyleKey.value = styleKey === 'auto' ? (isDarkMode() ? 'dark' : 'osm') : styleKey;
   const style = resolveStyle(styleKey);
   mapInstance.value.setStyle(style);
@@ -931,17 +1182,25 @@ watch(() => props.markers, () => {
   renderMarkers();
   renderNetworkLines(mapInstance.value);
   renderSurveillanceZones(mapInstance.value);
-}, { deep: true });
+});
 
-watch(() => [props.flights, props.selectedFlightHex, props.showFlights], () => {
+watch(() => [props.flights, props.showFlights], () => {
   renderFlightMarkers();
   renderHeadingVectors(mapInstance.value);
-}, { deep: true });
+});
 
-watch(() => [props.vessels, props.selectedVesselMmsi, props.showVessels], () => {
+watch(() => props.selectedFlightHex, () => {
+  renderFlightMarkers();
+});
+
+watch(() => [props.vessels, props.showVessels], () => {
   renderVesselMarkers();
   renderHeadingVectors(mapInstance.value);
-}, { deep: true });
+});
+
+watch(() => props.selectedVesselMmsi, () => {
+  renderVesselMarkers();
+});
 
 watch(() => props.showRangeRings, () => {
   renderSurveillanceZones(mapInstance.value);
@@ -979,9 +1238,15 @@ onUnmounted(() => {
     themeObserver.disconnect();
     themeObserver = null;
   }
+  if (activeTargetPopup) {
+    activeTargetPopup.remove();
+    activeTargetPopup = null;
+  }
   clearMarkers();
   clearFlightMarkers();
   clearVesselMarkers();
+  flightsByKey.clear();
+  vesselsByKey.clear();
   if (mapInstance.value) {
     mapInstance.value.remove();
     mapInstance.value = null;
