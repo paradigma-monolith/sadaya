@@ -9,6 +9,7 @@ use App\Models\KantorWilker;
 use App\Models\ShipSanitationInspection;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 
@@ -124,14 +125,54 @@ class TravelConsentHubController extends Controller
             $query->filterStatus($status);
         }
 
-        $inspections = $query->paginate($perPage, ['*'], 'page_aircraft')->withQueryString();
+        $inspections = $query->paginate($perPage, [
+            'id',
+            'registration_no',
+            'pemilik',
+            'tanda_kebangsaan',
+            'tanggal',
+            'waktu',
+            'kabin_penumpang',
+            'kompartemen_toilet',
+            'galley',
+            'dokumen_kesehatan',
+            'pembuangan_kotoran',
+            'penanganan_air',
+            'keadaan_makanan',
+            'binatang_pengganggu',
+            'surat_sanitasi',
+            'kesimpulan',
+            'tindakan',
+            'catatan_rekomendasi',
+            'petugas_kabin_nama',
+            'petugas_bkk_nama',
+            'latitude',
+            'longitude',
+            'lokasi_geotag',
+            'foto_dokumentasi',
+            'status',
+            'verified_by',
+            'verified_at',
+            'created_at',
+            'updated_at',
+        ], 'page_aircraft')->withQueryString();
 
-        $total = AircraftSanitationInspection::count();
-        $layakCount = AircraftSanitationInspection::where('kesimpulan', 'layak')->count();
-        $tidakLayakCount = AircraftSanitationInspection::where('kesimpulan', 'tidak_layak')->count();
-        $needActionCount = AircraftSanitationInspection::whereNotNull('tindakan')->count();
-        $pendingCount = AircraftSanitationInspection::whereIn('status', ['submitted', 'verified'])->count();
-        $todayCount = AircraftSanitationInspection::whereDate('tanggal', now()->toDateString())->count();
+        $today = now()->toDateString();
+        $agg = AircraftSanitationInspection::selectRaw("
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN kesimpulan = 'layak' THEN 1 ELSE 0 END), 0) as layak_count,
+            COALESCE(SUM(CASE WHEN kesimpulan = 'tidak_layak' THEN 1 ELSE 0 END), 0) as tidak_layak_count,
+            COALESCE(SUM(CASE WHEN tindakan IS NOT NULL THEN 1 ELSE 0 END), 0) as need_action_count,
+            COALESCE(SUM(CASE WHEN status IN ('submitted', 'verified') THEN 1 ELSE 0 END), 0) as pending_count,
+            COALESCE(SUM(CASE WHEN DATE(tanggal) = ? THEN 1 ELSE 0 END), 0) as today_count
+        ", [$today])->first();
+
+        $total = (int) ($agg->total ?? 0);
+        $layakCount = (int) ($agg->layak_count ?? 0);
+        $tidakLayakCount = (int) ($agg->tidak_layak_count ?? 0);
+        $needActionCount = (int) ($agg->need_action_count ?? 0);
+        $pendingCount = (int) ($agg->pending_count ?? 0);
+        $todayCount = (int) ($agg->today_count ?? 0);
         $complianceRate = $total > 0 ? round(($layakCount / $total) * 100, 1) : 100;
 
         return [
@@ -181,23 +222,61 @@ class TravelConsentHubController extends Controller
             $query->filterStatus($status);
         }
 
-        $inspections = $query->paginate($perPage, ['*'], 'page_ship')->withQueryString();
+        $inspections = $query->paginate($perPage, [
+            'id',
+            'registration_no',
+            'pelabuhan',
+            'tanggal',
+            'sertifikat_mencatat',
+            'imo_no',
+            'jenis_kapal',
+            'detail_jenis_kapal',
+            'nama_kapal',
+            'bendera',
+            'berat_gt',
+            'kondisi_palka',
+            'nama_pemeriksa',
+            'alamat_pemeriksa',
+            'pejabat_penerbit',
+            'keterangan',
+            'foto_geotagging',
+            'latitude',
+            'longitude',
+            'lokasi_geotag',
+            'status',
+            'verified_by',
+            'verified_at',
+            'created_at',
+            'updated_at',
+        ], 'page_ship')->withQueryString();
 
-        $total = ShipSanitationInspection::count();
-        $pembebasanCount = ShipSanitationInspection::where('sertifikat_mencatat', 'Pembebasan')->count();
-        $pengendalianCount = ShipSanitationInspection::where('sertifikat_mencatat', 'Pengendalian')->count();
-        $approvedCount = ShipSanitationInspection::where('status', 'approved')->count();
-        $pendingCount = ShipSanitationInspection::whereIn('status', ['submitted', 'verified'])->count();
-        $todayCount = ShipSanitationInspection::whereDate('tanggal', now()->toDateString())->count();
+        $today = now()->toDateString();
+        $agg = ShipSanitationInspection::selectRaw("
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN sertifikat_mencatat = 'Pembebasan' THEN 1 ELSE 0 END), 0) as pembebasan_count,
+            COALESCE(SUM(CASE WHEN sertifikat_mencatat = 'Pengendalian' THEN 1 ELSE 0 END), 0) as pengendalian_count,
+            COALESCE(SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END), 0) as approved_count,
+            COALESCE(SUM(CASE WHEN status IN ('submitted', 'verified') THEN 1 ELSE 0 END), 0) as pending_count,
+            COALESCE(SUM(CASE WHEN DATE(tanggal) = ? THEN 1 ELSE 0 END), 0) as today_count
+        ", [$today])->first();
 
-        try {
-            $officialPorts = KantorWilker::laut()->pluck('nama')->toArray();
-        } catch (\Throwable $e) {
-            $officialPorts = collect(KantorWilker::DEFAULT_OFFICES)
-                ->filter(fn ($o) => in_array($o['kode'], ['WLK-PTB-06', 'WLK-CBN-03', 'WLK-IDM-04', 'WLK-PLR-07', 'BKK-BDG-01'], true))
-                ->pluck('nama')
-                ->toArray();
-        }
+        $total = (int) ($agg->total ?? 0);
+        $pembebasanCount = (int) ($agg->pembebasan_count ?? 0);
+        $pengendalianCount = (int) ($agg->pengendalian_count ?? 0);
+        $approvedCount = (int) ($agg->approved_count ?? 0);
+        $pendingCount = (int) ($agg->pending_count ?? 0);
+        $todayCount = (int) ($agg->today_count ?? 0);
+
+        $officialPorts = Cache::remember('kantor_wilkers:laut_names', 600, function () {
+            try {
+                return KantorWilker::laut()->pluck('nama')->toArray();
+            } catch (\Throwable $e) {
+                return collect(KantorWilker::DEFAULT_OFFICES)
+                    ->filter(fn ($o) => in_array($o['kode'], ['WLK-PTB-06', 'WLK-CBN-03', 'WLK-IDM-04', 'WLK-PLR-07', 'BKK-BDG-01'], true))
+                    ->pluck('nama')
+                    ->toArray();
+            }
+        });
 
         $dbPorts = ShipSanitationInspection::whereNotNull('pelabuhan')
             ->distinct()
@@ -252,33 +331,46 @@ class TravelConsentHubController extends Controller
 
         $inspections = $query->paginate($perPage, ['*'], "page_{$type}")->withQueryString();
 
-        $allRows = FlightMedicalInspection::where('type', $type)->get();
-        $total = $allRows->count();
-        $approvedCount = $allRows->where('status', 'approved')->count();
-        $submittedCount = $allRows->where('status', 'submitted')->count();
-        $distinctKloter = $allRows->pluck('nomor_kloter')->filter()->unique()->count();
+        $agg = FlightMedicalInspection::where('type', $type)
+            ->selectRaw("
+                COUNT(*) as total,
+                COALESCE(SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END), 0) as approved_count,
+                COALESCE(SUM(CASE WHEN status = 'submitted' THEN 1 ELSE 0 END), 0) as submitted_count,
+                COUNT(DISTINCT CASE WHEN nomor_kloter IS NOT NULL AND nomor_kloter != '' THEN nomor_kloter END) as total_kloter
+            ")
+            ->first();
+
+        $total = (int) ($agg->total ?? 0);
+        $approvedCount = (int) ($agg->approved_count ?? 0);
+        $submittedCount = (int) ($agg->submitted_count ?? 0);
+        $distinctKloter = (int) ($agg->total_kloter ?? 0);
 
         $totalItemsUsed = 0;
-        foreach ($allRows as $row) {
-            foreach (['items_p3k', 'items_emergensi'] as $field) {
-                $items = $row->{$field};
-                if (!is_array($items)) {
-                    continue;
-                }
-                foreach ($items as $item) {
-                    $totalItemsUsed += (int) ($item['terpakai'] ?? 0);
+        if ($total > 0) {
+            $itemRows = FlightMedicalInspection::where('type', $type)->get(['items_p3k', 'items_emergensi']);
+            foreach ($itemRows as $row) {
+                foreach (['items_p3k', 'items_emergensi'] as $field) {
+                    $items = $row->{$field};
+                    if (!is_array($items)) {
+                        continue;
+                    }
+                    foreach ($items as $item) {
+                        $totalItemsUsed += (int) ($item['terpakai'] ?? 0);
+                    }
                 }
             }
         }
 
-        try {
-            $officialEmbarkasi = KantorWilker::udara()->pluck('nama')->toArray();
-        } catch (\Throwable $e) {
-            $officialEmbarkasi = collect(KantorWilker::DEFAULT_OFFICES)
-                ->filter(fn ($o) => in_array($o['kode'], ['POS-BDO-02', 'WLK-KJT-05', 'BKK-BDG-01'], true))
-                ->pluck('nama')
-                ->toArray();
-        }
+        $officialEmbarkasi = Cache::remember('kantor_wilkers:udara_names', 600, function () {
+            try {
+                return KantorWilker::udara()->pluck('nama')->toArray();
+            } catch (\Throwable $e) {
+                return collect(KantorWilker::DEFAULT_OFFICES)
+                    ->filter(fn ($o) => in_array($o['kode'], ['POS-BDO-02', 'WLK-KJT-05', 'BKK-BDG-01'], true))
+                    ->pluck('nama')
+                    ->toArray();
+            }
+        });
 
         $dbEmbarkasi = FlightMedicalInspection::where('type', $type)
             ->distinct()

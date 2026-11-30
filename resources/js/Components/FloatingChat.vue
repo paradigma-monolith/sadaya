@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted, nextTick } from 'vue';
 import { usePage } from '@inertiajs/vue3';
+import { useGlobalFeeds } from '@/composables/useGlobalFeeds';
 import { 
   MessageSquare, 
   Send, 
@@ -41,17 +42,21 @@ const currentUser = computed(() => {
   }
 });
 
-// Chat UI State
+// Chat UI State (messages & WebSocket state cached across Inertia page switches)
 const isOpen = ref(false);
 const isExpanded = ref(false);
 const isMuted = ref(false);
 const inputMessage = ref('');
 const isSending = ref(false);
 const sendError = ref('');
-const unreadCount = ref(0);
-const messages = ref([]);
+const {
+  chatMessages: messages,
+  chatUnreadCount: unreadCount,
+  chatWsConnected: wsConnected,
+  ensureChatLoaded,
+  ensureChatEchoListener,
+} = useGlobalFeeds();
 const messagesContainer = ref(null);
-const wsConnected = ref(false);
 let pollTimer = null;
 
 // Retrieve CSRF token from document meta tag if available
@@ -109,40 +114,20 @@ const toggleChat = () => {
   }
 };
 
-// Fetch latest chat history
-const fetchMessages = async (silent = false) => {
-  try {
-    const res = await fetch(getUrl('/chat/messages'), {
-      headers: { 'Accept': 'application/json' },
-    });
-    if (res.ok) {
-      const json = await res.json();
-      if (json.data && Array.isArray(json.data)) {
-        const previousLength = messages.value.length;
-        
-        // Merge without duplicating
-        const existingIds = new Set(messages.value.map(m => m.id));
-        let hasNew = false;
-        
-        json.data.forEach(msg => {
-          if (!existingIds.has(msg.id)) {
-            messages.value.push(msg);
-            existingIds.add(msg.id);
-            hasNew = true;
-          }
-        });
+// Fetch latest chat history (uses shared TTL cache unless forced / polling)
+const fetchMessages = async (silent = false, force = !silent) => {
+  const prevLen = messages.value.length;
+  const lastId = prevLen > 0 ? messages.value[prevLen - 1]?.id : null;
+  await ensureChatLoaded(prefix.value, { force });
+  const nextLen = messages.value.length;
+  const nextLastId = nextLen > 0 ? messages.value[nextLen - 1]?.id : null;
 
-        if (hasNew || previousLength === 0) {
-          scrollToBottom();
-          if (silent && hasNew && !isOpen.value) {
-            unreadCount.value++;
-            playChime();
-          }
-        }
-      }
+  if (nextLastId !== lastId || prevLen === 0) {
+    scrollToBottom();
+    if (silent && nextLen > prevLen && !isOpen.value) {
+      unreadCount.value++;
+      playChime();
     }
-  } catch (e) {
-    if (!silent) console.warn('[FloatingChat] Gagal memuat pesan:', e);
   }
 };
 
@@ -151,7 +136,7 @@ const startPolling = () => {
   if (pollTimer) clearInterval(pollTimer);
   pollTimer = setInterval(() => {
     if (isOpen.value) {
-      fetchMessages(true);
+      fetchMessages(true, true);
     }
   }, 4000);
 };
@@ -213,58 +198,23 @@ const sendMessage = async (textToSend = null) => {
   }
 };
 
-let isComponentMounted = true;
-let activeEcho = null;
+onMounted(() => {
+  ensureChatLoaded(prefix.value);
 
-onMounted(async () => {
-  fetchMessages();
-
-  // Lazy-load and subscribe to Reverb WebSocket channel 'chat-channel'
-  try {
-    const { getEcho } = await import('../echo.js');
-    if (!isComponentMounted) return;
-    const echoInstance = getEcho();
-    activeEcho = echoInstance;
-    if (echoInstance) {
-      const channel = echoInstance.channel('chat-channel');
-      wsConnected.value = true;
-
-      channel.listen('.chat.message', (event) => {
-        if (!messages.value.some(m => m.id === event.id)) {
-          messages.value.push({
-            id: event.id,
-            user_id: event.user_id,
-            user_name: event.user_name,
-            user_avatar: event.user_avatar,
-            message: event.message,
-            created_at: event.created_at,
-          });
-
-          if (!isOpen.value) {
-            unreadCount.value++;
-          } else {
-            scrollToBottom();
-          }
-
-          if (event.user_id !== currentUser.value?.id) {
-            playChime();
-          }
-        }
-      });
+  ensureChatEchoListener((event) => {
+    if (!isOpen.value) {
+      unreadCount.value++;
+    } else {
+      scrollToBottom();
     }
-  } catch (err) {
-    console.warn('[FloatingChat] Echo subscription error:', err);
-  }
+    if (event.user_id !== currentUser.value?.id) {
+      playChime();
+    }
+  });
 });
 
 onUnmounted(() => {
-  isComponentMounted = false;
   stopPolling();
-  try {
-    if (activeEcho) {
-      activeEcho.leaveChannel('chat-channel');
-    }
-  } catch (e) {}
 });
 </script>
 

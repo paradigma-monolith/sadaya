@@ -23,6 +23,7 @@ use App\Services\SiveraService;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Inertia\Inertia;
 use Inertia\Response;
 use Symfony\Component\HttpFoundation\StreamedResponse;
@@ -59,53 +60,93 @@ class PrlController extends Controller
         $tahun = $request->query('tahun');
         $bulan = $request->query('bulan');
 
-        // Available Wilker List
-        try {
-            $officialWilkers = KantorWilker::pluck('nama')->toArray();
-        } catch (\Throwable $e) {
-            $officialWilkers = [];
-        }
-        $observedWilkers = array_merge(
-            PrlTpp::distinct()->pluck('wilker')->toArray(),
-            PrlSab::distinct()->pluck('wilker')->toArray(),
-            PrlHsbu::distinct()->pluck('wilker')->toArray()
-        );
-        $wilkerOptions = array_values(array_unique(array_filter(array_merge($officialWilkers, $observedWilkers))));
+        // Available Wilker List + Master Sarana Wilker Counts (single grouped query per table)
+        $officialWilkers = Cache::remember('kantor_wilkers:names', 600, function () {
+            try {
+                return KantorWilker::pluck('nama')->toArray();
+            } catch (\Throwable $e) {
+                return [];
+            }
+        });
 
-        // Global Statistics
-        $totalTpp = PrlTpp::count();
-        $totalSab = PrlSab::count();
-        $totalHsbu = PrlHsbu::count();
+        $tppByWilker = PrlTpp::selectRaw('wilker, COUNT(*) as total')
+            ->groupBy('wilker')
+            ->pluck('total', 'wilker')
+            ->all();
+        $sabByWilker = PrlSab::selectRaw('wilker, COUNT(*) as total')
+            ->groupBy('wilker')
+            ->pluck('total', 'wilker')
+            ->all();
+        $hsbuByWilker = PrlHsbu::selectRaw('wilker, COUNT(*) as total')
+            ->groupBy('wilker')
+            ->pluck('total', 'wilker')
+            ->all();
+
+        $wilkerOptions = array_values(array_unique(array_filter(array_merge(
+            $officialWilkers,
+            array_keys($tppByWilker),
+            array_keys($sabByWilker),
+            array_keys($hsbuByWilker)
+        ))));
+
+        // Single grouped aggregate query per inspection table covers totals, risk breakdown, and wilker stats
+        $inspTppByWilker = PrlInspeksiTpp::selectRaw("
+            wilker,
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Rendah' THEN 1 ELSE 0 END), 0) as rendah,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Sedang' THEN 1 ELSE 0 END), 0) as sedang,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Tinggi' THEN 1 ELSE 0 END), 0) as tinggi
+        ")->groupBy('wilker')->get()->keyBy('wilker');
+
+        $inspSabByWilker = PrlInspeksiSab::selectRaw("
+            wilker,
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Rendah' THEN 1 ELSE 0 END), 0) as rendah,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Sedang' THEN 1 ELSE 0 END), 0) as sedang,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Tinggi' THEN 1 ELSE 0 END), 0) as tinggi
+        ")->groupBy('wilker')->get()->keyBy('wilker');
+
+        $inspHsbuByWilker = PrlInspeksiHsbu::selectRaw("
+            wilker,
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Rendah' THEN 1 ELSE 0 END), 0) as rendah,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Sedang' THEN 1 ELSE 0 END), 0) as sedang,
+            COALESCE(SUM(CASE WHEN tingkat_risiko = 'Tinggi' THEN 1 ELSE 0 END), 0) as tinggi
+        ")->groupBy('wilker')->get()->keyBy('wilker');
+
+        $totalTpp = array_sum(array_map('intval', $tppByWilker));
+        $totalSab = array_sum(array_map('intval', $sabByWilker));
+        $totalHsbu = array_sum(array_map('intval', $hsbuByWilker));
         $totalSarana = $totalTpp + $totalSab + $totalHsbu;
 
-        $totalInspTpp = PrlInspeksiTpp::count();
-        $totalInspSab = PrlInspeksiSab::count();
-        $totalInspHsbu = PrlInspeksiHsbu::count();
+        $totalInspTpp = (int) $inspTppByWilker->sum('total');
+        $totalInspSab = (int) $inspSabByWilker->sum('total');
+        $totalInspHsbu = (int) $inspHsbuByWilker->sum('total');
         $totalInspeksi = $totalInspTpp + $totalInspSab + $totalInspHsbu;
 
-        $risikoRendah = PrlInspeksiTpp::where('tingkat_risiko', 'Rendah')->count()
-            + PrlInspeksiSab::where('tingkat_risiko', 'Rendah')->count()
-            + PrlInspeksiHsbu::where('tingkat_risiko', 'Rendah')->count();
+        $risikoRendah = (int) $inspTppByWilker->sum('rendah')
+            + (int) $inspSabByWilker->sum('rendah')
+            + (int) $inspHsbuByWilker->sum('rendah');
 
-        $risikoSedang = PrlInspeksiTpp::where('tingkat_risiko', 'Sedang')->count()
-            + PrlInspeksiSab::where('tingkat_risiko', 'Sedang')->count()
-            + PrlInspeksiHsbu::where('tingkat_risiko', 'Sedang')->count();
+        $risikoSedang = (int) $inspTppByWilker->sum('sedang')
+            + (int) $inspSabByWilker->sum('sedang')
+            + (int) $inspHsbuByWilker->sum('sedang');
 
-        $risikoTinggi = PrlInspeksiTpp::where('tingkat_risiko', 'Tinggi')->count()
-            + PrlInspeksiSab::where('tingkat_risiko', 'Tinggi')->count()
-            + PrlInspeksiHsbu::where('tingkat_risiko', 'Tinggi')->count();
+        $risikoTinggi = (int) $inspTppByWilker->sum('tinggi')
+            + (int) $inspSabByWilker->sum('tinggi')
+            + (int) $inspHsbuByWilker->sum('tinggi');
 
         $kepatuhanPersen = $totalInspeksi > 0 ? round(($risikoRendah / $totalInspeksi) * 100, 1) : 0;
 
-        // Wilker breakdown
+        // Wilker breakdown assembled in-memory without N+1 queries
         $wilkerStats = [];
         foreach ($wilkerOptions as $wk) {
-            $cntTpp = PrlTpp::where('wilker', $wk)->count();
-            $cntSab = PrlSab::where('wilker', $wk)->count();
-            $cntHsbu = PrlHsbu::where('wilker', $wk)->count();
-            $cntInsp = PrlInspeksiTpp::where('wilker', $wk)->count()
-                + PrlInspeksiSab::where('wilker', $wk)->count()
-                + PrlInspeksiHsbu::where('wilker', $wk)->count();
+            $cntTpp = (int) ($tppByWilker[$wk] ?? 0);
+            $cntSab = (int) ($sabByWilker[$wk] ?? 0);
+            $cntHsbu = (int) ($hsbuByWilker[$wk] ?? 0);
+            $cntInsp = (int) ($inspTppByWilker->get($wk)->total ?? 0)
+                + (int) ($inspSabByWilker->get($wk)->total ?? 0)
+                + (int) ($inspHsbuByWilker->get($wk)->total ?? 0);
 
             if (($cntTpp + $cntSab + $cntHsbu + $cntInsp) > 0) {
                 $wilkerStats[] = [
@@ -209,7 +250,23 @@ class PrlController extends Controller
         if ($bulan) {
             $qHsbu->whereMonth('tanggal_inspeksi', $bulan);
         }
-        $inspeksiHsbu = $qHsbu->paginate($perPageHsbu, ['*'], 'page_hsbu')->withQueryString();
+        $inspeksiHsbu = $qHsbu->paginate($perPageHsbu, [
+            'id',
+            'source_id',
+            'prl_hsbu_id',
+            'wilker',
+            'tanggal_inspeksi',
+            'nama_gedung',
+            'penanggung_jawab_hsbu',
+            'jml_karyawan_hsbu',
+            'nama_pemeriksa',
+            'total',
+            'tingkat_risiko',
+            'saran_rencana_tindakan',
+            'catatan',
+            'created_at',
+            'updated_at',
+        ], 'page_hsbu')->withQueryString();
 
         // Master Sarana Lists (for quick lookup / registers / forms)
         $masterTpp = PrlTpp::orderBy('nama_tpp')->get(['id', 'nama_tpp', 'wilker', 'penanggung_jawab', 'jml_karyawan', 'kapasitas_produksi']);

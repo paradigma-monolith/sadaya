@@ -170,6 +170,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', [AircraftInspectionController::class, 'destroy'])->name('destroy');
         Route::get('/export', [AircraftInspectionController::class, 'export'])->name('export');
         Route::get('/{id}/pdf', [AircraftInspectionController::class, 'downloadPdf'])->name('pdf');
+        Route::get('/{id}', [AircraftInspectionController::class, 'show'])->whereNumber('id')->name('show');
     });
 
     // Flight Medical Kit Inspection Management (Alkes & Obat P3K / Emergensi)
@@ -188,6 +189,7 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', [ShipInspectionController::class, 'destroy'])->name('destroy');
         Route::get('/export', [ShipInspectionController::class, 'export'])->name('export');
         Route::get('/{id}/pdf', [ShipInspectionController::class, 'downloadPdf'])->name('pdf');
+        Route::get('/{id}', [ShipInspectionController::class, 'show'])->whereNumber('id')->name('show');
     });
 
     // Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah Management

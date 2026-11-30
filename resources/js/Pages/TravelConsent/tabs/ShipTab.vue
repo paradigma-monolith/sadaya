@@ -146,7 +146,9 @@ const statusForm = ref({
   keterangan: '',
 });
 
-const openDetail = (item) => {
+const isLoadingDetail = ref(false);
+
+const openDetail = async (item) => {
   activeInspection.value = item;
   statusForm.value = {
     status: item.status || 'submitted',
@@ -156,6 +158,25 @@ const openDetail = (item) => {
   };
   activeModalTab.value = 'overview';
   showDetailModal.value = true;
+
+  if (item?.id && (item.tanda_tangan === undefined || item.areas === undefined)) {
+    isLoadingDetail.value = true;
+    try {
+      const res = await fetch(`/ship-inspections/${item.id}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.data && activeInspection.value?.id === item.id) {
+          activeInspection.value = { ...item, ...json.data };
+        }
+      }
+    } catch {
+      // keep summary fields if detail fetch fails
+    } finally {
+      isLoadingDetail.value = false;
+    }
+  }
 };
 
 const closeDetail = () => {
@@ -856,7 +877,12 @@ const deleteInspection = async (id, regNo, shipName) => {
                       </span>
                     </td>
                   </tr>
-                  <tr v-if="!activeInspection.areas || activeInspection.areas.length === 0">
+                  <tr v-if="isLoadingDetail && (!activeInspection.areas || activeInspection.areas.length === 0)">
+                    <td colspan="5" class="px-4 py-8 text-center text-slate-400">
+                      Memuat daftar area pemeriksaan...
+                    </td>
+                  </tr>
+                  <tr v-else-if="!activeInspection.areas || activeInspection.areas.length === 0">
                     <td colspan="5" class="px-4 py-8 text-center text-slate-400">
                       Checklist area tidak tersedia atau disimpan dalam format ringkasan.
                     </td>

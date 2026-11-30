@@ -3,11 +3,12 @@ import { createInertiaApp, router } from '@inertiajs/vue3';
 import { resolvePageComponent } from 'laravel-vite-plugin/inertia-helpers';
 import { toast } from 'vue-sonner';
 import { initSentry } from './sentry';
+import { isReverbEnabled } from './utils/reverbConfig';
 
 const CHUNK_RELOAD_KEY = 'sadaya:chunk_reload_at';
 
 const ensureAuthenticatedEcho = (pageProps) => {
-    if (typeof window === 'undefined' || !pageProps?.auth?.user || window.Echo) {
+    if (typeof window === 'undefined' || !pageProps?.auth?.user || window.Echo || !isReverbEnabled()) {
         return;
     }
     import('./echo')
@@ -91,7 +92,8 @@ createInertiaApp({
         });
     },
     progress: {
+        delay: 120,
         color: '#00A99D',
-        showSpinner: true,
+        showSpinner: false,
     },
 });

@@ -22,6 +22,7 @@ import ClinicalSkeleton from './ClinicalSkeleton.vue';
 import { Toaster, toast } from 'vue-sonner';
 import { useSidebar } from '@/composables/useSidebar';
 import { useTheme } from '@/composables/useTheme';
+import { useGlobalFeeds } from '@/composables/useGlobalFeeds';
 import { getUserInitials } from '@/utils/userAvatar';
 
 const props = defineProps({
@@ -209,29 +210,18 @@ const openCommandPalette = () => {
   commandPaletteRef.value?.open();
 };
 
-// Real-Time Notifications State
-const unreadCount = ref(0);
-const notifications = ref([]);
-const isLoadingNotifications = ref(false);
+// Real-Time Notifications State (cached & deduplicated across Inertia page switches)
+const {
+  notifications,
+  unreadCount,
+  isLoadingNotifications,
+  ensureNotificationsLoaded,
+  ensureNotificationEchoListener,
+  unregisterNotificationToastHandler,
+} = useGlobalFeeds();
 
-const fetchNotifications = async () => {
-  if (!currentUser.value) return;
-  if (notifications.value.length === 0) {
-    isLoadingNotifications.value = true;
-  }
-  try {
-    const res = await fetch(getUrl('/notifications'));
-    if (res.ok) {
-      const data = await res.json();
-      unreadCount.value = data.unread_count || 0;
-      notifications.value = data.notifications || [];
-    }
-  } catch (e) {
-    // silent fallback
-  } finally {
-    isLoadingNotifications.value = false;
-  }
-};
+const fetchNotifications = (force = false) =>
+  ensureNotificationsLoaded(currentUser.value?.id, prefix.value, { force });
 
 const markAllRead = async () => {
   try {
@@ -315,44 +305,17 @@ watch(
   { deep: true }
 );
 
-let isNavbarMounted = true;
+const handleLiveNotification = (notification) => {
+  showLiveToast(notification);
+  playNotificationChime();
+};
 
-onMounted(async () => {
+onMounted(() => {
   flushFlashToasts(flashProps.value);
   fetchNotifications();
 
-  // Lazy-load Echo & listen for real-time Reverb WebSocket notifications
   if (typeof window !== 'undefined' && currentUser.value) {
-    let echoInstance = window.Echo || null;
-    if (!echoInstance) {
-      try {
-        const { getEcho } = await import('../echo.js');
-        if (isNavbarMounted) {
-          echoInstance = getEcho();
-        }
-      } catch (e) {}
-    }
-
-    if (echoInstance && isNavbarMounted && currentUser.value) {
-      echoInstance.private(`App.Models.User.${currentUser.value.id}`)
-        .notification((notification) => {
-          unreadCount.value++;
-          notifications.value.unshift({
-            id: notification.id,
-            data: {
-              title: notification.title,
-              message: notification.message,
-              type: notification.type || 'info',
-              action_url: notification.action_url || null,
-              time: 'baru saja',
-            },
-            read_at: null,
-            created_at: new Date().toISOString(),
-          });
-          showLiveToast(notification);
-          playNotificationChime();
-        });
-    }
+    ensureNotificationEchoListener(currentUser.value.id, handleLiveNotification);
   }
 
   // Click outside listener to dismiss dropdowns
@@ -377,7 +340,7 @@ const handleGlobalKeydown = (e) => {
 };
 
 onUnmounted(() => {
-  isNavbarMounted = false;
+  unregisterNotificationToastHandler(handleLiveNotification);
   if (typeof document !== 'undefined') {
     document.removeEventListener('click', handleClickOutside);
   }

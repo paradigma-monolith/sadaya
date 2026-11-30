@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\AircraftInspectionsExport;
 use App\Models\AircraftSanitationInspection;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Inertia\Inertia;
@@ -19,6 +20,19 @@ class AircraftInspectionController extends Controller
     public function index(Request $request)
     {
         return app(TravelConsentHubController::class)->aircraftTab($request);
+    }
+
+    /**
+     * Fetch full aircraft inspection details (including digital signatures) on demand.
+     */
+    public function show(int $id): JsonResponse
+    {
+        $inspection = AircraftSanitationInspection::with('verifier')->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $inspection,
+        ]);
     }
 
     /**

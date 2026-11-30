@@ -1,5 +1,6 @@
 import Echo from 'laravel-echo';
 import Pusher from 'pusher-js';
+import { isReverbEnabled } from './utils/reverbConfig';
 
 if (typeof window !== 'undefined') {
     window.Pusher = Pusher;
@@ -15,6 +16,10 @@ let echoInstance = null;
 export function getEcho() {
     if (echoInstance) {
         return echoInstance;
+    }
+
+    if (!isReverbEnabled()) {
+        return null;
     }
 
     const appKey = import.meta.env.VITE_REVERB_APP_KEY || 'hybrid_reverb_key';

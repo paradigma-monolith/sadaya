@@ -129,7 +129,7 @@ const statusForm = ref({
   catatan_rekomendasi: '',
 });
 
-const openDetail = (item) => {
+const openDetail = async (item) => {
   activeInspection.value = item;
   statusForm.value = {
     status: item.status || 'submitted',
@@ -138,6 +138,22 @@ const openDetail = (item) => {
     catatan_rekomendasi: item.catatan_rekomendasi || '',
   };
   showDetailModal.value = true;
+
+  if (item?.id && (item.petugas_kabin_ttd === undefined || item.petugas_bkk_ttd === undefined)) {
+    try {
+      const res = await fetch(`/aircraft-inspections/${item.id}`, {
+        headers: { Accept: 'application/json' },
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json?.data && activeInspection.value?.id === item.id) {
+          activeInspection.value = { ...item, ...json.data };
+        }
+      }
+    } catch {
+      // keep summary fields if detail fetch fails
+    }
+  }
 };
 
 const closeDetail = () => {

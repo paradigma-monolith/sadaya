@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Support\DashboardCache;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Facades\Cache;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class SiveraService
@@ -19,11 +20,13 @@ class SiveraService
      */
     public function getWilkerOptions(): array
     {
-        try {
-            $officialWilkers = KantorWilker::pluck('nama')->toArray();
-        } catch (\Throwable $e) {
-            $officialWilkers = [];
-        }
+        $officialWilkers = Cache::remember('kantor_wilkers:names', 600, function () {
+            try {
+                return KantorWilker::pluck('nama')->toArray();
+            } catch (\Throwable $e) {
+                return [];
+            }
+        });
 
         $observedWilkers = PrlSiveraVektor::distinct()->pluck('wilker')->toArray();
 

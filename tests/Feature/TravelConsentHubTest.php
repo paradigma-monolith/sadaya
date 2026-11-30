@@ -452,4 +452,65 @@ class TravelConsentHubTest extends TestCase
             @rmdir($tempSourceRoot);
         }
     }
+
+    public function test_travel_consent_list_omits_heavy_blobs_and_detail_endpoints_hydrate_them(): void
+    {
+        $ship = ShipSanitationInspection::create([
+            'registration_no' => 'SHP-PERF-001',
+            'pelabuhan' => 'Wilayah Kerja Cirebon',
+            'tanggal' => now()->toDateString(),
+            'sertifikat_mencatat' => 'Pembebasan',
+            'imo_no' => '9988776',
+            'jenis_kapal' => 'Cargo',
+            'nama_kapal' => 'KM. PERF FAST',
+            'bendera' => 'Indonesia',
+            'berat_gt' => 2500,
+            'nama_pemeriksa' => 'Petugas Uji',
+            'areas' => [['no' => 1, 'nama' => 'Dapur', 'status' => 'Tidak Ditemukan Faktor Risiko']],
+            'tanda_tangan' => 'data:image/png;base64,FAKE_HEAVY_SIGNATURE',
+            'status' => 'submitted',
+        ]);
+
+        $aircraft = AircraftSanitationInspection::create([
+            'registration_no' => 'AIR-PERF-001',
+            'pemilik' => 'Garuda Indonesia',
+            'tanda_kebangsaan' => 'PK-PERF',
+            'tanggal' => now()->toDateString(),
+            'waktu' => '09:00',
+            'kesimpulan' => 'layak',
+            'petugas_kabin_nama' => 'Purser Uji',
+            'petugas_kabin_ttd' => 'data:image/png;base64,FAKE_KABIN_TTD',
+            'petugas_bkk_nama' => 'Pemeriksa BKK',
+            'petugas_bkk_ttd' => 'data:image/png;base64,FAKE_BKK_TTD',
+            'status' => 'submitted',
+        ]);
+
+        $this->actingAs($this->admin)
+            ->get('/travel-consent')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('ship.inspections.data.0.registration_no', 'SHP-PERF-001')
+                ->missing('ship.inspections.data.0.tanda_tangan')
+                ->missing('ship.inspections.data.0.areas')
+                ->where('ship.inspections.data.0.formatted_areas', [])
+                ->where('aircraft.inspections.data.0.registration_no', 'AIR-PERF-001')
+                ->missing('aircraft.inspections.data.0.petugas_kabin_ttd')
+                ->missing('aircraft.inspections.data.0.petugas_bkk_ttd')
+            );
+
+        $this->actingAs($this->admin)
+            ->getJson("/ship-inspections/{$ship->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.tanda_tangan', 'data:image/png;base64,FAKE_HEAVY_SIGNATURE')
+            ->assertJsonPath('data.areas.0.nama', 'Dapur')
+            ->assertJsonCount(32, 'data.formatted_areas');
+
+        $this->actingAs($this->admin)
+            ->getJson("/aircraft-inspections/{$aircraft->id}")
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.petugas_kabin_ttd', 'data:image/png;base64,FAKE_KABIN_TTD')
+            ->assertJsonPath('data.petugas_bkk_ttd', 'data:image/png;base64,FAKE_BKK_TTD');
+    }
 }

@@ -98,6 +98,10 @@ class ShipSanitationInspection extends Model
      */
     public function getFormattedAreasAttribute(): array
     {
+        if (! array_key_exists('areas', $this->attributes)) {
+            return [];
+        }
+
         $raw = $this->areas ?? [];
         if (!is_array($raw)) {
             $raw = [];

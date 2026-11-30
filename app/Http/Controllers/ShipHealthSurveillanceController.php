@@ -14,6 +14,7 @@ use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Str;
 use Inertia\Inertia;
@@ -72,23 +73,36 @@ class ShipHealthSurveillanceController extends Controller
 
         $surveillances = $query->paginate($request->input('per_page', 10))->withQueryString();
 
-        // Base KPI Summaries
-        $totalKapal = ShipHealthSurveillance::count();
-        $totalGt = ShipHealthSurveillance::sum('gross_tonnage');
-        $totalPnbp = ShipHealthSurveillance::sum('estimasi_pnbp');
-        $kapalDalamNegeri = ShipHealthSurveillance::where('kategori', 'Dalam Negeri')->count();
-        $kapalLuarNegeri = ShipHealthSurveillance::where('kategori', 'Luar Negeri')->count();
+        // Consolidated KPI Summaries, Risk Levels, and Operational Status in a single aggregate query
+        $kpiAgg = ShipHealthSurveillance::selectRaw("
+            COUNT(*) as total_kapal,
+            COALESCE(SUM(gross_tonnage), 0) as total_gt,
+            COALESCE(SUM(estimasi_pnbp), 0) as total_pnbp,
+            COALESCE(SUM(CASE WHEN kategori = 'Dalam Negeri' THEN 1 ELSE 0 END), 0) as kapal_dalam_negeri,
+            COALESCE(SUM(CASE WHEN kategori = 'Luar Negeri' THEN 1 ELSE 0 END), 0) as kapal_luar_negeri,
+            COALESCE(SUM(CASE WHEN kresiko = 'TINGGI' THEN 1 ELSE 0 END), 0) as kresiko_tinggi,
+            COALESCE(SUM(CASE WHEN kresiko = 'SEDANG' THEN 1 ELSE 0 END), 0) as kresiko_sedang,
+            COALESCE(SUM(CASE WHEN kresiko = 'RENDAH' THEN 1 ELSE 0 END), 0) as kresiko_rendah,
+            COALESCE(SUM(CASE WHEN hasil_status = 'SANDAR' THEN 1 ELSE 0 END), 0) as status_sandar,
+            COALESCE(SUM(CASE WHEN hasil_status = 'ZONA KARANTINA' THEN 1 ELSE 0 END), 0) as status_karantina,
+            COALESCE(SUM(CASE WHEN status_verifikasi = 'pending' THEN 1 ELSE 0 END), 0) as status_pending,
+            COALESCE(SUM(CASE WHEN status_verifikasi = 'verified' THEN 1 ELSE 0 END), 0) as status_verified
+        ")->first();
 
-        // Risk Levels Breakdown
-        $kresikoTinggi = ShipHealthSurveillance::where('kresiko', 'TINGGI')->count();
-        $kresikoSedang = ShipHealthSurveillance::where('kresiko', 'SEDANG')->count();
-        $kresikoRendah = ShipHealthSurveillance::where('kresiko', 'RENDAH')->count();
+        $totalKapal = (int) ($kpiAgg->total_kapal ?? 0);
+        $totalGt = (int) ($kpiAgg->total_gt ?? 0);
+        $totalPnbp = (float) ($kpiAgg->total_pnbp ?? 0);
+        $kapalDalamNegeri = (int) ($kpiAgg->kapal_dalam_negeri ?? 0);
+        $kapalLuarNegeri = (int) ($kpiAgg->kapal_luar_negeri ?? 0);
 
-        // Operational Status Breakdown
-        $statusSandar = ShipHealthSurveillance::where('hasil_status', 'SANDAR')->count();
-        $statusKarantina = ShipHealthSurveillance::where('hasil_status', 'ZONA KARANTINA')->count();
-        $statusPending = ShipHealthSurveillance::where('status_verifikasi', 'pending')->count();
-        $statusVerified = ShipHealthSurveillance::where('status_verifikasi', 'verified')->count();
+        $kresikoTinggi = (int) ($kpiAgg->kresiko_tinggi ?? 0);
+        $kresikoSedang = (int) ($kpiAgg->kresiko_sedang ?? 0);
+        $kresikoRendah = (int) ($kpiAgg->kresiko_rendah ?? 0);
+
+        $statusSandar = (int) ($kpiAgg->status_sandar ?? 0);
+        $statusKarantina = (int) ($kpiAgg->status_karantina ?? 0);
+        $statusPending = (int) ($kpiAgg->status_pending ?? 0);
+        $statusVerified = (int) ($kpiAgg->status_verified ?? 0);
 
         // PNBP Breakdown per Pelabuhan
         $pnbpPerPelabuhan = ShipHealthSurveillance::selectRaw('pelabuhan, COUNT(*) as jumlah_kapal, SUM(estimasi_pnbp) as total_pnbp, SUM(gross_tonnage) as total_gt')
@@ -117,47 +131,50 @@ class ShipHealthSurveillanceController extends Controller
             ->take(5)
             ->get();
 
-        // Target Kinerja Kapal Luar Negeri (PK)
-        // Bulanan (Target default: 10 kapal LN per bulan)
+        // Target Kinerja Kapal Luar Negeri (PK) — single aggregate across Month, Quarter, Year
         $monthStartDate = Carbon::create($selectedYear, $selectedMonth, 1)->startOfMonth()->toDateString();
         $monthEndDate = Carbon::create($selectedYear, $selectedMonth, 1)->endOfMonth()->toDateString();
-        $realisasiBulanan = ShipHealthSurveillance::where('kategori', 'Luar Negeri')
-            ->whereBetween('tanggal_kedatangan', [$monthStartDate, $monthEndDate])
-            ->count();
-        $targetBulanan = 10;
-        $persenBulanan = $targetBulanan > 0 ? min(100, round(($realisasiBulanan / $targetBulanan) * 100, 1)) : 0;
-
-        // Triwulanan (Target default: 30 kapal LN per triwulan)
         $quarterStartMonth = ($selectedQuarter - 1) * 3 + 1;
         $quarterEndMonth = $selectedQuarter * 3;
         $quarterStartDate = Carbon::create($selectedYear, $quarterStartMonth, 1)->startOfMonth()->toDateString();
         $quarterEndDate = Carbon::create($selectedYear, $quarterEndMonth, 1)->endOfMonth()->toDateString();
-        $realisasiTriwulanan = ShipHealthSurveillance::where('kategori', 'Luar Negeri')
-            ->whereBetween('tanggal_kedatangan', [$quarterStartDate, $quarterEndDate])
-            ->count();
+        $yearStartDate = Carbon::create($selectedYear, 1, 1)->startOfYear()->toDateString();
+        $yearEndDate = Carbon::create($selectedYear, 12, 31)->endOfYear()->toDateString();
+
+        $pkAgg = ShipHealthSurveillance::where('kategori', 'Luar Negeri')
+            ->whereBetween('tanggal_kedatangan', [$yearStartDate, $yearEndDate])
+            ->selectRaw('
+                COALESCE(SUM(CASE WHEN tanggal_kedatangan BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) as bulanan,
+                COALESCE(SUM(CASE WHEN tanggal_kedatangan BETWEEN ? AND ? THEN 1 ELSE 0 END), 0) as triwulanan,
+                COUNT(*) as tahunan
+            ', [$monthStartDate, $monthEndDate, $quarterStartDate, $quarterEndDate])
+            ->first();
+
+        $realisasiBulanan = (int) ($pkAgg->bulanan ?? 0);
+        $targetBulanan = 10;
+        $persenBulanan = $targetBulanan > 0 ? min(100, round(($realisasiBulanan / $targetBulanan) * 100, 1)) : 0;
+
+        $realisasiTriwulanan = (int) ($pkAgg->triwulanan ?? 0);
         $targetTriwulan = 30;
         $persenTriwulan = $targetTriwulan > 0 ? min(100, round(($realisasiTriwulanan / $targetTriwulan) * 100, 1)) : 0;
 
-        // Tahunan (Target default: 120 kapal LN per tahun)
-        $yearStartDate = Carbon::create($selectedYear, 1, 1)->startOfYear()->toDateString();
-        $yearEndDate = Carbon::create($selectedYear, 12, 31)->endOfYear()->toDateString();
-        $realisasiTahunan = ShipHealthSurveillance::where('kategori', 'Luar Negeri')
-            ->whereBetween('tanggal_kedatangan', [$yearStartDate, $yearEndDate])
-            ->count();
+        $realisasiTahunan = (int) ($pkAgg->tahunan ?? 0);
         $targetTahunan = 120;
         $persenTahunan = $targetTahunan > 0 ? min(100, round(($realisasiTahunan / $targetTahunan) * 100, 1)) : 0;
 
         // Available Ports List (Master Data & Observed DB)
-        try {
-            $officialPorts = KantorWilker::laut()->pluck('nama')->toArray();
-        } catch (\Throwable $e) {
-            $officialPorts = [
-                'Wilayah Kerja Patimban',
-                'Wilayah Kerja Cirebon',
-                'Wilayah Kerja Indramayu',
-                'Wilayah Kerja Palabuhanratu',
-            ];
-        }
+        $officialPorts = Cache::remember('kantor_wilkers:laut_names', 600, function () {
+            try {
+                return KantorWilker::laut()->pluck('nama')->toArray();
+            } catch (\Throwable $e) {
+                return [
+                    'Wilayah Kerja Patimban',
+                    'Wilayah Kerja Cirebon',
+                    'Wilayah Kerja Indramayu',
+                    'Wilayah Kerja Palabuhanratu',
+                ];
+            }
+        });
 
         $dbPorts = ShipHealthSurveillance::whereNotNull('pelabuhan')
             ->distinct()
@@ -281,6 +298,10 @@ class ShipHealthSurveillanceController extends Controller
                 'tanggal_kedatangan',
             ]);
 
+        $boardingCounts = ShipBoardingInspection::selectRaw('form_type, COUNT(*) as cnt')
+            ->groupBy('form_type')
+            ->pluck('cnt', 'form_type');
+
         return [
             'inspections' => $inspections,
             'filters' => [
@@ -289,12 +310,12 @@ class ShipHealthSurveillanceController extends Controller
                 'pelabuhan' => $bPelabuhan,
             ],
             'stats' => [
-                'total' => ShipBoardingInspection::count(),
-                'dokumen_kesehatan' => ShipBoardingInspection::where('form_type', 'dokumen_kesehatan')->count(),
-                'hygiene_sanitasi' => ShipBoardingInspection::where('form_type', 'hygiene_sanitasi')->count(),
-                'obat_p3k' => ShipBoardingInspection::where('form_type', 'obat_p3k')->count(),
-                'kutu_busuk' => ShipBoardingInspection::where('form_type', 'kutu_busuk')->count(),
-                'izin_jenazah' => ShipBoardingInspection::where('form_type', 'izin_jenazah')->count(),
+                'total' => (int) $boardingCounts->sum(),
+                'dokumen_kesehatan' => (int) ($boardingCounts['dokumen_kesehatan'] ?? 0),
+                'hygiene_sanitasi' => (int) ($boardingCounts['hygiene_sanitasi'] ?? 0),
+                'obat_p3k' => (int) ($boardingCounts['obat_p3k'] ?? 0),
+                'kutu_busuk' => (int) ($boardingCounts['kutu_busuk'] ?? 0),
+                'izin_jenazah' => (int) ($boardingCounts['izin_jenazah'] ?? 0),
             ],
             'arrival_options' => $arrivalOptions,
         ];

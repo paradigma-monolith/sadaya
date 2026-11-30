@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\ShipInspectionsExport;
 use App\Models\ShipSanitationInspection;
 use Barryvdh\DomPDF\Facade\Pdf;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Maatwebsite\Excel\Facades\Excel;
 
@@ -17,6 +18,19 @@ class ShipInspectionController extends Controller
     public function index(Request $request)
     {
         return app(TravelConsentHubController::class)->shipTab($request);
+    }
+
+    /**
+     * Fetch full ship inspection details (including signature and 32-area checklist) on demand.
+     */
+    public function show(int $id): JsonResponse
+    {
+        $inspection = ShipSanitationInspection::with('verifier')->findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $inspection,
+        ]);
     }
 
     /**

@@ -75,6 +75,30 @@ const handleNavClick = (targetPath, isExternal, e) => {
   }
 };
 
+let prefetchTimer = null;
+
+const schedulePrefetchRoute = (targetPath, isExternal = false, isActive = false) => {
+  if (isExternal || isActive || !targetPath) return;
+  if (targetPath.startsWith('/docs') || targetPath.startsWith('/pulse') || targetPath.startsWith('/travelconsent')) {
+    return;
+  }
+  if (typeof inertiaRouter?.prefetch !== 'function') return;
+
+  if (prefetchTimer) clearTimeout(prefetchTimer);
+  prefetchTimer = setTimeout(() => {
+    try {
+      inertiaRouter.prefetch(getUrl(targetPath), {}, { cacheFor: '15s' });
+    } catch {}
+  }, 75);
+};
+
+const cancelPrefetchRoute = () => {
+  if (prefetchTimer) {
+    clearTimeout(prefetchTimer);
+    prefetchTimer = null;
+  }
+};
+
 const handleLogout = () => {
   window.location.href = getUrl('/logout');
 };
@@ -499,7 +523,9 @@ const navSections = computed(() => {
                         v-for="(child, cIndex) in item.children"
                         :key="cIndex"
                         :href="child.url"
-                        @click="handleNavClick(child.path, false, $event)"
+                        @click="cancelPrefetchRoute(); handleNavClick(child.path, false, $event)"
+                        @mouseenter="schedulePrefetchRoute(child.path, false, child.active)"
+                        @mouseleave="cancelPrefetchRoute"
                         class="flex items-center gap-2 px-2 py-1 rounded-md text-[11px] transition-colors group relative cursor-pointer"
                         :class="[
                           child.active
@@ -525,9 +551,9 @@ const navSections = computed(() => {
                   :href="item.url"
                   :target="item.external ? '_blank' : '_self'"
                   :rel="item.external ? 'noopener noreferrer' : null"
-                  @click="hideCollapsedTooltip(); handleNavClick(item.path, item.external, $event)"
-                  @mouseenter="showCollapsedTooltip(item.name, $event)"
-                  @mouseleave="hideCollapsedTooltip"
+                  @click="cancelPrefetchRoute(); hideCollapsedTooltip(); handleNavClick(item.path, item.external, $event)"
+                  @mouseenter="showCollapsedTooltip(item.name, $event); schedulePrefetchRoute(item.path, item.external, item.active)"
+                  @mouseleave="hideCollapsedTooltip(); cancelPrefetchRoute()"
                   class="flex items-start rounded-md text-[12px] transition-colors group relative cursor-pointer"
                   :class="[
                     isCollapsed ? 'justify-center py-2 px-1.5' : 'gap-2 px-2.5 py-1.5',
