@@ -364,7 +364,7 @@ const wilkerModules = computed(() => {
     { key: 'ship', label: 'Kapal', count: m.ship, pct: Math.round((m.ship / total) * 100), href: '/travel-consent/ship', bar: 'bg-sky-500' },
     { key: 'alat', label: 'Alkes', count: m.alat, pct: Math.round((m.alat / total) * 100), href: '/travel-consent/alat', bar: 'bg-[#7CA622]' },
     { key: 'obat', label: 'Obat P3K', count: m.obat, pct: Math.round((m.obat / total) * 100), href: '/travel-consent/obat', bar: 'bg-amber-500' },
-    { key: 'jenazah', label: 'Jenazah', count: m.jenazah, pct: Math.round((m.jenazah / total) * 100), href: '/travel-consent/jenazah', bar: 'bg-indigo-500' },
+    { key: 'jenazah', label: 'Jenazah', count: m.jenazah, pct: Math.round((m.jenazah / total) * 100), href: '/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah', bar: 'bg-indigo-500' },
   ];
 });
 

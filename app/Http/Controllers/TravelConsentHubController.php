@@ -7,13 +7,14 @@ use App\Models\FlightMedicalInspection;
 use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
 use App\Models\ShipSanitationInspection;
+use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Inertia\Inertia;
 use Inertia\Response;
 
 class TravelConsentHubController extends Controller
 {
-    public const VALID_TABS = ['aircraft', 'ship', 'alat', 'obat', 'jenazah'];
+    public const VALID_TABS = ['aircraft', 'ship', 'alat', 'obat'];
 
     /**
      * Unified Multi-Tab Travel Consent Hub entrypoint.
@@ -43,9 +44,9 @@ class TravelConsentHubController extends Controller
         return $this->renderTab($request, 'obat');
     }
 
-    public function jenazahTab(Request $request): Response
+    public function jenazahTab(Request $request): RedirectResponse
     {
-        return $this->renderTab($request, 'jenazah');
+        return redirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
     }
 
     /**
@@ -62,7 +63,6 @@ class TravelConsentHubController extends Controller
         $shipData = $this->buildShipData($request, $activeTab);
         $alatData = $this->buildFlightMedicalData($request, 'alat', $activeTab);
         $obatData = $this->buildFlightMedicalData($request, 'obat', $activeTab);
-        $jenazahData = $this->buildJenazahData($request, $activeTab);
 
         return Inertia::render('TravelConsent/Index', [
             'active_tab' => $activeTab,
@@ -70,18 +70,15 @@ class TravelConsentHubController extends Controller
             'ship' => $shipData,
             'alat' => $alatData,
             'obat' => $obatData,
-            'jenazah' => $jenazahData,
             'summary' => [
                 'total_records' => $aircraftData['stats']['total']
                     + $shipData['stats']['total']
                     + $alatData['stats']['total']
-                    + $obatData['stats']['total']
-                    + $jenazahData['stats']['total'],
+                    + $obatData['stats']['total'],
                 'pending_verification' => $aircraftData['stats']['pending_count']
                     + $shipData['stats']['pending_count']
                     + $alatData['stats']['submitted_count']
-                    + $obatData['stats']['submitted_count']
-                    + $jenazahData['stats']['pending_count'],
+                    + $obatData['stats']['submitted_count'],
             ],
         ]);
     }

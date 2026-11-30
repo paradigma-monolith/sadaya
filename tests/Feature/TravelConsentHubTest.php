@@ -46,12 +46,10 @@ class TravelConsentHubTest extends TestCase
                 ->has('alat.stats')
                 ->has('obat.inspections.data')
                 ->has('obat.stats')
-                ->has('jenazah.inspections.data')
-                ->has('jenazah.stats')
                 ->has('summary')
             );
 
-        foreach (['aircraft', 'ship', 'alat', 'obat', 'jenazah'] as $tab) {
+        foreach (['aircraft', 'ship', 'alat', 'obat'] as $tab) {
             $this->actingAs($this->admin)
                 ->get("/travel-consent/{$tab}")
                 ->assertStatus(200)
@@ -60,6 +58,11 @@ class TravelConsentHubTest extends TestCase
                     ->where('active_tab', $tab)
                 );
         }
+
+        // Jenazah moved from Travel Consent Hub into TANGKAP boarding inspection tab
+        $this->actingAs($this->admin)
+            ->get('/travel-consent/jenazah')
+            ->assertRedirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
 
         // Legacy portal tab query/route gracefully falls back to aircraft tab
         $this->actingAs($this->admin)
@@ -82,7 +85,6 @@ class TravelConsentHubTest extends TestCase
             '/ship-inspections' => 'ship',
             '/flight-medical-inspections/alat' => 'alat',
             '/flight-medical-inspections/obat' => 'obat',
-            '/jenazah-inspections' => 'jenazah',
         ];
 
         foreach ($legacyMap as $url => $expectedTab) {
@@ -94,6 +96,10 @@ class TravelConsentHubTest extends TestCase
                     ->where('active_tab', $expectedTab)
                 );
         }
+
+        $this->actingAs($this->admin)
+            ->get('/jenazah-inspections')
+            ->assertRedirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
     }
 
     public function test_tab_scoped_filters_work_without_cross_tab_interference(): void
@@ -248,15 +254,14 @@ class TravelConsentHubTest extends TestCase
         ]);
     }
 
-    public function test_public_jenazah_form_submission_receipt_pdf_and_admin_workflow(): void
+    public function test_public_jenazah_form_moved_from_travel_consent_and_legacy_workflow_preserved(): void
     {
         $this->get('/travelconsent/home')
             ->assertStatus(200)
-            ->assertSee('Izin Angkut Jenazah');
+            ->assertDontSee('Izin Angkut Jenazah');
 
         $this->get('/travelconsent/public_jenazah')
-            ->assertStatus(200)
-            ->assertSee('CHECKLIST DOKUMEN PERSYARATAN');
+            ->assertRedirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
 
         $payload = [
             'jenis_muatan' => 'jenazah',

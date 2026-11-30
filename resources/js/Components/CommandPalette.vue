@@ -143,11 +143,11 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-jenazah-inspections',
-    title: 'Travel Consent — Izin Angkut Jenazah',
-    subtitle: 'Checklist dokumen persyaratan pengangkutan jenazah, abu & kerangka',
+    title: 'TANGKAP — Izin Angkut Jenazah',
+    subtitle: 'Checklist dokumen persyaratan pengangkutan jenazah, abu & kerangka kapal TANGKAP',
     category: 'Alat Angkut & Barang',
     icon: ClipboardCheck,
-    action: () => navigateTo('/travel-consent/jenazah'),
+    action: () => navigateTo('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah'),
   },
   {
     id: 'nav-sanitasi',

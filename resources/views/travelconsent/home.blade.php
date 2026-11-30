@@ -58,8 +58,8 @@
             </div>
         </div>
 
-        <!-- 5 Card Menu Grid (Clean & Direct) -->
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4 w-full max-w-6xl">
+        <!-- 4 Card Menu Grid (Clean & Direct) -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 w-full max-w-5xl">
 
             <!-- 1. Sanitasi Kapal (Ship Sanitation) -->
             <a href="{{ route('travelconsent.public_sanitasi') }}" class="card-menu bg-white rounded-2xl border border-slate-200/90 p-6 flex flex-col items-center text-center shadow-xs group">
@@ -120,21 +120,6 @@
                     Obat Kotak P3K &amp; Emergensi
                 </h2>
                 <span class="text-[11px] text-slate-400 mt-1 block">Sediaan Farmasi Pesawat</span>
-            </a>
-
-            <!-- 5. Checklist Persyaratan Izin Angkut Jenazah / Abu / Kerangka -->
-            <a href="{{ route('travelconsent.public_jenazah') }}" class="card-menu bg-white rounded-2xl border border-slate-200/90 p-6 flex flex-col items-center text-center shadow-xs group">
-                <div class="w-16 h-16 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center mb-4 transition-colors group-hover:bg-amber-600 group-hover:text-white shrink-0">
-                    <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
-                        <path d="M14 2v6h6"/>
-                        <path d="m9 15 2 2 4-4"/>
-                    </svg>
-                </div>
-                <h2 class="text-sm sm:text-base font-bold text-slate-900 leading-snug group-hover:text-amber-600 transition-colors">
-                    Izin Angkut Jenazah
-                </h2>
-                <span class="text-[11px] text-slate-400 mt-1 block">Jenazah, Abu &amp; Kerangka</span>
             </a>
 
         </div>

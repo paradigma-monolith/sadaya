@@ -213,13 +213,11 @@ const navSections = computed(() => {
             props.currentRoute === 'aircraft-inspections' ||
             props.currentRoute === 'aircraft-index' ||
             props.currentRoute === 'ship-inspections' ||
-            props.currentRoute === 'jenazah-inspections' ||
             props.currentRoute === 'flight-medical-alat' ||
             props.currentRoute === 'flight-medical-obat' ||
             currentPath.includes('/travel-consent') ||
             currentPath.includes('/aircraft-inspections') ||
             currentPath.includes('/ship-inspections') ||
-            currentPath.includes('/jenazah-inspections') ||
             currentPath.includes('/flight-medical-inspections'),
         },
         {
@@ -228,7 +226,11 @@ const navSections = computed(() => {
           url: getUrl('/ship-surveillance'),
           icon: Ship,
           iconColor: 'text-[#00A99D]',
-          active: props.currentRoute === 'ship-surveillance' || currentPath.includes('/ship-surveillance'),
+          active:
+            props.currentRoute === 'ship-surveillance' ||
+            props.currentRoute === 'jenazah-inspections' ||
+            currentPath.includes('/ship-surveillance') ||
+            currentPath.includes('/jenazah-inspections'),
         },
         {
           name: 'Rekap Harian Kapal & Pesawat',

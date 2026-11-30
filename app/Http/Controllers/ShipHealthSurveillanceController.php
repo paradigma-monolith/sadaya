@@ -239,6 +239,7 @@ class ShipHealthSurveillanceController extends Controller
                     'hygiene_sanitasi' => 0,
                     'obat_p3k' => 0,
                     'kutu_busuk' => 0,
+                    'izin_jenazah' => 0,
                 ],
                 'arrival_options' => [],
             ];
@@ -293,6 +294,7 @@ class ShipHealthSurveillanceController extends Controller
                 'hygiene_sanitasi' => ShipBoardingInspection::where('form_type', 'hygiene_sanitasi')->count(),
                 'obat_p3k' => ShipBoardingInspection::where('form_type', 'obat_p3k')->count(),
                 'kutu_busuk' => ShipBoardingInspection::where('form_type', 'kutu_busuk')->count(),
+                'izin_jenazah' => ShipBoardingInspection::where('form_type', 'izin_jenazah')->count(),
             ],
             'arrival_options' => $arrivalOptions,
         ];

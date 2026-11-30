@@ -11,6 +11,7 @@ import { withTabQuery } from '../utils/formatters';
 import {
   ClipboardCheck,
   FileCheck,
+  FileText,
   HeartPulse,
   Bug,
   ShieldCheck,
@@ -45,6 +46,7 @@ const stats = computed(() => props.boardingData?.stats || {
   hygiene_sanitasi: 0,
   obat_p3k: 0,
   kutu_busuk: 0,
+  izin_jenazah: 0,
 });
 
 const searchInput = ref(props.boardingData?.filters?.search || '');
@@ -123,10 +125,10 @@ const deleteRecord = async (item) => {
       <div class="min-w-0">
         <h2 class="text-sm font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
           <ClipboardCheck class="w-4 h-4 text-[#00A99D]" />
-          <span>Pemeriksaan Lapangan Kapal TANGKAP (4 Formulir Terpadu)</span>
+          <span>Pemeriksaan Lapangan Kapal TANGKAP (5 Formulir Terpadu)</span>
         </h2>
         <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
-          Supervisi Dokumen Kesehatan (PHQC/COP), Hygiene Sanitasi, Obat P3K &amp; ABK, dan Survey Kutu Busuk beserta cetak PDF A4.
+          Supervisi Dokumen Kesehatan (PHQC/COP), Hygiene Sanitasi, Obat P3K &amp; ABK, Survey Kutu Busuk, dan Izin Angkut Jenazah beserta cetak PDF A4.
         </p>
       </div>
 
@@ -147,15 +149,15 @@ const deleteRecord = async (item) => {
       </div>
     </div>
 
-    <!-- 5 KPI Cards -->
-    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-2.5">
+    <!-- 6 KPI Cards -->
+    <div class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2.5">
       <div class="clinical-kpi">
         <div class="flex items-center justify-between text-slate-500 text-[10px] font-mono font-semibold">
           <span>TOTAL PEMERIKSAAN</span>
           <ClipboardCheck class="w-3.5 h-3.5 text-[#00A99D]" />
         </div>
         <div class="text-xl font-bold text-slate-900 dark:text-slate-100 mt-1 font-mono">{{ stats.total }}</div>
-        <div class="text-[11px] text-slate-400">Semua 4 formulir</div>
+        <div class="text-[11px] text-slate-400">Semua 5 formulir</div>
       </div>
 
       <div class="clinical-kpi">
@@ -185,13 +187,22 @@ const deleteRecord = async (item) => {
         <div class="text-[11px] text-slate-400">Sertifikat P3K</div>
       </div>
 
-      <div class="clinical-kpi col-span-2 sm:col-span-1">
+      <div class="clinical-kpi">
         <div class="flex items-center justify-between text-slate-500 text-[10px] font-mono font-semibold">
           <span>SURVEY KUTU BUSUK</span>
           <Bug class="w-3.5 h-3.5 text-amber-600" />
         </div>
         <div class="text-xl font-bold text-amber-600 mt-1 font-mono">{{ stats.kutu_busuk }}</div>
         <div class="text-[11px] text-slate-400">Visual Bed Bug</div>
+      </div>
+
+      <div class="clinical-kpi">
+        <div class="flex items-center justify-between text-slate-500 text-[10px] font-mono font-semibold">
+          <span>IZIN ANGKUT JENAZAH</span>
+          <FileText class="w-3.5 h-3.5 text-indigo-600" />
+        </div>
+        <div class="text-xl font-bold text-indigo-600 dark:text-indigo-400 mt-1 font-mono">{{ stats.izin_jenazah ?? 0 }}</div>
+        <div class="text-[11px] text-slate-400">Jenazah / Abu / Kerangka</div>
       </div>
     </div>
 
@@ -261,6 +272,9 @@ const deleteRecord = async (item) => {
               </td>
               <td class="px-4 py-3">
                 <div class="font-bold text-slate-900 dark:text-white">{{ item.nama_kapal }}</div>
+                <div v-if="item.form_type === 'izin_jenazah' && item.payload?.nama" class="text-[11px] font-semibold text-indigo-700 dark:text-indigo-300">
+                  Jenazah: {{ item.payload.nama }}
+                </div>
                 <div class="text-[11px] text-slate-500">
                   {{ item.bendera || '-' }} &bull; {{ item.besar_kapal_grt ? `${item.besar_kapal_grt} GT` : '-' }}
                   <span v-if="item.surveillance" class="font-mono text-[#00A99D]">

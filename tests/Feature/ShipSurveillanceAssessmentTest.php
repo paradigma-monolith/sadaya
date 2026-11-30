@@ -256,6 +256,29 @@ class ShipSurveillanceAssessmentTest extends TestCase
                 'hasil' => 'Nihil kutu busuk',
                 'rekomendasi_tindakan' => 'Pertahankan kebersihan kabin',
             ],
+            'izin_jenazah' => [
+                'jenis_muatan' => 'jenazah',
+                'nama' => 'Alm. Budi Santoso',
+                'kebangsaan' => 'Indonesia',
+                'nik' => '3273010101700001',
+                'tanggal_lahir' => '1970-01-01',
+                'jenis_kelamin' => 'L',
+                'sebab_kematian' => 'bukan_penyakit_menular',
+                'sebab_kematian_keterangan' => 'Henti Jantung',
+                'alamat_terakhir' => 'Jl. Braga No. 10, Bandung',
+                'tempat_meninggal' => 'RSUP Dr. Hasan Sadikin Bandung',
+                'berangkat_dari' => 'PENGERANG, MALAYSIA',
+                'tujuan_ke' => 'Wilayah Kerja Indramayu',
+                'kelengkapan_dokumen' => [
+                    'surat_kematian_rs' => ['status' => 'ada', 'tanggal_dokumen' => '2026-11-28'],
+                    'surat_formalin' => ['status' => 'ada', 'tanggal_dokumen' => '2026-11-28'],
+                    'surat_krematorium' => ['status' => 'tidak_ada', 'tanggal_dokumen' => null],
+                    'surat_pemindahan_kerangka' => ['status' => 'tidak_ada', 'tanggal_dokumen' => null],
+                    'surat_kepolisian' => ['status' => 'ada', 'tanggal_dokumen' => '2026-11-28'],
+                ],
+                'pemetian_memenuhi_syarat' => 'ya',
+                'catatan_rekomendasi' => 'Peti tertutup rapat dan dokumen lengkap.',
+            ],
         ];
 
         $createdIds = [];
@@ -291,7 +314,26 @@ class ShipSurveillanceAssessmentTest extends TestCase
             $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
         }
 
-        $this->assertCount(4, $createdIds);
+        $this->assertCount(5, $createdIds);
+
+        $this->actingAs($user)
+            ->get('/ship-surveillance?tab=pemeriksaan')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('ShipSurveillance/Index')
+                ->where('boarding_data.stats.total', 5)
+                ->where('boarding_data.stats.izin_jenazah', 1)
+            );
+
+        $this->actingAs($user)
+            ->post('/ship-surveillance/boarding-inspections', [
+                'form_type' => 'izin_jenazah',
+                'nama_kapal' => 'MT. DDELPHINUS 12',
+                'tanggal_diperiksa' => '2026-11-28',
+                'nama_pemeriksa' => 'Petugas BKK Indramayu',
+                'payload' => json_encode(['jenis_muatan' => 'jenazah', 'nama' => '']),
+            ])
+            ->assertSessionHasErrors('payload');
 
         $this->actingAs($user)
             ->get('/ship-surveillance/boarding-inspections/export?format=csv')

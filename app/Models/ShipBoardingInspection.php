@@ -20,6 +20,7 @@ class ShipBoardingInspection extends Model
         'hygiene_sanitasi' => 'Pengamatan Hygiene Sanitasi Kapal',
         'obat_p3k' => 'Pemeriksaan Obat P3K & Kesehatan ABK',
         'kutu_busuk' => 'Survey Visual Kutu Busuk (Bed Bug)',
+        'izin_jenazah' => 'Checklist Persyaratan Izin Angkut Jenazah',
     ];
 
     public const FORM_PREFIXES = [
@@ -27,6 +28,21 @@ class ShipBoardingInspection extends Model
         'hygiene_sanitasi' => 'TKP-HSK',
         'obat_p3k' => 'TKP-P3K',
         'kutu_busuk' => 'TKP-KTB',
+        'izin_jenazah' => 'TKP-JNZ',
+    ];
+
+    public const JENAZAH_JENIS_MUATAN_LABELS = [
+        'jenazah' => 'Jenazah',
+        'abu_jenazah' => 'Abu Jenazah',
+        'kerangka_jenazah' => 'Kerangka Jenazah',
+    ];
+
+    public const JENAZAH_DOCUMENT_ITEMS = [
+        'surat_kematian_rs' => 'Surat Keterangan Penyebab Kematian Dari RS',
+        'surat_formalin' => 'Surat Keterangan Pengawetan Jenazah Dengan Formalin',
+        'surat_krematorium' => 'Surat Keterangan Dari Krematorium Untuk Abu Jenazah',
+        'surat_pemindahan_kerangka' => 'Surat Keterangan Pemindahan Untuk Kerangka Jenazah',
+        'surat_kepolisian' => 'Surat Keterangan Kepolisian',
     ];
 
     protected $fillable = [

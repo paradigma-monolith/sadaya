@@ -9,6 +9,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 
 class ShipBoardingInspectionController extends Controller
@@ -18,6 +19,7 @@ class ShipBoardingInspectionController extends Controller
         'hygiene_sanitasi' => 'pdf.tangkap-hygiene-sanitasi-pdf',
         'obat_p3k' => 'pdf.tangkap-obat-p3k-pdf',
         'kutu_busuk' => 'pdf.tangkap-kutu-busuk-pdf',
+        'izin_jenazah' => 'pdf.tangkap-izin-jenazah-pdf',
     ];
 
     /**
@@ -27,6 +29,7 @@ class ShipBoardingInspectionController extends Controller
     {
         $validated = $this->validateInspection($request);
         $validated['payload'] = $this->decodePayload($request->input('payload'));
+        $this->validateFormPayload($validated['form_type'], $validated['payload']);
         $validated['hasil_ringkas'] = $this->computeHasilRingkas($validated['form_type'], $validated['payload']);
         $validated['kota_pemeriksaan'] = ! empty($validated['kota_pemeriksaan'])
             ? $validated['kota_pemeriksaan']
@@ -48,6 +51,7 @@ class ShipBoardingInspectionController extends Controller
         $inspection = ShipBoardingInspection::findOrFail($id);
         $validated = $this->validateInspection($request);
         $validated['payload'] = $this->decodePayload($request->input('payload'));
+        $this->validateFormPayload($validated['form_type'], $validated['payload']);
         $validated['hasil_ringkas'] = $this->computeHasilRingkas($validated['form_type'], $validated['payload']);
 
         $newPhotos = $this->processPhotoUploads($request, $validated);
@@ -118,7 +122,7 @@ class ShipBoardingInspectionController extends Controller
     {
         return $request->validate([
             'ship_health_surveillance_id' => ['nullable', 'integer', 'exists:ship_health_surveillances,id'],
-            'form_type' => ['required', 'string', 'in:dokumen_kesehatan,hygiene_sanitasi,obat_p3k,kutu_busuk'],
+            'form_type' => ['required', 'string', 'in:dokumen_kesehatan,hygiene_sanitasi,obat_p3k,kutu_busuk,izin_jenazah'],
             'nama_kapal' => ['required', 'string', 'max:255'],
             'bendera' => ['nullable', 'string', 'max:120'],
             'besar_kapal_grt' => ['nullable', 'integer', 'min:0'],
@@ -167,6 +171,15 @@ class ShipBoardingInspectionController extends Controller
         return [];
     }
 
+    protected function validateFormPayload(string $formType, array $payload): void
+    {
+        if ($formType === 'izin_jenazah' && trim((string) ($payload['nama'] ?? '')) === '') {
+            throw ValidationException::withMessages([
+                'payload' => 'Nama lengkap jenazah / abu / kerangka wajib diisi.',
+            ]);
+        }
+    }
+
     protected function computeHasilRingkas(string $formType, array $payload): string
     {
         return match ($formType) {
@@ -182,6 +195,9 @@ class ShipBoardingInspectionController extends Controller
             'kutu_busuk' => collect($payload['items'] ?? [])->contains(fn ($it) => ($it['ditemukan'] ?? 'tidak') === 'ya')
                 ? 'DITEMUKAN KUTU BUSUK'
                 : 'NIHIL KUTU BUSUK',
+            'izin_jenazah' => ($payload['pemetian_memenuhi_syarat'] ?? 'ya') === 'tidak'
+                ? 'PETI TIDAK MEMENUHI SYARAT'
+                : 'LAIK ANGKUT JENAZAH',
             default => 'TERCATAT',
         };
     }
