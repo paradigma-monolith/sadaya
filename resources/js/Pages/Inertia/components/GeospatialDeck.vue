@@ -693,7 +693,7 @@ defineExpose({ flyToNode });
         </div>
 
         <!-- Top-Left Collapsible Animated Polar Radar Scope -->
-        <div class="hidden sm:flex flex-col absolute top-3 left-3 z-20 rounded-xl bg-slate-950/92 border border-[#00A99D]/55 shadow-xl text-white overflow-hidden">
+        <div class="hidden sm:flex flex-col absolute top-3 left-3 z-20 rounded-xl bg-slate-950/88 backdrop-blur-md border border-[#00A99D]/55 shadow-xl text-white overflow-hidden">
           <div class="flex items-center justify-between gap-2 px-3 py-1.5 border-b border-white/10 text-[10px] font-mono">
             <span class="font-bold text-[#5eead4] flex items-center gap-1.5">
               <span
@@ -773,11 +773,12 @@ defineExpose({ flyToNode });
                     v-if="blip.isSelected || blip.isAlert"
                     :cx="blip.xPct"
                     :cy="blip.yPct"
-                    :r="blip.isSelected ? 5.2 : 3.8"
+                    :r="blip.isSelected ? 5.2 : 4.2"
                     fill="none"
                     :stroke="blip.isSelected ? '#99CC33' : (blip.kind === 'air' ? '#f59e0b' : '#ef4444')"
                     stroke-width="0.7"
-                    :class="blip.isSelected ? ['bkk-mini-radar-halo', { 'is-paused': !isMiniRadarSweeping }] : ''"
+                    class="bkk-mini-radar-halo"
+                    :class="{ 'is-paused': !isMiniRadarSweeping }"
                   />
                   <circle
                     :cx="blip.xPct"
@@ -811,7 +812,7 @@ defineExpose({ flyToNode });
 
         <!-- Bottom-Left Floating Wilker Quick-Jump & Camera Focus Bar -->
         <div class="absolute bottom-8 left-2.5 sm:bottom-9 sm:left-3 z-20 flex flex-wrap items-center gap-1 max-w-[78%] pointer-events-auto">
-          <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950/92 border border-white/15 shadow-md">
+          <div class="inline-flex flex-wrap items-center gap-1 p-1 rounded-lg bg-slate-950/80 backdrop-blur-md border border-white/15 shadow-md">
             <button
               v-for="node in bkkMapMarkers"
               :key="`map-pill-${node.id}`"
@@ -870,7 +871,7 @@ defineExpose({ flyToNode });
         <!-- Bottom-Right Floating Active Wilker Pin Card -->
         <div
           v-if="activeOfficeNode"
-          class="hidden sm:block absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-20 rounded-lg bg-white/96 dark:bg-[#00221F]/96 border border-slate-200/90 dark:border-[#00A99D]/45 shadow-lg transition-all duration-200 text-slate-800 dark:text-white"
+          class="hidden sm:block absolute bottom-2.5 right-2.5 sm:bottom-3 sm:right-3 z-20 rounded-lg bg-white/95 dark:bg-[#00221F]/95 backdrop-blur-sm border border-slate-200/90 dark:border-[#00A99D]/45 shadow-lg transition-all duration-200 text-slate-800 dark:text-white"
           :class="isNodeCardMinimized ? 'w-48 px-2.5 py-1.5' : 'w-64 px-3 py-2'"
         >
           <div class="flex items-start justify-between gap-1.5">
@@ -1453,7 +1454,6 @@ defineExpose({ flyToNode });
 }
 
 .bkk-mini-radar-cone {
-  will-change: transform;
   background: conic-gradient(
     from 0deg,
     transparent 0deg,
