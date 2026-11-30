@@ -1,10 +1,15 @@
 <script setup>
 import { ref, shallowRef, onMounted, onUnmounted, watch } from 'vue';
 import * as maplibregl from 'maplibre-gl';
+import maplibreWorkerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?worker&url';
 import 'maplibre-gl/dist/maplibre-gl.css';
 import { useSidebar } from '@/composables/useSidebar';
 import { useTheme } from '@/composables/useTheme';
 import { buildCirclePolygonCoords, projectDestinationPoint } from '../Pages/Inertia/components/flightRadarUtils';
+
+if (typeof window !== 'undefined' && typeof maplibregl.setWorkerUrl === 'function' && maplibreWorkerUrl) {
+  maplibregl.setWorkerUrl(maplibreWorkerUrl);
+}
 
 const { isCollapsed, isOpen } = useSidebar();
 const { isDark } = useTheme();
