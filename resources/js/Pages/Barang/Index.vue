@@ -13,7 +13,7 @@ defineProps({
 </script>
 
 <template>
-  <Head title="BARANG (TANGKAP) • Izin Angkut Jenazah • BKK Bandung" />
+  <Head title="Barang (TANGKAP) • Izin Angkut Jenazah • BKK Bandung" />
 
   <HybridNavbar mode="inertia" currentRoute="barang">
     <main class="clinical-main">

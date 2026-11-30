@@ -43,7 +43,7 @@ class GlobalSearchController extends Controller
             ['title' => 'Dashboard Utama', 'subtitle' => 'Command Center BKK Kelas I Bandung & 6 Wilker', 'category' => 'Navigasi', 'url' => '/dashboard'],
             ['title' => 'TANGKAP — Pesawat', 'subtitle' => 'Pesawat, Kapal (SSCC/SSCEC), Alkes & Obat P3K', 'category' => 'Alat Angkut & Barang', 'url' => '/travel-consent'],
             ['title' => 'TANGKAP — Kapal', 'subtitle' => 'Assessment karantina kedatangan, 4 form boarding & zona merah', 'category' => 'Alat Angkut & Barang', 'url' => '/ship-surveillance'],
-            ['title' => 'TANGKAP — BARANG (Izin Angkut Jenazah)', 'subtitle' => 'Checklist dokumen persyaratan izin angkut jenazah, abu & kerangka', 'category' => 'Alat Angkut & Barang', 'url' => '/barang'],
+            ['title' => 'TANGKAP — Barang (Izin Angkut Jenazah)', 'subtitle' => 'Checklist dokumen persyaratan izin angkut jenazah, abu & kerangka', 'category' => 'Alat Angkut & Barang', 'url' => '/barang'],
             ['title' => 'Formulir Laporan SINKARKES', 'subtitle' => 'Input & ekspor laporan bulanan terpadu', 'category' => 'Alat Angkut & Barang', 'url' => '/sinkarkes'],
             ['title' => 'Sanitasi Lingkungan (TPP / SAB / HSBU)', 'subtitle' => 'Inspeksi tempat pengelolaan pangan, air & bangunan', 'category' => 'Kesehatan Lingkungan', 'url' => '/sanitasi-lingkungan'],
             ['title' => 'SIVERA (Vektor & Reservoar)', 'subtitle' => 'Surveilans jentik, lalat, kecoa, tikus & pinjal', 'category' => 'Kesehatan Lingkungan', 'url' => '/sivera'],

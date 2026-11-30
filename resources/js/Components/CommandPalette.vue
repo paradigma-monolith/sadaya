@@ -143,7 +143,7 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-jenazah-inspections',
-    title: 'TANGKAP — BARANG (Izin Angkut Jenazah)',
+    title: 'TANGKAP — Barang (Izin Angkut Jenazah)',
     subtitle: 'Checklist dokumen persyaratan pengangkutan jenazah, abu & kerangka',
     category: 'Alat Angkut & Barang',
     icon: ClipboardCheck,
