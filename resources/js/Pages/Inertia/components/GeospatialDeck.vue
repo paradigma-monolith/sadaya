@@ -649,10 +649,10 @@ defineExpose({ flyToNode });
       <!-- Left: WebGL Surveillance Map Canvas -->
       <div
         ref="mapViewportRef"
-        class="lg:col-span-8 relative min-w-0 bg-[#0b151a] overflow-hidden"
+        class="lg:col-span-8 relative isolate min-w-0 bg-[#0b151a] overflow-hidden"
         :class="isFullscreen ? 'h-[55vh] lg:h-full' : 'h-[400px] sm:h-[470px] lg:h-auto lg:min-h-[580px]'"
       >
-        <div class="w-full h-full lg:absolute lg:inset-0">
+        <div class="relative lg:absolute lg:inset-0 z-0 isolate w-full h-full">
           <BaseMap
             v-if="shouldMountMap"
             ref="mapComponentRef"
