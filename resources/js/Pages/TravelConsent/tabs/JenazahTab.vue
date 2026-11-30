@@ -86,12 +86,11 @@ watch(
 
 const handleFilter = () => {
   debouncedFilter.cancel();
-  router.get('/travel-consent', {
-    tab: 'jenazah',
-    jenazah_search: searchInput.value || undefined,
-    jenazah_pemetian: selectedPemetian.value || undefined,
-    jenazah_jenis_muatan: selectedJenisMuatan.value || undefined,
-    jenazah_status: selectedStatus.value || undefined,
+  router.get('/barang', {
+    search: searchInput.value || undefined,
+    pemetian: selectedPemetian.value || undefined,
+    jenis_muatan: selectedJenisMuatan.value || undefined,
+    status: selectedStatus.value || undefined,
   }, {
     preserveState: true,
     preserveScroll: true,
@@ -113,7 +112,7 @@ const resetFilter = () => {
   selectedPemetian.value = '';
   selectedJenisMuatan.value = '';
   selectedStatus.value = '';
-  router.get('/travel-consent', { tab: 'jenazah' }, { preserveState: true, preserveScroll: true, replace: true });
+  router.get('/barang', {}, { preserveState: true, preserveScroll: true, replace: true });
 };
 
 const exportQueryUrl = computed(() => {

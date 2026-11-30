@@ -256,7 +256,6 @@ class ShipHealthSurveillanceController extends Controller
                     'hygiene_sanitasi' => 0,
                     'obat_p3k' => 0,
                     'kutu_busuk' => 0,
-                    'izin_jenazah' => 0,
                 ],
                 'arrival_options' => [],
             ];
@@ -315,7 +314,6 @@ class ShipHealthSurveillanceController extends Controller
                 'hygiene_sanitasi' => (int) ($boardingCounts['hygiene_sanitasi'] ?? 0),
                 'obat_p3k' => (int) ($boardingCounts['obat_p3k'] ?? 0),
                 'kutu_busuk' => (int) ($boardingCounts['kutu_busuk'] ?? 0),
-                'izin_jenazah' => (int) ($boardingCounts['izin_jenazah'] ?? 0),
             ],
             'arrival_options' => $arrivalOptions,
         ];

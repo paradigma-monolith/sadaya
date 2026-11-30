@@ -6,17 +6,74 @@ use App\Exports\JenazahInspectionsExport;
 use App\Models\JenazahTransportInspection;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\Request;
+use Inertia\Inertia;
+use Inertia\Response;
 use Maatwebsite\Excel\Facades\Excel;
 
 class JenazahInspectionController extends Controller
 {
     /**
-     * Display data management table for Izin Angkut Jenazah
-     * inside the unified Travel Consent multi-tab hub.
+     * Display the dedicated TANGKAP > BARANG portal (Izin Angkut Jenazah / Abu / Kerangka).
      */
-    public function index(Request $request)
+    public function index(Request $request): Response
     {
-        return app(TravelConsentHubController::class)->jenazahTab($request);
+        $search = $request->input('search', $request->input('jenazah_search'));
+        $pemetian = $request->input('pemetian', $request->input('jenazah_pemetian'));
+        $jenisMuatan = $request->input('jenis_muatan', $request->input('jenazah_jenis_muatan'));
+        $status = $request->input('status', $request->input('jenazah_status'));
+        $perPage = min(100, max(5, (int) $request->input('per_page', $request->input('jenazah_per_page', 10))));
+
+        $query = JenazahTransportInspection::with('verifier')
+            ->latest('tanggal_pemeriksaan')
+            ->latest('id');
+
+        if ($search) {
+            $query->search($search);
+        }
+        if ($pemetian) {
+            $query->filterPemetian($pemetian);
+        }
+        if ($jenisMuatan) {
+            $query->filterJenisMuatan($jenisMuatan);
+        }
+        if ($status) {
+            $query->filterStatus($status);
+        }
+
+        $inspections = $query->paginate($perPage, ['*'], 'page_jenazah')->withQueryString();
+
+        $today = now()->toDateString();
+        $agg = JenazahTransportInspection::selectRaw("
+            COUNT(*) as total,
+            COALESCE(SUM(CASE WHEN pemetian_memenuhi_syarat = 'ya' THEN 1 ELSE 0 END), 0) as memenuhi_count,
+            COALESCE(SUM(CASE WHEN pemetian_memenuhi_syarat = 'tidak' THEN 1 ELSE 0 END), 0) as tidak_memenuhi_count,
+            COALESCE(SUM(CASE WHEN sebab_kematian = 'penyakit_menular' THEN 1 ELSE 0 END), 0) as menular_count,
+            COALESCE(SUM(CASE WHEN status = 'approved' THEN 1 ELSE 0 END), 0) as approved_count,
+            COALESCE(SUM(CASE WHEN status IN ('submitted', 'verified') THEN 1 ELSE 0 END), 0) as pending_count,
+            COALESCE(SUM(CASE WHEN DATE(tanggal_pemeriksaan) = ? THEN 1 ELSE 0 END), 0) as today_count
+        ", [$today])->first();
+
+        return Inertia::render('Barang/Index', [
+            'jenazah' => [
+                'inspections' => $inspections,
+                'filters' => [
+                    'search' => $search,
+                    'pemetian' => $pemetian,
+                    'jenis_muatan' => $jenisMuatan,
+                    'status' => $status,
+                ],
+                'stats' => [
+                    'total' => (int) ($agg->total ?? 0),
+                    'memenuhi_count' => (int) ($agg->memenuhi_count ?? 0),
+                    'tidak_memenuhi_count' => (int) ($agg->tidak_memenuhi_count ?? 0),
+                    'menular_count' => (int) ($agg->menular_count ?? 0),
+                    'approved_count' => (int) ($agg->approved_count ?? 0),
+                    'pending_count' => (int) ($agg->pending_count ?? 0),
+                    'today_count' => (int) ($agg->today_count ?? 0),
+                ],
+                'document_items' => JenazahTransportInspection::DOCUMENT_ITEMS,
+            ],
+        ]);
     }
 
     /**

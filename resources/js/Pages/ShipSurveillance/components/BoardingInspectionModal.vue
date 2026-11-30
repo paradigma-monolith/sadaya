@@ -11,8 +11,6 @@ import {
   OBAT_P3K_ROWS,
   KUTU_BUSUK_ITEMS,
   KUTU_BUSUK_LOKASI_OPTIONS,
-  JENAZAH_MUATAN_OPTIONS,
-  JENAZAH_DOCUMENT_ITEMS,
   createDefaultPayload,
 } from '../utils/boardingSchemas';
 import {
@@ -109,14 +107,6 @@ const applyArrivalData = (arrival) => {
     form.value.payload.kesehatan_abk.jml_abk = arrival.jml_crew || 0;
     form.value.payload.kesehatan_abk.abk_sehat = arrival.jml_crew || 0;
   }
-  if (form.value.form_type === 'izin_jenazah' && form.value.payload) {
-    if (!form.value.payload.berangkat_dari) {
-      form.value.payload.berangkat_dari = arrival.datang_dari || '';
-    }
-    if (!form.value.payload.tujuan_ke) {
-      form.value.payload.tujuan_ke = arrival.pelabuhan || '';
-    }
-  }
 };
 
 const initFormState = () => {
@@ -127,12 +117,6 @@ const initFormState = () => {
     const rec = props.editingRecord;
     const basePayload = createDefaultPayload(rec.form_type, (rec.abk_asing || 0) + (rec.abk_ri || 0));
     const mergedPayload = { ...basePayload, ...(rec.payload || {}) };
-    if (rec.form_type === 'izin_jenazah') {
-      mergedPayload.kelengkapan_dokumen = {
-        ...basePayload.kelengkapan_dokumen,
-        ...(rec.payload?.kelengkapan_dokumen || {}),
-      };
-    }
     form.value = {
       ship_health_surveillance_id: rec.ship_health_surveillance_id || '',
       form_type: rec.form_type,
@@ -219,12 +203,7 @@ const switchFormType = (type) => {
   if (props.editingRecord) return;
   form.value.form_type = type;
   const totalCrew = Number(form.value.abk_asing || 0) + Number(form.value.abk_ri || 0);
-  const nextPayload = createDefaultPayload(type, totalCrew);
-  if (type === 'izin_jenazah') {
-    nextPayload.berangkat_dari = form.value.pelabuhan_asal || '';
-    nextPayload.tujuan_ke = form.value.pelabuhan_tujuan || form.value.pelabuhan_pemeriksaan || '';
-  }
-  form.value.payload = nextPayload;
+  form.value.payload = createDefaultPayload(type, totalCrew);
 };
 
 const onSelectArrival = (idVal) => {
@@ -302,11 +281,6 @@ const submitForm = () => {
     return;
   }
 
-  if (form.value.form_type === 'izin_jenazah' && !form.value.payload?.nama?.trim()) {
-    toast.error('Nama Lengkap Jenazah / Abu / Kerangka wajib diisi.');
-    return;
-  }
-
   if (form.value.form_type === 'dokumen_kesehatan' && form.value.payload?.petugas_pemeriksa?.[0]) {
     if (!form.value.payload.petugas_pemeriksa[0].nama) {
       form.value.payload.petugas_pemeriksa[0].nama = form.value.nama_pemeriksa;
@@ -326,12 +300,7 @@ const submitForm = () => {
 
   selectedFiles.value.forEach((file) => {
     fd.append('foto_dokumentasi[]', file);
-    fd.append(
-      'foto_kategori[]',
-      form.value.form_type === 'izin_jenazah'
-        ? 'Peti Jenazah & Dokumen Persyaratan'
-        : `Dokumentasi ${form.value.form_type}`
-    );
+    fd.append('foto_kategori[]', `Dokumentasi ${form.value.form_type}`);
   });
 
   const isEdit = Boolean(props.editingRecord?.id);
@@ -934,165 +903,6 @@ const submitForm = () => {
             <div>
               <label class="block font-bold mb-1">Rekomendasi dan Tindakan:</label>
               <textarea v-model="form.payload.rekomendasi_tindakan" rows="2" class="clinical-input w-full" />
-            </div>
-          </div>
-        </div>
-
-        <!-- ==================== FORM 5: CHECKLIST IZIN ANGKUT JENAZAH ==================== -->
-        <div v-else-if="form.form_type === 'izin_jenazah'" class="space-y-4">
-          <!-- Jenis Pengangkutan & Data Umum Jenazah -->
-          <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div class="px-4 py-2 bg-indigo-50 dark:bg-indigo-950/40 font-bold text-indigo-900 dark:text-indigo-200 flex items-center justify-between">
-              <span>1. Data Umum Jenazah / Abu Jenazah / Kerangka Jenazah</span>
-              <span class="text-[10.5px] font-normal text-indigo-700 dark:text-indigo-300">Checklist Persyaratan Izin Angkut</span>
-            </div>
-            <div class="p-4 space-y-3">
-              <div>
-                <label class="block font-bold text-slate-700 dark:text-slate-200 mb-1.5">Jenis Pengangkutan *</label>
-                <div class="flex flex-wrap gap-2">
-                  <label
-                    v-for="jm in JENAZAH_MUATAN_OPTIONS"
-                    :key="jm.value"
-                    class="flex items-center gap-2 px-3 py-1.5 rounded-lg border cursor-pointer bg-white dark:bg-slate-800"
-                    :class="form.payload.jenis_muatan === jm.value ? 'border-indigo-500 ring-1 ring-indigo-500/40' : 'border-slate-200 dark:border-slate-700'"
-                  >
-                    <input type="radio" :value="jm.value" v-model="form.payload.jenis_muatan" />
-                    <span class="font-semibold">{{ jm.label }}</span>
-                  </label>
-                </div>
-              </div>
-
-              <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Nama Lengkap Jenazah *</label>
-                  <input v-model="form.payload.nama" type="text" placeholder="Nama lengkap sesuai identitas / RS" class="clinical-input w-full" required />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Kebangsaan</label>
-                  <input v-model="form.payload.kebangsaan" type="text" placeholder="Indonesia" class="clinical-input w-full" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">NIK / Nomor Paspor</label>
-                  <input v-model="form.payload.nik" type="text" placeholder="16 digit NIK atau Paspor" class="clinical-input w-full font-mono" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Tanggal Lahir</label>
-                  <input v-model="form.payload.tanggal_lahir" type="date" class="clinical-input w-full" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Jenis Kelamin</label>
-                  <div class="flex gap-3 pt-1">
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" value="L" v-model="form.payload.jenis_kelamin" />
-                      <span>Laki-laki (L)</span>
-                    </label>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" value="P" v-model="form.payload.jenis_kelamin" />
-                      <span>Perempuan (P)</span>
-                    </label>
-                  </div>
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Tempat Meninggal</label>
-                  <input v-model="form.payload.tempat_meninggal" type="text" placeholder="Rumah Sakit / Lokasi" class="clinical-input w-full" />
-                </div>
-                <div class="sm:col-span-2 lg:col-span-3">
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Alamat Terakhir</label>
-                  <input v-model="form.payload.alamat_terakhir" type="text" placeholder="Alamat domisili terakhir almarhum/ah" class="clinical-input w-full" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Berangkat Dari</label>
-                  <input v-model="form.payload.berangkat_dari" type="text" placeholder="Pelabuhan / Kota asal" class="clinical-input w-full" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Tujuan Ke</label>
-                  <input v-model="form.payload.tujuan_ke" type="text" placeholder="Pelabuhan / Kota tujuan" class="clinical-input w-full" />
-                </div>
-                <div>
-                  <label class="block font-semibold text-slate-600 dark:text-slate-400 mb-1">Sebab Kematian</label>
-                  <div class="flex flex-wrap gap-3 mb-1.5">
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer">
-                      <input type="radio" value="bukan_penyakit_menular" v-model="form.payload.sebab_kematian" />
-                      <span>Bukan Penyakit Menular</span>
-                    </label>
-                    <label class="inline-flex items-center gap-1.5 cursor-pointer text-rose-600">
-                      <input type="radio" value="penyakit_menular" v-model="form.payload.sebab_kematian" />
-                      <span>Penyakit Menular</span>
-                    </label>
-                  </div>
-                  <input v-model="form.payload.sebab_kematian_keterangan" type="text" placeholder="Ket: Diagnosis / keterangan penyebab" class="clinical-input w-full py-1 px-2 text-[11px]" />
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <!-- Kelengkapan 5 Dokumen Persyaratan -->
-          <div class="rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
-            <div class="px-4 py-2 bg-indigo-50 dark:bg-indigo-950/40 font-bold text-indigo-900 dark:text-indigo-200">
-              2. Kelengkapan Dokumen Persyaratan Izin Angkut Jenazah (5 Dokumen)
-            </div>
-            <div class="overflow-x-auto">
-              <table class="w-full text-left border-collapse text-xs">
-                <thead>
-                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/60 text-[11px]">
-                    <th class="px-3 py-2 w-10 text-center">No</th>
-                    <th class="px-3 py-2">Dokumen Persyaratan</th>
-                    <th class="px-3 py-2 w-40 text-center">Status</th>
-                    <th class="px-3 py-2 w-48">Tanggal Dokumen</th>
-                  </tr>
-                </thead>
-                <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-                  <tr v-for="(doc, dIdx) in JENAZAH_DOCUMENT_ITEMS" :key="doc.key">
-                    <td class="px-3 py-2 text-center font-mono">{{ dIdx + 1 }}</td>
-                    <td class="px-3 py-2 font-medium text-slate-800 dark:text-slate-100">{{ doc.label }}</td>
-                    <td class="px-3 py-2 text-center">
-                      <div class="inline-flex gap-3">
-                        <label class="inline-flex items-center gap-1 cursor-pointer text-emerald-700 font-semibold">
-                          <input type="radio" :name="`jnz_doc_${doc.key}`" value="ada" v-model="form.payload.kelengkapan_dokumen[doc.key].status" />
-                          <span>Ada</span>
-                        </label>
-                        <label class="inline-flex items-center gap-1 cursor-pointer text-rose-600 font-semibold">
-                          <input type="radio" :name="`jnz_doc_${doc.key}`" value="tidak_ada" v-model="form.payload.kelengkapan_dokumen[doc.key].status" />
-                          <span>Tidak Ada</span>
-                        </label>
-                      </div>
-                    </td>
-                    <td class="px-3 py-2">
-                      <input
-                        v-model="form.payload.kelengkapan_dokumen[doc.key].tanggal_dokumen"
-                        type="date"
-                        class="clinical-input w-full py-1 px-2 text-[11px]"
-                      />
-                    </td>
-                  </tr>
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <!-- Pemetian Jenazah & Catatan Rekomendasi -->
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3 p-4 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50">
-            <div>
-              <div class="font-bold text-slate-800 dark:text-slate-100 mb-2">3. Kelaikan Pemetian Jenazah / Wadah:</div>
-              <div class="flex flex-col sm:flex-row gap-2.5">
-                <label class="flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer bg-white dark:bg-slate-800">
-                  <input type="radio" value="ya" v-model="form.payload.pemetian_memenuhi_syarat" />
-                  <span class="font-bold text-emerald-700">YA — Memenuhi Syarat</span>
-                </label>
-                <label class="flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer bg-white dark:bg-slate-800">
-                  <input type="radio" value="tidak" v-model="form.payload.pemetian_memenuhi_syarat" />
-                  <span class="font-bold text-rose-600">TIDAK — Belum Memenuhi</span>
-                </label>
-              </div>
-            </div>
-            <div>
-              <label class="block font-bold mb-1">Catatan / Rekomendasi Pemeriksaan:</label>
-              <textarea
-                v-model="form.payload.catatan_rekomendasi"
-                rows="2"
-                placeholder="Catatan kelengkapan dokumen atau penyegelan peti..."
-                class="clinical-input w-full"
-              />
             </div>
           </div>
         </div>

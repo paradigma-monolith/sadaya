@@ -228,7 +228,7 @@ class DashboardController extends Controller
         'ship' => ['label' => 'Sanitasi Kapal', 'moda' => 'laut', 'url' => '/travel-consent/ship'],
         'alat' => ['label' => 'Alkes Pesawat', 'moda' => 'udara', 'url' => '/travel-consent/alat'],
         'obat' => ['label' => 'Obat P3K Pesawat', 'moda' => 'udara', 'url' => '/travel-consent/obat'],
-        'jenazah' => ['label' => 'Izin Angkut Jenazah', 'moda' => 'laut', 'url' => '/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah'],
+        'jenazah' => ['label' => 'Izin Angkut Jenazah', 'moda' => 'barang', 'url' => '/barang'],
     ];
 
     /**
@@ -431,34 +431,6 @@ class DashboardController extends Controller
                     'result' => $r->pemetian_memenuhi_syarat === 'tidak' ? 'Peti Tdk Syarat' : 'Memenuhi Syarat',
                     'result_ok' => $r->pemetian_memenuhi_syarat !== 'tidak',
                     'office_no' => $this->resolveOfficeNo($r->wilker ?: $r->berangkat_dari ?: $r->lokasi_geotag, $offices),
-                ]);
-            }
-        }
-
-        if (Schema::hasTable('ship_boarding_inspections')) {
-            $tangkapJenazahRows = ShipBoardingInspection::query()
-                ->where('form_type', 'izin_jenazah')
-                ->select(['id', 'registration_no', 'nama_kapal', 'pelabuhan_pemeriksaan', 'lokasi_geotag', 'tanggal_diperiksa', 'payload', 'hasil_ringkas', 'nama_pemeriksa', 'created_at'])
-                ->get();
-
-            foreach ($tangkapJenazahRows as $r) {
-                $payload = is_array($r->payload) ? $r->payload : [];
-                $namaJenazah = trim((string) ($payload['nama'] ?? '')) ?: $r->nama_kapal;
-                $tujuanKe = trim((string) ($payload['tujuan_ke'] ?? ''));
-                $pemetianOk = ($payload['pemetian_memenuhi_syarat'] ?? 'ya') !== 'tidak';
-
-                $records->push([
-                    'module' => 'jenazah',
-                    'id' => $r->id,
-                    'registration_no' => $r->registration_no,
-                    'subject' => trim($namaJenazah . ($tujuanKe !== '' ? " · {$tujuanKe}" : ($r->nama_kapal ? " · {$r->nama_kapal}" : ''))),
-                    'officer' => $r->nama_pemeriksa,
-                    'date' => $r->tanggal_diperiksa ? Carbon::parse($r->tanggal_diperiksa) : Carbon::parse($r->created_at),
-                    'created_at' => Carbon::parse($r->created_at),
-                    'status' => 'approved',
-                    'result' => $pemetianOk ? 'Memenuhi Syarat' : 'Peti Tdk Syarat',
-                    'result_ok' => $pemetianOk,
-                    'office_no' => $this->resolveOfficeNo($r->pelabuhan_pemeriksaan ?: $r->lokasi_geotag, $offices),
                 ]);
             }
         }

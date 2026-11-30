@@ -8,11 +8,12 @@ import {
   LogOut, 
   ChevronDown,
   ClipboardCheck,
-  FileCheck,
   X,
   ShieldCheck,
   FileSpreadsheet,
   Ship,
+  Plane,
+  Package,
   ExternalLink,
   Database,
   Leaf,
@@ -105,7 +106,7 @@ const handleLogout = () => {
 
 // Collapsible dropdown state for sidebar sections & submenus
 const openSections = ref({});
-const openSubMenus = ref({});
+const openSubMenus = ref({ TANGKAP: true });
 const hoveredTooltip = ref(null);
 
 const showCollapsedTooltip = (label, e) => {
@@ -227,10 +228,10 @@ const navSections = computed(() => {
       collapsible: true,
       items: [
         {
-          name: 'Travel Consent',
-          path: '/travel-consent',
-          url: getUrl('/travel-consent'),
-          icon: FileCheck,
+          name: 'TANGKAP',
+          path: '/ship-surveillance',
+          url: getUrl('/ship-surveillance'),
+          icon: Ship,
           iconColor: 'text-[#00A99D]',
           active:
             props.currentRoute?.startsWith('travel-consent') ||
@@ -239,22 +240,58 @@ const navSections = computed(() => {
             props.currentRoute === 'ship-inspections' ||
             props.currentRoute === 'flight-medical-alat' ||
             props.currentRoute === 'flight-medical-obat' ||
+            props.currentRoute === 'ship-surveillance' ||
+            props.currentRoute === 'barang' ||
+            props.currentRoute === 'jenazah-inspections' ||
             currentPath.includes('/travel-consent') ||
             currentPath.includes('/aircraft-inspections') ||
             currentPath.includes('/ship-inspections') ||
-            currentPath.includes('/flight-medical-inspections'),
-        },
-        {
-          name: 'Pengawasan Kapal (TANGKAP)',
-          path: '/ship-surveillance',
-          url: getUrl('/ship-surveillance'),
-          icon: Ship,
-          iconColor: 'text-[#00A99D]',
-          active:
-            props.currentRoute === 'ship-surveillance' ||
-            props.currentRoute === 'jenazah-inspections' ||
+            currentPath.includes('/flight-medical-inspections') ||
             currentPath.includes('/ship-surveillance') ||
+            currentPath.includes('/barang') ||
             currentPath.includes('/jenazah-inspections'),
+          children: [
+            {
+              name: 'Pesawat',
+              path: '/travel-consent',
+              url: getUrl('/travel-consent'),
+              icon: Plane,
+              iconColor: 'text-sky-600',
+              active:
+                props.currentRoute?.startsWith('travel-consent') ||
+                props.currentRoute === 'aircraft-inspections' ||
+                props.currentRoute === 'aircraft-index' ||
+                props.currentRoute === 'ship-inspections' ||
+                props.currentRoute === 'flight-medical-alat' ||
+                props.currentRoute === 'flight-medical-obat' ||
+                currentPath.includes('/travel-consent') ||
+                currentPath.includes('/aircraft-inspections') ||
+                currentPath.includes('/ship-inspections') ||
+                currentPath.includes('/flight-medical-inspections'),
+            },
+            {
+              name: 'Kapal',
+              path: '/ship-surveillance',
+              url: getUrl('/ship-surveillance'),
+              icon: Ship,
+              iconColor: 'text-[#00A99D]',
+              active:
+                props.currentRoute === 'ship-surveillance' ||
+                currentPath.includes('/ship-surveillance'),
+            },
+            {
+              name: 'BARANG',
+              path: '/barang',
+              url: getUrl('/barang'),
+              icon: Package,
+              iconColor: 'text-indigo-600',
+              active:
+                props.currentRoute === 'barang' ||
+                props.currentRoute === 'jenazah-inspections' ||
+                currentPath.includes('/barang') ||
+                currentPath.includes('/jenazah-inspections'),
+            },
+          ],
         },
         {
           name: 'Rekap Harian Kapal & Pesawat',

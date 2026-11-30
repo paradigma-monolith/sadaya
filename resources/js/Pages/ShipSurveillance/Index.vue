@@ -70,7 +70,7 @@ const props = defineProps({
     default: () => ({
       inspections: { data: [], total: 0 },
       filters: {},
-      stats: { total: 0, dokumen_kesehatan: 0, hygiene_sanitasi: 0, obat_p3k: 0, kutu_busuk: 0, izin_jenazah: 0 },
+      stats: { total: 0, dokumen_kesehatan: 0, hygiene_sanitasi: 0, obat_p3k: 0, kutu_busuk: 0 },
       arrival_options: [],
     }),
   },

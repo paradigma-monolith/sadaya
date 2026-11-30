@@ -59,10 +59,18 @@ class TravelConsentHubTest extends TestCase
                 );
         }
 
-        // Jenazah moved from Travel Consent Hub into TANGKAP boarding inspection tab
+        // Jenazah moved from Travel Consent Hub into TANGKAP > BARANG (/barang)
         $this->actingAs($this->admin)
             ->get('/travel-consent/jenazah')
-            ->assertRedirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
+            ->assertRedirect('/barang');
+
+        $this->actingAs($this->admin)
+            ->get('/barang')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Barang/Index')
+                ->has('jenazah.inspections.data')
+            );
 
         // Legacy portal tab query/route gracefully falls back to aircraft tab
         $this->actingAs($this->admin)
@@ -99,7 +107,11 @@ class TravelConsentHubTest extends TestCase
 
         $this->actingAs($this->admin)
             ->get('/jenazah-inspections')
-            ->assertRedirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('Barang/Index')
+                ->has('jenazah.inspections.data')
+            );
     }
 
     public function test_tab_scoped_filters_work_without_cross_tab_interference(): void
@@ -260,8 +272,9 @@ class TravelConsentHubTest extends TestCase
             ->assertStatus(200)
             ->assertDontSee('Izin Angkut Jenazah');
 
+        // Public jenazah form is accessible directly and linked from TANGKAP > BARANG
         $this->get('/travelconsent/public_jenazah')
-            ->assertRedirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
+            ->assertStatus(200);
 
         $payload = [
             'jenis_muatan' => 'jenazah',
@@ -314,15 +327,15 @@ class TravelConsentHubTest extends TestCase
         $pdfRes->assertStatus(200);
         $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
 
-        // Admin verification, PDF download, Excel export, and soft delete
+        // Admin verification, PDF download, Excel export, and soft delete on /barang
         $this->actingAs($this->admin)
-            ->from('/travel-consent/jenazah')
+            ->from('/barang')
             ->put("/jenazah-inspections/{$inspection->id}/status", [
                 'status' => 'approved',
                 'pemetian_memenuhi_syarat' => 'ya',
                 'catatan_rekomendasi' => 'Seluruh dokumen dan peti jenazah memenuhi syarat karantina.',
             ])
-            ->assertRedirect('/travel-consent/jenazah')
+            ->assertRedirect('/barang')
             ->assertSessionHas('success');
 
         $this->assertDatabaseHas('jenazah_transport_inspections', [
@@ -340,9 +353,9 @@ class TravelConsentHubTest extends TestCase
             ->assertStatus(200);
 
         $this->actingAs($this->admin)
-            ->from('/travel-consent/jenazah')
+            ->from('/barang')
             ->delete("/jenazah-inspections/{$inspection->id}")
-            ->assertRedirect('/travel-consent/jenazah');
+            ->assertRedirect('/barang');
 
         $this->assertSoftDeleted('jenazah_transport_inspections', [
             'id' => $inspection->id,

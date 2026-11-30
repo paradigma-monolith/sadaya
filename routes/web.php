@@ -114,9 +114,9 @@ Route::prefix('travelconsent')->name('travelconsent.')->group(function () {
         ->name('submit_obat');
     Route::get('/receipt_obat/{registration_no}', [TravelConsentController::class, 'receiptObat'])->name('receipt_obat');
 
-    // Checklist Izin Angkut Jenazah dipindahkan ke TANGKAP -> Formulir Pemeriksaan Lapangan Kapal
-    Route::redirect('/public_jenazah', '/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah')->name('public_jenazah');
-    Route::redirect('/jenazah', '/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah')->name('jenazah');
+    // Checklist Dokumen Persyaratan Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah (TANGKAP -> BARANG)
+    Route::get('/public_jenazah', [TravelConsentController::class, 'publicJenazah'])->name('public_jenazah');
+    Route::get('/jenazah', [TravelConsentController::class, 'publicJenazah'])->name('jenazah');
     Route::post('/submit_jenazah', [TravelConsentController::class, 'submitJenazah'])
         ->middleware('throttle:public-submit')
         ->name('submit_jenazah');
@@ -192,6 +192,9 @@ Route::middleware('auth')->group(function () {
         Route::get('/{id}', [ShipInspectionController::class, 'show'])->whereNumber('id')->name('show');
     });
 
+    // Pengawasan Barang (TANGKAP -> BARANG: Izin Angkut Jenazah / Abu / Kerangka)
+    Route::get('/barang', [JenazahInspectionController::class, 'index'])->name('barang.index');
+
     // Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah Management
     Route::prefix('jenazah-inspections')->name('jenazah-inspections.')->group(function () {
         Route::get('/', [JenazahInspectionController::class, 'index'])->name('index');
@@ -219,7 +222,7 @@ Route::middleware('auth')->group(function () {
             Route::post('/reset', [ShipHealthSurveillanceController::class, 'resetRedZoneDefaults'])->name('reset');
         });
 
-        // 5 Formulir Pemeriksaan Lapangan Kapal TANGKAP
+        // 4 Formulir Pemeriksaan Lapangan Kapal TANGKAP
         Route::prefix('boarding-inspections')->name('boarding.')->group(function () {
             Route::get('/export', [ShipBoardingInspectionController::class, 'export'])->name('export');
             Route::post('/', [ShipBoardingInspectionController::class, 'store'])->name('store');

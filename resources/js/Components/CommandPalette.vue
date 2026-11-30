@@ -87,8 +87,8 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-travel-consent',
-    title: 'Travel Consent Hub (Pesawat, Kapal, Alkes & Obat P3K)',
-    subtitle: 'Kelola daftar inspeksi sanitasi & sertifikat kesehatan alat angkut',
+    title: 'TANGKAP — Pesawat (Travel Consent Hub)',
+    subtitle: 'Kelola daftar inspeksi sanitasi pesawat, kapal, alkes & obat P3K',
     category: 'Alat Angkut & Barang',
     icon: Layers,
     action: () => navigateTo('/travel-consent'),
@@ -103,7 +103,7 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-aircraft',
-    title: 'Travel Consent — Data Inspeksi Pesawat',
+    title: 'TANGKAP Pesawat — Data Inspeksi Pesawat',
     subtitle: 'Kelola daftar inspeksi sanitasi pesawat udara',
     category: 'Alat Angkut & Barang',
     icon: Layers,
@@ -111,15 +111,15 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-ship-surveillance',
-    title: 'Pengawasan Kedatangan Kapal (TANGKAP & Karantina)',
-    subtitle: 'Self-assessment karantina, skoring risiko, verifikasi sandar & estimasi PNBP',
+    title: 'TANGKAP — Kapal (Pengawasan Kedatangan & Karantina)',
+    subtitle: 'Self-assessment karantina, 4 formulir boarding, verifikasi sandar & estimasi PNBP',
     category: 'Alat Angkut & Barang',
     icon: Ship,
     action: () => navigateTo('/ship-surveillance'),
   },
   {
     id: 'nav-ship-inspections',
-    title: 'Travel Consent — Inspeksi Sanitasi Kapal (SSCC / SSCEC)',
+    title: 'TANGKAP — Inspeksi Sanitasi Kapal (SSCC / SSCEC)',
     subtitle: 'Kelola sertifikat & verifikasi sanitasi kapal laut',
     category: 'Alat Angkut & Barang',
     icon: Anchor,
@@ -127,7 +127,7 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-medical-alat',
-    title: 'Travel Consent — Pemakaian Alkes P3K',
+    title: 'TANGKAP Pesawat — Pemakaian Alkes P3K',
     subtitle: 'Kelola rekam alat kesehatan P3K & emergensi kloter haji',
     category: 'Alat Angkut & Barang',
     icon: BriefcaseMedical,
@@ -135,7 +135,7 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-medical-obat',
-    title: 'Travel Consent — Pemakaian Obat P3K',
+    title: 'TANGKAP Pesawat — Pemakaian Obat P3K',
     subtitle: 'Kelola rekam obat-obatan P3K & emergensi kloter haji',
     category: 'Alat Angkut & Barang',
     icon: Pill,
@@ -143,11 +143,11 @@ const defaultActions = computed(() => [
   },
   {
     id: 'nav-jenazah-inspections',
-    title: 'TANGKAP — Izin Angkut Jenazah',
-    subtitle: 'Checklist dokumen persyaratan pengangkutan jenazah, abu & kerangka kapal TANGKAP',
+    title: 'TANGKAP — BARANG (Izin Angkut Jenazah)',
+    subtitle: 'Checklist dokumen persyaratan pengangkutan jenazah, abu & kerangka',
     category: 'Alat Angkut & Barang',
     icon: ClipboardCheck,
-    action: () => navigateTo('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah'),
+    action: () => navigateTo('/barang'),
   },
   {
     id: 'nav-sanitasi',

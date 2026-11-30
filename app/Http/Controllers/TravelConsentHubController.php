@@ -4,7 +4,6 @@ namespace App\Http\Controllers;
 
 use App\Models\AircraftSanitationInspection;
 use App\Models\FlightMedicalInspection;
-use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
 use App\Models\ShipSanitationInspection;
 use Illuminate\Http\RedirectResponse;
@@ -47,7 +46,7 @@ class TravelConsentHubController extends Controller
 
     public function jenazahTab(Request $request): RedirectResponse
     {
-        return redirect('/ship-surveillance?tab=pemeriksaan&b_form_type=izin_jenazah');
+        return redirect('/barang');
     }
 
     /**
@@ -394,65 +393,6 @@ class TravelConsentHubController extends Controller
                 'total_items_used' => $totalItemsUsed,
             ],
             'embarkasiList' => $embarkasiList,
-        ];
-    }
-
-    /**
-     * Build Izin Angkut Jenazah / Abu / Kerangka tab dataset.
-     */
-    protected function buildJenazahData(Request $request, string $activeTab): array
-    {
-        $search = $this->resolveFilter($request, $activeTab, 'jenazah', 'search');
-        $pemetian = $this->resolveFilter($request, $activeTab, 'jenazah', 'pemetian');
-        $jenisMuatan = $this->resolveFilter($request, $activeTab, 'jenazah', 'jenis_muatan');
-        $status = $this->resolveFilter($request, $activeTab, 'jenazah', 'status');
-        $perPage = min(100, max(5, (int) $this->resolveFilter($request, $activeTab, 'jenazah', 'per_page', 10)));
-
-        $query = JenazahTransportInspection::with('verifier')
-            ->latest('tanggal_pemeriksaan')
-            ->latest('id');
-
-        if ($search) {
-            $query->search($search);
-        }
-        if ($pemetian) {
-            $query->filterPemetian($pemetian);
-        }
-        if ($jenisMuatan) {
-            $query->filterJenisMuatan($jenisMuatan);
-        }
-        if ($status) {
-            $query->filterStatus($status);
-        }
-
-        $inspections = $query->paginate($perPage, ['*'], 'page_jenazah')->withQueryString();
-
-        $total = JenazahTransportInspection::count();
-        $memenuhiCount = JenazahTransportInspection::where('pemetian_memenuhi_syarat', 'ya')->count();
-        $tidakMemenuhiCount = JenazahTransportInspection::where('pemetian_memenuhi_syarat', 'tidak')->count();
-        $menularCount = JenazahTransportInspection::where('sebab_kematian', 'penyakit_menular')->count();
-        $approvedCount = JenazahTransportInspection::where('status', 'approved')->count();
-        $pendingCount = JenazahTransportInspection::whereIn('status', ['submitted', 'verified'])->count();
-        $todayCount = JenazahTransportInspection::whereDate('tanggal_pemeriksaan', now()->toDateString())->count();
-
-        return [
-            'inspections' => $inspections,
-            'filters' => [
-                'search' => $search,
-                'pemetian' => $pemetian,
-                'jenis_muatan' => $jenisMuatan,
-                'status' => $status,
-            ],
-            'stats' => [
-                'total' => $total,
-                'memenuhi_count' => $memenuhiCount,
-                'tidak_memenuhi_count' => $tidakMemenuhiCount,
-                'menular_count' => $menularCount,
-                'approved_count' => $approvedCount,
-                'pending_count' => $pendingCount,
-                'today_count' => $todayCount,
-            ],
-            'document_items' => JenazahTransportInspection::DOCUMENT_ITEMS,
         ];
     }
 }

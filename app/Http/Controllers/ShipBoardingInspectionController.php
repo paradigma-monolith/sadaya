@@ -19,7 +19,6 @@ class ShipBoardingInspectionController extends Controller
         'hygiene_sanitasi' => 'pdf.tangkap-hygiene-sanitasi-pdf',
         'obat_p3k' => 'pdf.tangkap-obat-p3k-pdf',
         'kutu_busuk' => 'pdf.tangkap-kutu-busuk-pdf',
-        'izin_jenazah' => 'pdf.tangkap-izin-jenazah-pdf',
     ];
 
     /**
@@ -122,7 +121,7 @@ class ShipBoardingInspectionController extends Controller
     {
         return $request->validate([
             'ship_health_surveillance_id' => ['nullable', 'integer', 'exists:ship_health_surveillances,id'],
-            'form_type' => ['required', 'string', 'in:dokumen_kesehatan,hygiene_sanitasi,obat_p3k,kutu_busuk,izin_jenazah'],
+            'form_type' => ['required', 'string', 'in:dokumen_kesehatan,hygiene_sanitasi,obat_p3k,kutu_busuk'],
             'nama_kapal' => ['required', 'string', 'max:255'],
             'bendera' => ['nullable', 'string', 'max:120'],
             'besar_kapal_grt' => ['nullable', 'integer', 'min:0'],
@@ -173,11 +172,7 @@ class ShipBoardingInspectionController extends Controller
 
     protected function validateFormPayload(string $formType, array $payload): void
     {
-        if ($formType === 'izin_jenazah' && trim((string) ($payload['nama'] ?? '')) === '') {
-            throw ValidationException::withMessages([
-                'payload' => 'Nama lengkap jenazah / abu / kerangka wajib diisi.',
-            ]);
-        }
+        // Reserved for per-form payload validation hooks
     }
 
     protected function computeHasilRingkas(string $formType, array $payload): string
@@ -195,9 +190,6 @@ class ShipBoardingInspectionController extends Controller
             'kutu_busuk' => collect($payload['items'] ?? [])->contains(fn ($it) => ($it['ditemukan'] ?? 'tidak') === 'ya')
                 ? 'DITEMUKAN KUTU BUSUK'
                 : 'NIHIL KUTU BUSUK',
-            'izin_jenazah' => ($payload['pemetian_memenuhi_syarat'] ?? 'ya') === 'tidak'
-                ? 'PETI TIDAK MEMENUHI SYARAT'
-                : 'LAIK ANGKUT JENAZAH',
             default => 'TERCATAT',
         };
     }

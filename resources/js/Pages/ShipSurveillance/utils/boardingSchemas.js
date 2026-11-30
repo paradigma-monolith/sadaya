@@ -23,12 +23,6 @@ export const BOARDING_FORM_TYPES = [
     shortLabel: 'Survey Kutu Busuk',
     badgeClass: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800',
   },
-  {
-    id: 'izin_jenazah',
-    label: 'Checklist Persyaratan Izin Angkut Jenazah',
-    shortLabel: 'Izin Angkut Jenazah',
-    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800',
-  },
 ];
 
 export const getFormTypeMeta = (id) =>
@@ -173,21 +167,6 @@ export const KUTU_BUSUK_LOKASI_OPTIONS = [
   'Lis Dinding Kapal',
 ];
 
-// Form 5: Checklist Persyaratan Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah
-export const JENAZAH_MUATAN_OPTIONS = [
-  { value: 'jenazah', label: 'Jenazah' },
-  { value: 'abu_jenazah', label: 'Abu Jenazah' },
-  { value: 'kerangka_jenazah', label: 'Kerangka Jenazah' },
-];
-
-export const JENAZAH_DOCUMENT_ITEMS = [
-  { key: 'surat_kematian_rs', label: 'Surat Keterangan Penyebab Kematian Dari RS', defaultAda: true },
-  { key: 'surat_formalin', label: 'Surat Keterangan Pengawetan Jenazah Dengan Formalin', defaultAda: true },
-  { key: 'surat_krematorium', label: 'Surat Keterangan Dari Krematorium Untuk Abu Jenazah', defaultAda: false },
-  { key: 'surat_pemindahan_kerangka', label: 'Surat Keterangan Pemindahan Untuk Kerangka Jenazah', defaultAda: false },
-  { key: 'surat_kepolisian', label: 'Surat Keterangan Kepolisian', defaultAda: false },
-];
-
 export const createDefaultPayload = (formType, crewTotal = 0) => {
   if (formType === 'dokumen_kesehatan') {
     const dokumen = {};
@@ -254,33 +233,6 @@ export const createDefaultPayload = (formType, crewTotal = 0) => {
         vaccination: 'ada',
       },
       rekomendasi_p3k: 'diterbitkan',
-    };
-  }
-
-  if (formType === 'izin_jenazah') {
-    const kelengkapan_dokumen = {};
-    JENAZAH_DOCUMENT_ITEMS.forEach((doc) => {
-      kelengkapan_dokumen[doc.key] = {
-        status: doc.defaultAda ? 'ada' : 'tidak_ada',
-        tanggal_dokumen: '',
-      };
-    });
-    return {
-      jenis_muatan: 'jenazah',
-      nama: '',
-      kebangsaan: 'Indonesia',
-      nik: '',
-      alamat_terakhir: '',
-      tanggal_lahir: '',
-      tempat_meninggal: '',
-      jenis_kelamin: 'L',
-      sebab_kematian: 'bukan_penyakit_menular',
-      sebab_kematian_keterangan: '',
-      berangkat_dari: '',
-      tujuan_ke: '',
-      kelengkapan_dokumen,
-      pemetian_memenuhi_syarat: 'ya',
-      catatan_rekomendasi: '',
     };
   }
 
