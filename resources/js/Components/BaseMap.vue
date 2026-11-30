@@ -85,6 +85,7 @@ let activeTargetPopup = null;
 const flightsByKey = new Map();
 const vesselsByKey = new Map();
 let iconsReady = false;
+let isStyleReady = false;
 let lastMapMoveEmitAt = 0;
 let resizeObserver = null;
 let themeObserver = null;
@@ -208,6 +209,25 @@ const createCanvasImage = (size, drawFn) => {
   return ctx.getImageData(0, 0, size * ratio, size * ratio);
 };
 
+const isMapStyleReady = (targetMap) => Boolean(targetMap && (isStyleReady || targetMap.style?._loaded));
+
+const drawRoundedRectPath = (ctx, x, y, w, h, r) => {
+  if (typeof ctx.roundRect === 'function') {
+    ctx.roundRect(x, y, w, h, r);
+    return;
+  }
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+};
+
 const ensureTrafficIcons = (map) => {
   if (!map || typeof document === 'undefined') return;
   if (iconsReady && map.hasImage('bkk-flight-sky')) return;
@@ -244,7 +264,7 @@ const ensureTrafficIcons = (map) => {
 
   const drawVesselArrowBadge = (fill, stroke, bg, border, borderWidth = 1.5) => (ctx, s) => {
     ctx.beginPath();
-    ctx.roundRect(2, 2, s - 4, s - 4, 6);
+    drawRoundedRectPath(ctx, 2, 2, s - 4, s - 4, 6);
     ctx.fillStyle = bg;
     ctx.fill();
     ctx.lineWidth = borderWidth;
@@ -488,7 +508,7 @@ const syncSelectedTargetLabel = (map) => {
 // Render live ADS-B aircraft directly in MapLibre WebGL symbol layer (0 DOM markers per aircraft)
 const renderFlightMarkers = () => {
   const map = mapInstance.value;
-  if (!map || !map.isStyleLoaded()) return;
+  if (!isMapStyleReady(map)) return;
 
   ensureTrafficIcons(map);
   flightsByKey.clear();
@@ -535,6 +555,7 @@ const renderFlightMarkers = () => {
         'icon-image': ['get', 'icon'],
         'icon-rotate': ['get', 'heading'],
         'icon-rotation-alignment': 'map',
+        'icon-pitch-alignment': 'viewport',
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['get', 'sortKey'],
@@ -563,7 +584,7 @@ const renderFlightMarkers = () => {
 // Render live AIS & TANGKAP MDH vessels directly in MapLibre WebGL symbol layer (0 DOM markers per vessel)
 const renderVesselMarkers = () => {
   const map = mapInstance.value;
-  if (!map || !map.isStyleLoaded()) return;
+  if (!isMapStyleReady(map)) return;
 
   ensureTrafficIcons(map);
   vesselsByKey.clear();
@@ -630,6 +651,7 @@ const renderVesselMarkers = () => {
         'icon-image': ['get', 'icon'],
         'icon-rotate': ['get', 'heading'],
         'icon-rotation-alignment': 'map',
+        'icon-pitch-alignment': 'viewport',
         'icon-allow-overlap': true,
         'icon-ignore-placement': true,
         'symbol-sort-key': ['get', 'sortKey'],
@@ -743,7 +765,7 @@ const renderMarkers = () => {
 
 const renderSurveillanceZones = (targetMap) => {
   const map = targetMap || mapInstance.value;
-  if (!map || !map.isStyleLoaded()) return;
+  if (!isMapStyleReady(map)) return;
 
   const features = [];
   if (props.showRangeRings) {
@@ -811,7 +833,7 @@ const renderSurveillanceZones = (targetMap) => {
 
 const renderHeadingVectors = (targetMap) => {
   const map = targetMap || mapInstance.value;
-  if (!map || !map.isStyleLoaded()) return;
+  if (!isMapStyleReady(map)) return;
 
   const airFeatures = [];
   const seaFeatures = [];
@@ -937,7 +959,7 @@ const resizeMap = () => {
 
 const renderNetworkLines = (targetMap) => {
   const map = targetMap || mapInstance.value;
-  if (!map || !props.markers || props.markers.length < 2) return;
+  if (!isMapStyleReady(map) || !props.markers || props.markers.length < 2) return;
   const hq = props.markers.find(m => m.is_hq || m.no === 1) || props.markers[0];
   if (!hq || !hq.coordinates) return;
 
@@ -994,6 +1016,18 @@ const renderNetworkLines = (targetMap) => {
   }
 };
 
+const syncMapLayers = (targetMap) => {
+  const map = targetMap || mapInstance.value;
+  if (!map) return;
+  isStyleReady = true;
+  renderSurveillanceZones(map);
+  renderNetworkLines(map);
+  renderHeadingVectors(map);
+  renderVesselMarkers();
+  renderFlightMarkers();
+  renderMarkers();
+};
+
 const initMap = () => {
   if (!mapContainer.value) return;
 
@@ -1002,6 +1036,8 @@ const initMap = () => {
     mapInstance.value = null;
   }
 
+  isStyleReady = false;
+  iconsReady = false;
   const initialStyle = resolveStyle(props.styleType);
   currentStyleKey.value = props.styleType === 'auto' ? (isDarkMode() ? 'dark' : 'osm') : props.styleType;
 
@@ -1038,14 +1074,14 @@ const initMap = () => {
     });
   };
 
+  map.on('style.load', () => {
+    mapInstance.value = map;
+    syncMapLayers(map);
+  });
+
   map.on('load', () => {
     mapInstance.value = map;
-    renderSurveillanceZones(map);
-    renderNetworkLines(map);
-    renderHeadingVectors(map);
-    renderMarkers();
-    renderFlightMarkers();
-    renderVesselMarkers();
+    syncMapLayers(map);
     emitCameraState(true);
     emit('mapLoaded', map);
   });
@@ -1054,7 +1090,11 @@ const initMap = () => {
   map.on('moveend', () => emitCameraState(true));
 
   mapInstance.value = map;
-  renderMarkers();
+  if (map.style?._loaded) {
+    syncMapLayers(map);
+  } else {
+    renderMarkers();
+  }
 };
 
 // API Exposes for Parent Component
@@ -1074,16 +1114,12 @@ const flyTo = (coords, zoom = 12, pitch = 45, bearing = 0) => {
 const setStyle = (styleKey) => {
   if (!mapInstance.value) return;
   iconsReady = false;
+  isStyleReady = false;
   currentStyleKey.value = styleKey === 'auto' ? (isDarkMode() ? 'dark' : 'osm') : styleKey;
   const style = resolveStyle(styleKey);
   mapInstance.value.setStyle(style);
   mapInstance.value.once('style.load', () => {
-    renderSurveillanceZones(mapInstance.value);
-    renderNetworkLines(mapInstance.value);
-    renderHeadingVectors(mapInstance.value);
-    renderMarkers();
-    renderFlightMarkers();
-    renderVesselMarkers();
+    syncMapLayers(mapInstance.value);
   });
 };
 
