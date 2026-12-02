@@ -55,6 +55,26 @@ export function useSidebar() {
     }
   };
 
+  const setAllMenusOpen = (sectionKeys = [], subMenuNames = [], value = true, persist = true) => {
+    const target = !!value;
+    const nextSections = { ...openSections.value };
+    for (const key of sectionKeys) {
+      if (key) nextSections[key] = target;
+    }
+    openSections.value = nextSections;
+
+    const nextSubMenus = { ...openSubMenus.value };
+    for (const name of subMenuNames) {
+      if (name) nextSubMenus[name] = target;
+    }
+    openSubMenus.value = nextSubMenus;
+
+    if (persist) {
+      writeJsonStorage('sadaya_sidebar_sections', openSections.value);
+      writeJsonStorage('sadaya_sidebar_submenus', openSubMenus.value);
+    }
+  };
+
   const toggleOpen = () => {
     isOpen.value = !isOpen.value;
   };
@@ -74,6 +94,7 @@ export function useSidebar() {
     openSubMenus,
     setSectionOpen,
     setSubMenuOpen,
+    setAllMenusOpen,
     toggleCollapse,
     toggleOpen,
     closeMobile,

@@ -7,6 +7,8 @@ import {
   User as UserIcon, 
   LogOut, 
   ChevronDown,
+  ChevronsDown,
+  ChevronsUp,
   ClipboardCheck,
   X,
   ShieldCheck,
@@ -69,6 +71,7 @@ const {
   openSubMenus,
   setSectionOpen,
   setSubMenuOpen,
+  setAllMenusOpen,
   toggleCollapse,
   closeMobile,
 } = useSidebar();
@@ -431,6 +434,40 @@ navSections.value.forEach((sec) => {
     }
   });
 });
+
+const collapsibleSections = computed(() =>
+  navSections.value.filter(sec => sec.collapsible !== false)
+);
+
+const subMenuItems = computed(() =>
+  collapsibleSections.value.flatMap(sec => sec.items || []).filter(item => item.children && item.children.length)
+);
+
+const areAllMenusOpen = computed(() =>
+  collapsibleSections.value.every(isSectionOpen) && subMenuItems.value.every(isSubMenuOpen)
+);
+
+const areAllMenusClosed = computed(() =>
+  collapsibleSections.value.every(sec => !isSectionOpen(sec)) && subMenuItems.value.every(item => !isSubMenuOpen(item))
+);
+
+const expandAllMenus = () => {
+  setAllMenusOpen(
+    collapsibleSections.value.map(getSectionKey),
+    subMenuItems.value.map(item => item.name),
+    true,
+    true
+  );
+};
+
+const collapseAllMenus = () => {
+  setAllMenusOpen(
+    collapsibleSections.value.map(getSectionKey),
+    subMenuItems.value.map(item => item.name),
+    false,
+    true
+  );
+};
 </script>
 
 <template>
@@ -497,6 +534,40 @@ navSections.value.forEach((sec) => {
         >
           <X class="w-4 h-4" />
         </button>
+      </div>
+
+      <!-- Quick Expand / Collapse All Bar (Expanded Mode Only) -->
+      <div
+        v-if="!isCollapsed"
+        class="px-2.5 py-1.5 border-b border-slate-100 dark:border-slate-800/80 bg-slate-50/70 dark:bg-[#0d141b]/70 flex items-center justify-between gap-1.5 shrink-0"
+      >
+        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 dark:text-slate-500 select-none">
+          Menu Tim Kerja
+        </span>
+        <div class="flex items-center gap-1">
+          <button
+            type="button"
+            @click="expandAllMenus"
+            :disabled="areAllMenusOpen"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-[#005851] hover:border-[#00A99D]/50 hover:bg-[#E6F7F5]/60 dark:hover:text-[#4fd1c5] dark:hover:bg-[#00A99D]/15 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            title="Buka semua grup menu & submenu"
+            aria-label="Buka semua menu sidebar"
+          >
+            <ChevronsDown class="w-3 h-3" />
+            <span>Buka</span>
+          </button>
+          <button
+            type="button"
+            @click="collapseAllMenus"
+            :disabled="areAllMenusClosed"
+            class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[10px] font-semibold border border-slate-200/80 dark:border-slate-700/80 bg-white dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:border-rose-300 hover:bg-rose-50/70 dark:hover:text-rose-400 dark:hover:bg-rose-950/30 disabled:opacity-40 disabled:cursor-not-allowed transition-colors cursor-pointer"
+            title="Tutup semua grup menu & submenu"
+            aria-label="Tutup semua menu sidebar"
+          >
+            <ChevronsUp class="w-3 h-3" />
+            <span>Tutup</span>
+          </button>
+        </div>
       </div>
 
       <!-- Navigation Links Container -->
