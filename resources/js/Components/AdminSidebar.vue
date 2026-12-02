@@ -18,7 +18,10 @@ import {
   Database,
   Leaf,
   Bug,
-  CalendarDays
+  CalendarDays,
+  ShieldAlert,
+  HeartPulse,
+  Award
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { getUserInitials } from '@/utils/userAvatar';
@@ -319,6 +322,33 @@ const navSections = computed(() => {
       ],
     },
     {
+      key: 'Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan',
+      title: 'Surveilans & Penindakan',
+      fullTitle: 'Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan',
+      icon: ShieldAlert,
+      iconColor: 'text-amber-600',
+      collapsible: true,
+      items: [],
+    },
+    {
+      key: 'Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang',
+      title: 'Kesehatan Orang',
+      fullTitle: 'Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang',
+      icon: HeartPulse,
+      iconColor: 'text-rose-600',
+      collapsible: true,
+      items: [],
+    },
+    {
+      key: 'Tim Kerja Layanan Publik dan Zona Integritas',
+      title: 'Layanan Publik & ZI',
+      fullTitle: 'Tim Kerja Layanan Publik dan Zona Integritas',
+      icon: Award,
+      iconColor: 'text-sky-600',
+      collapsible: true,
+      items: [],
+    },
+    {
       title: 'TATA KELOLA & KEAMANAN',
       icon: ShieldCheck,
       iconColor: 'text-slate-600',
@@ -439,7 +469,8 @@ navSections.value.forEach((sec) => {
       <div @scroll="hideCollapsedTooltip" class="flex-1 overflow-y-auto px-2.5 py-2.5 space-y-2">
         <div v-for="(section, sIndex) in navSections" :key="sIndex" class="space-y-0.5">
           <!-- Collapsed Mode Thin Divider -->
-          <div v-if="isCollapsed" class="h-[1px] bg-slate-100 dark:bg-slate-800 my-1.5 mx-1"></div>
+          <div v-if="isCollapsed && section.items?.length" class="h-[1px] bg-slate-100 dark:bg-slate-800 my-1.5 mx-1"></div>
+          <template v-else-if="isCollapsed"></template>
 
           <!-- Non-collapsible Section Header (e.g. MENU UTAMA) -->
           <div 
@@ -507,6 +538,12 @@ navSections.value.forEach((sec) => {
                   : 'space-y-0.5'
               ]"
             >
+              <div
+                v-if="!isCollapsed && !(section.items && section.items.length)"
+                class="px-2.5 py-1.5 text-[11px] italic text-slate-400 dark:text-slate-500 select-none"
+              >
+                Halaman belum tersedia
+              </div>
               <template v-for="(item, iIndex) in section.items" :key="iIndex">
                 <!-- Dropdown Item with Submenu Children (Expanded Mode) -->
                 <div v-if="item.children && item.children.length && !isCollapsed" class="space-y-0.5">
