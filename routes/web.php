@@ -19,6 +19,7 @@ use App\Http\Controllers\ShipInspectionController;
 use App\Http\Controllers\SinkarkesController;
 use App\Http\Controllers\SinkarkesDailyController;
 use App\Http\Controllers\SiveraController;
+use App\Http\Controllers\SurveyKepuasanMasyarakatController;
 use App\Http\Controllers\TravelConsentController;
 use App\Http\Controllers\TravelConsentHubController;
 use Illuminate\Support\Facades\Route;
@@ -291,6 +292,12 @@ Route::middleware('auth')->group(function () {
 
     // Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang (Front-End Preview)
     Route::inertia('/kesehatan-orang/stok-vaksin', 'KesehatanOrang/StokVaksin')->name('kesehatan-orang.stok-vaksin');
+
+    // Tim Kerja Layanan Publik & Zona Integritas — Survei Kepuasan Masyarakat (SUKMA)
+    Route::prefix('layanan-publik/skm')->name('layanan-publik.skm.')->group(function () {
+        Route::get('/', [SurveyKepuasanMasyarakatController::class, 'index'])->name('index');
+        Route::get('/export', [SurveyKepuasanMasyarakatController::class, 'export'])->name('export');
+    });
 
     // Pengendalian Risiko Lingkungan (PRL / KESLING - Backwards Compatibility Aliases)
     Route::prefix('prl')->name('prl.')->group(function () {

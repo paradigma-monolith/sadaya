@@ -22,7 +22,8 @@ import {
   ShieldAlert,
   HeartPulse,
   Award,
-  Syringe
+  Syringe,
+  Smile
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { getUserInitials } from '@/utils/userAvatar';
@@ -358,7 +359,18 @@ const navSections = computed(() => {
       icon: Award,
       iconColor: 'text-sky-600',
       collapsible: true,
-      items: [],
+      items: [
+        {
+          name: 'Survey Kepuasan Masyarakat',
+          path: '/layanan-publik/skm',
+          url: getUrl('/layanan-publik/skm'),
+          icon: Smile,
+          iconColor: 'text-sky-600',
+          active:
+            props.currentRoute === 'layanan-publik-skm' ||
+            currentPath.includes('/layanan-publik/skm'),
+        },
+      ],
     },
     {
       title: 'TATA KELOLA & KEAMANAN',

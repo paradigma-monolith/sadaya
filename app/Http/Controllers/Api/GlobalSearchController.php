@@ -47,6 +47,7 @@ class GlobalSearchController extends Controller
             ['title' => 'Formulir Laporan SINKARKES', 'subtitle' => 'Input & ekspor laporan bulanan terpadu', 'category' => 'Alat Angkut & Barang', 'url' => '/sinkarkes'],
             ['title' => 'Sanitasi Lingkungan (TPP / SAB / HSBU)', 'subtitle' => 'Inspeksi tempat pengelolaan pangan, air & bangunan', 'category' => 'Kesehatan Lingkungan', 'url' => '/sanitasi-lingkungan'],
             ['title' => 'SIVERA (Vektor & Reservoar)', 'subtitle' => 'Surveilans jentik, lalat, kecoa, tikus & pinjal', 'category' => 'Kesehatan Lingkungan', 'url' => '/sivera'],
+            ['title' => 'Survey Kepuasan Masyarakat (SKM)', 'subtitle' => 'Indeks kepuasan masyarakat U1-U9, mutu pelayanan, kritik & saran SUKMA', 'category' => 'Layanan Publik & ZI', 'url' => '/layanan-publik/skm'],
             ['title' => 'Audit Trail Logs', 'subtitle' => 'Riwayat audit trail aktivitas sistem', 'category' => 'Tata Kelola', 'url' => '/audit-logs'],
             ['title' => 'Pusat Import Database', 'subtitle' => 'Migrasi & sinkronisasi database Simply', 'category' => 'Tata Kelola', 'url' => '/database-import'],
             ['title' => 'Dokumentasi API', 'subtitle' => 'OpenAPI Scramble Explorer', 'category' => 'Developer', 'url' => '/docs/api'],
