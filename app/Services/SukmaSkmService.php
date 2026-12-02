@@ -335,12 +335,12 @@ class SukmaSkmService
         ];
     }
 
-    protected function computeBreakdowns(string $sukmaConn, string $tanggalAwal, string $tanggalAkhir, ?int $unitKerja, array $unitMap): array
+    protected function computeBreakdowns(string $sukmaConn, string $tanggalAwal, string $tanggalAkhir, ?int $unitKerja, array $unitMap, string $tipe = 'skm'): array
     {
         $conn = DB::connection($sukmaConn);
 
-        $scope = function ($query) use ($tanggalAwal, $tanggalAkhir, $unitKerja) {
-            $query->where('t.tipe_kuisioner', 'skm')
+        $scope = function ($query) use ($tanggalAwal, $tanggalAkhir, $unitKerja, $tipe) {
+            $query->where('t.tipe_kuisioner', $tipe)
                 ->whereBetween('r.tanggal_kuisioner', [$tanggalAwal, $tanggalAkhir]);
             if ($unitKerja) {
                 $query->where('r.id_unit_kerja', $unitKerja);
@@ -363,7 +363,7 @@ class SukmaSkmService
 
         $unitRows = $conn->table('tbl_kuisioner_responden as r')
             ->join('tbl_kuisioner_tipe as t', 't.id_kuisioner_responden', '=', 'r.id_kuisioner_responden')
-            ->where('t.tipe_kuisioner', 'skm')
+            ->where('t.tipe_kuisioner', $tipe)
             ->whereBetween('r.tanggal_kuisioner', [$tanggalAwal, $tanggalAkhir])
             ->when($unitKerja, fn ($q) => $q->where('r.id_unit_kerja', $unitKerja))
             ->selectRaw('r.id_unit_kerja as unit_id, COUNT(*) as total')
@@ -443,7 +443,7 @@ class SukmaSkmService
         ];
     }
 
-    protected function computeMonthlyTrend(string $sukmaConn, string $tanggalAwal, string $tanggalAkhir, ?int $unitKerja): array
+    protected function computeMonthlyTrend(string $sukmaConn, string $tanggalAwal, string $tanggalAkhir, ?int $unitKerja, string $tipe = 'skm'): array
     {
         $conn = DB::connection($sukmaConn);
         $driver = $conn->getDriverName();
@@ -453,7 +453,7 @@ class SukmaSkmService
 
         return $conn->table('tbl_kuisioner_responden as r')
             ->join('tbl_kuisioner_tipe as t', 't.id_kuisioner_responden', '=', 'r.id_kuisioner_responden')
-            ->where('t.tipe_kuisioner', 'skm')
+            ->where('t.tipe_kuisioner', $tipe)
             ->whereBetween('r.tanggal_kuisioner', [$tanggalAwal, $tanggalAkhir])
             ->when($unitKerja, fn ($q) => $q->where('r.id_unit_kerja', $unitKerja))
             ->selectRaw("{$ymExpr} as ym, COUNT(*) as total")
@@ -478,7 +478,8 @@ class SukmaSkmService
         string $search,
         int $page,
         int $perPage,
-        array $unitMap
+        array $unitMap,
+        string $tipe = 'skm'
     ): array {
         $conn = DB::connection($sukmaConn);
 
@@ -490,7 +491,7 @@ class SukmaSkmService
             ->leftJoin('tbl_kuisioner_jenis_layanan as jl', 'jl.id_kuisioner_jenis_layanan', '=', 'r.id_jenis_layanan')
             ->leftJoin('tbl_kuisioner_jenis_pengguna_layanan as jpl', 'jpl.id_kuisioner_jenis_pengguna_layanan', '=', 'r.id_jenis_pengguna_layanan')
             ->leftJoin('tbl_kuisioner_krisan as k', 'k.id_kuisioner_tipe', '=', 't.id_kuisioner_tipe')
-            ->where('t.tipe_kuisioner', 'skm')
+            ->where('t.tipe_kuisioner', $tipe)
             ->whereBetween('r.tanggal_kuisioner', [$tanggalAwal, $tanggalAkhir])
             ->when($unitKerja, fn ($q) => $q->where('r.id_unit_kerja', $unitKerja))
             ->when($search !== '', function ($q) use ($search) {
@@ -545,7 +546,7 @@ class SukmaSkmService
             ->values()
             ->all();
 
-        $answersByResp = $this->fetchRespondentAnswersBatch($sukmaConn, $respIds);
+        $answersByResp = $this->fetchRespondentAnswersBatch($sukmaConn, $respIds, $tipe);
         $pegawaiMap = $this->fetchPegawaiMap($simplyConn, $pegawaiIds);
 
         $data = $items->map(function ($row) use ($unitMap, $answersByResp, $pegawaiMap) {
@@ -587,7 +588,7 @@ class SukmaSkmService
         ];
     }
 
-    protected function fetchRespondentAnswersBatch(string $sukmaConn, array $respIds): array
+    protected function fetchRespondentAnswersBatch(string $sukmaConn, array $respIds, string $tipe = 'skm'): array
     {
         if (empty($respIds)) {
             return [];
@@ -598,13 +599,31 @@ class SukmaSkmService
             ->join('tbl_kuisioner_tipe as t', 't.id_kuisioner_tipe', '=', 'j.id_kuisioner_tipe')
             ->leftJoin('tbl_kuisioner_pertanyaan as p', 'p.id_kuisioner_pertanyaan', '=', 'j.id_kuisioner_pertanyaan')
             ->leftJoin('tbl_kuisioner_opsi_pertanyaan as o', 'o.id_kuisioner_opsi_pertanyaan', '=', 'j.id_kuisioner_opsi_pertanyaan')
-            ->where('t.tipe_kuisioner', 'skm')
+            ->where('t.tipe_kuisioner', $tipe)
             ->whereIn('j.id_kuisioner_responden', $respIds)
-            ->get(['j.id_kuisioner_responden', 'j.nilai', 'p.kode_pertanyaan', 'p.kode', 'o.label']);
+            ->get(['j.id_kuisioner_responden', 'j.nilai', 'p.kode_pertanyaan', 'p.kode', 'p.pertanyaan', 'o.label']);
 
         $grouped = [];
         foreach ($rows as $row) {
             $kodeRaw = (string) ($row->kode_pertanyaan ?: $row->kode ?: '');
+            $respId = (int) $row->id_kuisioner_responden;
+            $nilai = (float) $row->nilai;
+
+            if ($tipe === 'ipak') {
+                if ($kodeRaw === '') {
+                    continue;
+                }
+                if (!isset($grouped[$respId][$kodeRaw]) || $nilai > $grouped[$respId][$kodeRaw]['nilai']) {
+                    $grouped[$respId][$kodeRaw] = [
+                        'kode' => $kodeRaw,
+                        'unsur' => (string) ($row->pertanyaan ?: $kodeRaw),
+                        'nilai' => $nilai,
+                        'label' => (string) ($row->label ?? ''),
+                    ];
+                }
+                continue;
+            }
+
             if (!preg_match('/(\d+)/', $kodeRaw, $m)) {
                 continue;
             }
@@ -613,8 +632,6 @@ class SukmaSkmService
                 continue;
             }
 
-            $respId = (int) $row->id_kuisioner_responden;
-            $nilai = (float) $row->nilai;
             if (!isset($grouped[$respId][$num]) || $nilai > $grouped[$respId][$num]['nilai']) {
                 $grouped[$respId][$num] = [
                     'kode' => 'U' . $num,
@@ -626,7 +643,11 @@ class SukmaSkmService
         }
 
         foreach ($grouped as $respId => $answers) {
-            ksort($answers);
+            if ($tipe === 'ipak') {
+                uksort($answers, 'strnatcmp');
+            } else {
+                ksort($answers);
+            }
             $grouped[$respId] = array_values($answers);
         }
 
@@ -657,7 +678,8 @@ class SukmaSkmService
         string $tanggalAkhir,
         ?int $unitKerja,
         string $search,
-        array $unitMap
+        array $unitMap,
+        string $tipe = 'skm'
     ): array {
         $rows = DB::connection($sukmaConn)
             ->table('tbl_kuisioner_krisan as k')
@@ -665,7 +687,7 @@ class SukmaSkmService
             ->join('tbl_kuisioner_responden as r', 'r.id_kuisioner_responden', '=', 'k.id_kuisioner_responden')
             ->leftJoin('tbl_pasien as p', 'p.id_pasien', '=', 'r.id_pasien')
             ->leftJoin('tbl_kuisioner_jenis_layanan as jl', 'jl.id_kuisioner_jenis_layanan', '=', 'r.id_jenis_layanan')
-            ->where('t.tipe_kuisioner', 'skm')
+            ->where('t.tipe_kuisioner', $tipe)
             ->whereBetween('r.tanggal_kuisioner', [$tanggalAwal, $tanggalAkhir])
             ->when($unitKerja, fn ($q) => $q->where('r.id_unit_kerja', $unitKerja))
             ->where(function ($q) {

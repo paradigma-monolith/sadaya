@@ -68,6 +68,7 @@ const activeNav = computed(() => {
   if (p.includes('/sanitasi-lingkungan') || p.includes('/prl')) return 'sanitasi';
   if (p.includes('/kesehatan-orang/stok-vaksin')) return 'kesehatan-orang-stok-vaksin';
   if (p.includes('/layanan-publik/skm')) return 'layanan-publik-skm';
+  if (p.includes('/layanan-publik/ipak')) return 'layanan-publik-ipak';
   if (p.includes('/sivera') || p.includes('/prl/sivera')) return 'sivera';
   if (p.includes('/audit-logs')) return 'audit';
   if (p.includes('/profile')) return 'profile';
@@ -107,6 +108,7 @@ const breadcrumbLabel = computed(() => {
     sivera: 'SIVERA',
     'kesehatan-orang-stok-vaksin': 'Kesehatan Orang • Stok Vaksin',
     'layanan-publik-skm': 'Layanan Publik & ZI • SKM',
+    'layanan-publik-ipak': 'Layanan Publik & ZI • IPAK & Kualitas',
     'database-import': 'Import Database',
   };
   return labels[activeNav.value] || 'Portal Karantina Kesehatan';

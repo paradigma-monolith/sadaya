@@ -370,6 +370,16 @@ const navSections = computed(() => {
             props.currentRoute === 'layanan-publik-skm' ||
             currentPath.includes('/layanan-publik/skm'),
         },
+        {
+          name: 'Survei IPAK & Kualitas',
+          path: '/layanan-publik/ipak',
+          url: getUrl('/layanan-publik/ipak'),
+          icon: ShieldCheck,
+          iconColor: 'text-emerald-600',
+          active:
+            props.currentRoute === 'layanan-publik-ipak' ||
+            currentPath.includes('/layanan-publik/ipak'),
+        },
       ],
     },
     {
