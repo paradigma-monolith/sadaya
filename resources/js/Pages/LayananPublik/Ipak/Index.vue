@@ -1,9 +1,11 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
-import { Head, router } from '@inertiajs/vue3';
+import { computed, ref, watch } from 'vue';
+import { Head } from '@inertiajs/vue3';
 import HybridNavbar from '../../../Components/HybridNavbar.vue';
 import BaseChart from '../../../Components/BaseChart.vue';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
+import SurveyFilterBar from '../../../Components/Sukma/SurveyFilterBar.vue';
+import { useSukmaSurveyFilters } from '../../../composables/useSukmaSurveyFilters.js';
 import {
   Award,
   BarChart3,
@@ -13,10 +15,7 @@ import {
   Download,
   ExternalLink,
   Eye,
-  Filter,
   MessageSquare,
-  RotateCcw,
-  Search,
   ShieldCheck,
   TrendingUp,
   Users,
@@ -38,31 +37,37 @@ const respondentViewMode = ref('table'); // 'table' | 'lke'
 const showDetailModal = ref(false);
 const selectedRespondent = ref(null);
 
-const filterForm = reactive({
-  tanggal_awal: props.ipak?.filters?.tanggal_awal || '2026-01-01',
-  tanggal_akhir: props.ipak?.filters?.tanggal_akhir || new Date().toISOString().slice(0, 10),
-  unit_kerja: props.ipak?.filters?.unit_kerja || '',
-  search: props.ipak?.filters?.search || '',
-});
-
-watch(
-  () => props.ipak?.filters,
-  (next) => {
-    if (!next) return;
-    filterForm.tanggal_awal = next.tanggal_awal || '2026-01-01';
-    filterForm.tanggal_akhir = next.tanggal_akhir || new Date().toISOString().slice(0, 10);
-    filterForm.unit_kerja = next.unit_kerja || '';
-    filterForm.search = next.search || '';
-  },
-  { deep: true }
-);
-
 watch(
   () => props.active_tab,
   (val) => {
     if (val) currentTab.value = val;
   }
 );
+
+const {
+  filterForm,
+  isFiltering,
+  isSearchFocused,
+  activePreset,
+  isCustomDateRange,
+  selectedUnitName,
+  hasActiveFilters,
+  exportUrl,
+  applyFilters,
+  onDateChange,
+  onUnitChange,
+  onSearchInput,
+  flushSearch,
+  clearSearch,
+  clearUnitKerja,
+  applyDatePreset,
+  resetFilters,
+} = useSukmaSurveyFilters({
+  routePath: '/layanan-publik/ipak',
+  getServerFilters: () => props.ipak?.filters,
+  getUnits: () => props.ipak?.units || [],
+  getCurrentTab: () => currentTab.value,
+});
 
 const tabs = computed(() => [
   { id: 'rekap', label: 'Analitik & Indikator LKE', icon: BarChart3, count: '13 Butir' },
@@ -72,62 +77,6 @@ const tabs = computed(() => [
 
 const formatNumber = (val) => new Intl.NumberFormat('id-ID').format(Number(val || 0));
 const formatFixed = (val, digits = 2) => Number(val || 0).toFixed(digits);
-
-const applyFilters = (page = 1) => {
-  router.get(
-    '/layanan-publik/ipak',
-    {
-      tab: currentTab.value,
-      tanggal_awal: filterForm.tanggal_awal,
-      tanggal_akhir: filterForm.tanggal_akhir,
-      unit_kerja: filterForm.unit_kerja || undefined,
-      search: filterForm.search.trim() || undefined,
-      page: page > 1 ? page : undefined,
-    },
-    {
-      preserveState: true,
-      preserveScroll: true,
-      replace: true,
-    }
-  );
-};
-
-const applyDatePreset = (preset) => {
-  const now = new Date();
-  const todayStr = now.toISOString().slice(0, 10);
-  if (preset === 'year') {
-    filterForm.tanggal_awal = `${now.getFullYear()}-01-01`;
-    filterForm.tanggal_akhir = todayStr;
-  } else if (preset === 'month') {
-    filterForm.tanggal_awal = `${todayStr.slice(0, 8)}01`;
-    filterForm.tanggal_akhir = todayStr;
-  } else if (preset === '30d') {
-    const past = new Date(now);
-    past.setDate(past.getDate() - 30);
-    filterForm.tanggal_awal = past.toISOString().slice(0, 10);
-    filterForm.tanggal_akhir = todayStr;
-  }
-  applyFilters(1);
-};
-
-const resetFilters = () => {
-  const todayStr = new Date().toISOString().slice(0, 10);
-  filterForm.tanggal_awal = '2026-01-01';
-  filterForm.tanggal_akhir = todayStr;
-  filterForm.unit_kerja = '';
-  filterForm.search = '';
-  applyFilters(1);
-};
-
-const exportUrl = computed(() => {
-  const params = new URLSearchParams();
-  if (filterForm.tanggal_awal) params.set('tanggal_awal', filterForm.tanggal_awal);
-  if (filterForm.tanggal_akhir) params.set('tanggal_akhir', filterForm.tanggal_akhir);
-  if (filterForm.unit_kerja) params.set('unit_kerja', filterForm.unit_kerja);
-  if (filterForm.search.trim()) params.set('search', filterForm.search.trim());
-  const qs = params.toString();
-  return qs ? `/layanan-publik/ipak/export?${qs}` : '/layanan-publik/ipak/export';
-});
 
 const openRespondentDetail = (item) => {
   selectedRespondent.value = item;
@@ -295,80 +244,27 @@ const breakdownCards = computed(() => {
         </div>
       </div>
 
-      <!-- ==================== FILTER TOOLBAR ==================== -->
-      <div class="clinical-surface p-3 flex flex-col lg:flex-row lg:items-end justify-between gap-2.5">
-        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2 flex-1">
-          <div>
-            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Dari Tanggal
-            </label>
-            <input v-model="filterForm.tanggal_awal" type="date" class="clinical-input w-full px-2.5 py-1.5" />
-          </div>
-          <div>
-            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Sampai Tanggal
-            </label>
-            <input v-model="filterForm.tanggal_akhir" type="date" class="clinical-input w-full px-2.5 py-1.5" />
-          </div>
-          <div>
-            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Lokasi Pelayanan (Wilker)
-            </label>
-            <select v-model="filterForm.unit_kerja" class="clinical-input w-full px-2.5 py-1.5">
-              <option value="">Semua Lokasi Pelayanan</option>
-              <option v-for="u in ipak.units" :key="u.id" :value="String(u.id)">
-                {{ u.name }}
-              </option>
-            </select>
-          </div>
-          <div>
-            <label class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">
-              Cari Responden / Layanan / Masukan
-            </label>
-            <div class="relative">
-              <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
-              <input
-                v-model="filterForm.search"
-                type="text"
-                placeholder="Nama, layanan, kritik/saran..."
-                @keydown.enter.prevent="applyFilters(1)"
-                class="clinical-input w-full pl-8 pr-2.5 py-1.5"
-              />
-            </div>
-          </div>
-        </div>
-
-        <div class="flex flex-wrap items-center gap-1.5 shrink-0">
-          <button
-            type="button"
-            @click="applyDatePreset('year')"
-            class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-          >
-            Tahun 2026
-          </button>
-          <button
-            type="button"
-            @click="applyDatePreset('month')"
-            class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-          >
-            Bulan Ini
-          </button>
-          <button
-            type="button"
-            @click="applyDatePreset('30d')"
-            class="px-2 py-1.5 rounded-lg text-[11px] font-semibold bg-slate-100 hover:bg-slate-200 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 transition-colors cursor-pointer"
-          >
-            30 Hari
-          </button>
-          <button type="button" @click="applyFilters(1)" class="clinical-btn-primary">
-            <Filter class="w-3.5 h-3.5" />
-            <span>Terapkan</span>
-          </button>
-          <button type="button" @click="resetFilters" class="clinical-btn-secondary" title="Reset Filter IPAK" aria-label="Reset Filter IPAK">
-            <RotateCcw class="w-3.5 h-3.5" />
-          </button>
-        </div>
-      </div>
+      <!-- ==================== ACTIVE FILTER TOOLBAR ==================== -->
+      <SurveyFilterBar
+        :filter-form="filterForm"
+        :units="ipak.units || []"
+        :is-filtering="isFiltering"
+        :active-preset="activePreset"
+        :selected-unit-name="selectedUnitName"
+        :is-custom-date-range="isCustomDateRange"
+        :has-active-filters="hasActiveFilters"
+        reset-aria-label="Reset Filter IPAK"
+        @date-change="onDateChange"
+        @unit-change="onUnitChange"
+        @search-input="onSearchInput"
+        @search-enter="flushSearch"
+        @search-focus="isSearchFocused = true"
+        @search-blur="isSearchFocused = false"
+        @clear-search="clearSearch"
+        @clear-unit="clearUnitKerja"
+        @preset="applyDatePreset"
+        @reset="resetFilters"
+      />
 
       <!-- ==================== 4 EXECUTIVE KPI CARDS ==================== -->
       <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
