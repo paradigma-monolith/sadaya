@@ -37,7 +37,12 @@ class SurveyKepuasanMasyarakatTest extends TestCase
 
         $exportRes = $this->actingAs($user)->get('/layanan-publik/skm/export');
         $exportRes->assertStatus(200);
-        $this->assertStringContainsString('text/csv', (string) $exportRes->headers->get('Content-Type'));
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $exportRes->headers->get('Content-Type')
+        );
+        $this->assertStringContainsString('.xlsx', (string) $exportRes->headers->get('Content-Disposition'));
+        $this->assertStringStartsWith('PK', $exportRes->streamedContent());
     }
 
     public function test_skm_aggregates_live_tables_accurately_with_deduplication_and_ratings(): void

@@ -53,7 +53,8 @@ class SukmaSkmService
         $unitKerja = !empty($filters['unit_kerja']) ? (int) $filters['unit_kerja'] : null;
         $search = trim((string) ($filters['search'] ?? ''));
         $page = max(1, (int) ($filters['page'] ?? 1));
-        $perPage = min(50, max(5, (int) ($filters['per_page'] ?? 15)));
+        $maxPerPage = !empty($filters['for_export']) ? 5000 : 50;
+        $perPage = min($maxPerPage, max(5, (int) ($filters['per_page'] ?? 15)));
 
         $normalizedFilters = [
             'tanggal_awal' => $tanggalAwal,

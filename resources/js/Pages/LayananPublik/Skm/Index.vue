@@ -299,7 +299,7 @@ const breakdownCards = computed(() => {
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00A99D] hover:bg-[#009388] text-white text-xs font-semibold transition-colors shadow-xs"
           >
             <Download class="w-3.5 h-3.5" />
-            <span>Export Laporan SKM</span>
+            <span>Export Excel (.xlsx)</span>
           </a>
         </div>
       </div>
