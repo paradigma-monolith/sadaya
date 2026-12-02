@@ -21,7 +21,8 @@ import {
   CalendarDays,
   ShieldAlert,
   HeartPulse,
-  Award
+  Award,
+  Syringe
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { getUserInitials } from '@/utils/userAvatar';
@@ -337,7 +338,18 @@ const navSections = computed(() => {
       icon: HeartPulse,
       iconColor: 'text-rose-600',
       collapsible: true,
-      items: [],
+      items: [
+        {
+          name: 'Stok Vaksin',
+          path: '/kesehatan-orang/stok-vaksin',
+          url: getUrl('/kesehatan-orang/stok-vaksin'),
+          icon: Syringe,
+          iconColor: 'text-rose-600',
+          active:
+            props.currentRoute === 'kesehatan-orang-stok-vaksin' ||
+            currentPath.includes('/kesehatan-orang/stok-vaksin'),
+        },
+      ],
     },
     {
       key: 'Tim Kerja Layanan Publik dan Zona Integritas',

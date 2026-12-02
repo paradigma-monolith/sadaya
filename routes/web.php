@@ -289,6 +289,9 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', [SiveraController::class, 'destroy'])->name('destroy');
     });
 
+    // Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang (Front-End Preview)
+    Route::inertia('/kesehatan-orang/stok-vaksin', 'KesehatanOrang/StokVaksin')->name('kesehatan-orang.stok-vaksin');
+
     // Pengendalian Risiko Lingkungan (PRL / KESLING - Backwards Compatibility Aliases)
     Route::prefix('prl')->name('prl.')->group(function () {
         Route::get('/', [PrlController::class, 'index'])->name('index');
