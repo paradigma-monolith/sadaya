@@ -205,6 +205,15 @@ const navSections = computed(() => {
       ],
     },
     {
+      key: 'Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan',
+      title: 'Surveilans & Penindakan',
+      fullTitle: 'Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan',
+      icon: ShieldAlert,
+      iconColor: 'text-amber-600',
+      collapsible: true,
+      items: [],
+    },
+    {
       key: 'Tim Kerja Pengawasan Faktor Risiko Kesehatan Alat Angkut dan Barang',
       title: 'Alat Angkut & Barang',
       fullTitle: 'Tim Kerja Pengawasan Faktor Risiko Kesehatan Alat Angkut dan Barang',
@@ -321,15 +330,6 @@ const navSections = computed(() => {
           active: props.currentRoute === 'sivera' || props.currentRoute === 'prl-sivera' || currentPath.includes('/sivera') || currentPath.includes('/prl/sivera'),
         },
       ],
-    },
-    {
-      key: 'Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan',
-      title: 'Surveilans & Penindakan',
-      fullTitle: 'Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan',
-      icon: ShieldAlert,
-      iconColor: 'text-amber-600',
-      collapsible: true,
-      items: [],
     },
     {
       key: 'Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang',
