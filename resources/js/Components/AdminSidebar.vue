@@ -364,7 +364,7 @@ const navSections = computed(() => {
       collapsible: true,
       items: [
         {
-          name: 'Survey Kepuasan Masyarakat',
+          name: 'Survei Kepuasan Masyarakat',
           path: '/layanan-publik/skm',
           url: getUrl('/layanan-publik/skm'),
           icon: Smile,

@@ -197,7 +197,7 @@ const breakdownCards = computed(() => {
 </script>
 
 <template>
-  <Head title="Survey Kepuasan Masyarakat (SKM) • Layanan Publik & ZI • BKK Bandung" />
+  <Head title="Survei Kepuasan Masyarakat (SKM) • Layanan Publik & ZI • BKK Bandung" />
 
   <HybridNavbar mode="inertia" currentRoute="layanan-publik-skm">
     <main class="clinical-main">
@@ -210,7 +210,7 @@ const breakdownCards = computed(() => {
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
               <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">
-                Survey Kepuasan Masyarakat (SKM)
+                Survei Kepuasan Masyarakat (SKM)
               </h1>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#002B27]/90 text-[#99DFD6] border border-[#00A99D]/35">
                 <Award class="w-3 h-3 text-sky-300" />
