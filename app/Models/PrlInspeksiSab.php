@@ -10,7 +10,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class PrlInspeksiSab extends Model
 {
-    use HasFactory, SoftDeletes, LogsActivity;
+    use HasFactory, LogsActivity, SoftDeletes;
 
     protected $table = 'prl_inspeksi_sab';
 
@@ -25,6 +25,7 @@ class PrlInspeksiSab extends Model
         'sumber_air_sab',
         'kapasitas_penampungan_sab',
         'nama_pemeriksa',
+        'ttd_pemeriksa',
         'sec_b_satu',
         'sec_b_dua',
         'sec_b_tiga',
@@ -46,6 +47,7 @@ class PrlInspeksiSab extends Model
 
     protected $casts = [
         'tanggal_inspeksi' => 'date',
+        'ttd_pemeriksa' => 'array',
         'hasil' => 'integer',
     ];
 
@@ -62,4 +64,3 @@ class PrlInspeksiSab extends Model
         return $this->belongsTo(PrlSab::class, 'prl_sab_id');
     }
 }
-

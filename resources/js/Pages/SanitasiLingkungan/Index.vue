@@ -26,6 +26,7 @@ const props = defineProps({
   filters: { type: Object, default: () => ({}) },
   wilker_options: { type: Array, default: () => [] },
   pemeriksa_options: { type: Array, default: () => [] },
+  duk_pegawai: { type: Array, default: () => [] },
   stats: { type: Object, default: () => ({}) },
   inspeksi_tpp: { type: Object, default: () => ({ data: [] }) },
   inspeksi_sab: { type: Object, default: () => ({ data: [] }) },
@@ -315,6 +316,7 @@ const deleteInspection = async (item, type) => {
         :initial-type="addInspeksiType"
         :wilker-options="wilker_options"
         :pemeriksa-options="pemeriksa_options"
+        :duk-pegawai="duk_pegawai"
         :master-tpp="master_tpp"
         :master-sab="master_sab"
         :master-hsbu="master_hsbu"
@@ -336,6 +338,7 @@ const deleteInspection = async (item, type) => {
         :open="showDetailModal"
         :item="detailItem"
         :detail-type="detailType"
+        :duk-pegawai="duk_pegawai"
         @close="closeDetail"
       />
     </main>

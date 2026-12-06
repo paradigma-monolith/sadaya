@@ -1,15 +1,37 @@
 <script setup>
+import { computed } from 'vue';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
 import { FileText, Printer, X } from 'lucide-vue-next';
-import { formatDate, getRiskBadgeClass } from '../utils';
+import { formatDate, getRiskBadgeClass, parseInspectorNames } from '../utils';
 
-defineProps({
+const props = defineProps({
   open: { type: Boolean, default: false },
   item: { type: Object, default: null },
   detailType: { type: String, default: '' },
+  dukPegawai: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['close']);
+
+const resolvedInspectors = computed(() => {
+  const item = props.item;
+  if (!item) return [];
+  const stored = Array.isArray(item.ttd_pemeriksa) ? item.ttd_pemeriksa : [];
+  if (stored.length > 0) {
+    return stored;
+  }
+  const byName = new Map(
+    (props.dukPegawai || []).map((p) => [String(p?.nama || '').trim().toLowerCase(), p])
+  );
+  return parseInspectorNames(item.nama_pemeriksa).map((nama) => {
+    const duk = byName.get(nama.toLowerCase());
+    return {
+      nama,
+      nip: duk?.nip || '',
+      ttd: null,
+    };
+  });
+});
 </script>
 
 <template>
@@ -55,6 +77,29 @@ const emit = defineEmits(['close']);
           <div>
             <span class="text-slate-400 block text-[11px]">Petugas Pemeriksa:</span>
             <span class="font-semibold text-slate-700 dark:text-slate-300">{{ item.nama_pemeriksa || '-' }}</span>
+          </div>
+        </div>
+
+        <div v-if="resolvedInspectors.length > 0" class="space-y-2">
+          <span class="font-bold text-slate-700 dark:text-slate-300 block">
+            Tanda Tangan &amp; Identitas Petugas ({{ resolvedInspectors.length }} Petugas):
+          </span>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div
+              v-for="(ins, idx) in resolvedInspectors"
+              :key="`${ins.nama}-${idx}`"
+              class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/80 p-3 text-center space-y-1.5"
+            >
+              <div class="text-[11px] font-bold text-[#005851] dark:text-[#4fd1c5]">
+                Petugas Pemeriksa {{ idx + 1 }}
+              </div>
+              <div class="h-14 flex items-center justify-center bg-white dark:bg-slate-900 rounded-lg border border-slate-200 dark:border-slate-700 px-2">
+                <img v-if="ins.ttd" :src="ins.ttd" :alt="`TTD ${ins.nama}`" class="max-h-12 object-contain" />
+                <span v-else class="text-[10px] text-slate-400 italic">TTD cetak / manual</span>
+              </div>
+              <div class="text-xs font-bold text-slate-800 dark:text-slate-100 underline">{{ ins.nama }}</div>
+              <div v-if="ins.nip" class="text-[10px] font-mono text-slate-500 dark:text-slate-400">NIP. {{ ins.nip }}</div>
+            </div>
           </div>
         </div>
 

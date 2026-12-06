@@ -18,6 +18,7 @@ use App\Models\PrlInspeksiTpp;
 use App\Models\PrlSab;
 use App\Models\PrlTpp;
 use App\Models\User;
+use App\Services\PrlDukService;
 use App\Services\SimplyDataMigrationService;
 use App\Services\SiveraService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -273,7 +274,10 @@ class PrlController extends Controller
         $masterSab = PrlSab::orderBy('nama_sab')->get(['id', 'nama_sab', 'wilker', 'penanggung_jawab', 'penanggung_jawab_no_hp', 'sumber_air', 'kapasitas_penampungan']);
         $masterHsbu = PrlHsbu::orderBy('nama_gedung')->get(['id', 'nama_gedung', 'wilker', 'penanggung_jawab', 'jml_karyawan']);
 
-        // Pemeriksa / Inspector Options
+        // Pemeriksa / Inspector Options (DUK + historical names without splitting title commas)
+        $dukService = app(PrlDukService::class);
+        $dukPegawai = $dukService->getActiveDukEmployees();
+        $dukNames = array_map(fn ($row) => $row['nama'], $dukPegawai);
         $usersList = User::orderBy('name')->pluck('name')->toArray();
         $inspList = array_merge(
             PrlInspeksiTpp::distinct()->whereNotNull('nama_pemeriksa')->pluck('nama_pemeriksa')->toArray(),
@@ -281,12 +285,9 @@ class PrlController extends Controller
             PrlInspeksiHsbu::distinct()->whereNotNull('nama_pemeriksa')->pluck('nama_pemeriksa')->toArray()
         );
         $pemeriksaAgg = [];
-        foreach (array_merge($usersList, $inspList) as $raw) {
-            foreach (preg_split('/[,|]/', (string) $raw) as $part) {
-                $trimmed = trim($part);
-                if ($trimmed !== '' && ! is_numeric($trimmed)) {
-                    $pemeriksaAgg[$trimmed] = true;
-                }
+        foreach (array_merge($dukNames, $usersList, $inspList) as $raw) {
+            foreach ($dukService->parseInspectorNames((string) $raw) as $trimmed) {
+                $pemeriksaAgg[$trimmed] = true;
             }
         }
         $pemeriksaOptions = array_keys($pemeriksaAgg);
@@ -308,6 +309,7 @@ class PrlController extends Controller
             ],
             'wilker_options' => $wilkerOptions,
             'pemeriksa_options' => $pemeriksaOptions,
+            'duk_pegawai' => $dukPegawai,
             'stats' => [
                 'total_sarana' => $totalSarana,
                 'total_inspeksi' => $totalInspeksi,
@@ -456,6 +458,7 @@ class PrlController extends Controller
             'title' => $title,
             'item' => $item,
             'kop' => SiveraService::getKopSuratBase64(),
+            'inspectors' => app(PrlDukService::class)->buildPdfInspectors($item),
         ])->setPaper('a4', 'portrait');
 
         return $pdf->stream("Inspeksi_PRL_{$type}_{$id}.pdf");
@@ -536,6 +539,7 @@ class PrlController extends Controller
     public function storeInspeksiTpp(StoreInspeksiTppRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        app(PrlDukService::class)->normalizeInspectorPayload($validated);
 
         if (empty($validated['prl_tpp_id'])) {
             $tpp = PrlTpp::firstOrCreate(
@@ -565,6 +569,7 @@ class PrlController extends Controller
     public function storeInspeksiSab(StoreInspeksiSabRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        app(PrlDukService::class)->normalizeInspectorPayload($validated);
 
         if (empty($validated['prl_sab_id'])) {
             $sab = PrlSab::firstOrCreate(
@@ -595,6 +600,7 @@ class PrlController extends Controller
     public function storeInspeksiHsbu(StoreInspeksiHsbuRequest $request): JsonResponse
     {
         $validated = $request->validated();
+        app(PrlDukService::class)->normalizeInspectorPayload($validated);
 
         if (empty($validated['prl_hsbu_id'])) {
             $hsbu = PrlHsbu::firstOrCreate(

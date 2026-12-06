@@ -3,11 +3,12 @@ import { ref, computed, watch, onUnmounted } from 'vue';
 import axios from 'axios';
 import { toast } from 'vue-sonner';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
+import SanitasiPemeriksaField from './SanitasiPemeriksaField.vue';
 import { useUnsavedGuard } from '@/composables/useUnsavedGuard';
 import { useFormDraft } from '@/composables/useFormDraft';
 import { useDebouncedFn } from '@/composables/useDebouncedFn';
 import { ClipboardCheck, Utensils, Droplets, Building2, Bug, Save, X } from 'lucide-vue-next';
-import { getRiskBadgeClass } from '../utils';
+import { formatInspectorNames, getRiskBadgeClass, syncInspectorTtdEntries } from '../utils';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -16,6 +17,7 @@ const props = defineProps({
   allowSivera: { type: Boolean, default: false },
   wilkerOptions: { type: Array, default: () => [] },
   pemeriksaOptions: { type: Array, default: () => [] },
+  dukPegawai: { type: Array, default: () => [] },
   masterTpp: { type: Array, default: () => [] },
   masterSab: { type: Array, default: () => [] },
   masterHsbu: { type: Array, default: () => [] },
@@ -37,6 +39,7 @@ const buildDefaultTpp = (defWilker, defPemeriksa) => ({
   jml_karyawan_tpp: '1-2 Pekerja',
   kapasitas_produksi_tpp: '<100 kg/bulan atau <400 porsi/bulan',
   nama_pemeriksa: defPemeriksa,
+  ttd_pemeriksa: [],
   sec_a_satu: 'Tidak',
   sec_a_dua: 'Tidak',
   sec_a_tiga: 'Tidak',
@@ -59,6 +62,7 @@ const buildDefaultSab = (defWilker, defPemeriksa) => ({
   sumber_air_sab: 'PDAM',
   kapasitas_penampungan_sab: '500',
   nama_pemeriksa: defPemeriksa,
+  ttd_pemeriksa: [],
   sec_b_satu: 'Tidak',
   sec_b_dua: 'Tidak',
   sec_b_tiga: 'Tidak',
@@ -84,6 +88,7 @@ const buildDefaultHsbu = (defWilker, defPemeriksa) => ({
   penanggung_jawab_hsbu: '',
   jml_karyawan_hsbu: '10 Pekerja',
   nama_pemeriksa: defPemeriksa,
+  ttd_pemeriksa: [],
   halaman: 90,
   konstruksi: 180,
   air_bersih: 180,
@@ -96,7 +101,11 @@ const buildDefaultHsbu = (defWilker, defPemeriksa) => ({
 });
 
 const defWilker = () => props.wilkerOptions[0] || 'Wilayah Kerja Patimban';
-const defPemeriksa = () => props.pemeriksaOptions[0] || '';
+const defPemeriksa = () => props.dukPegawai[0]?.nama || props.pemeriksaOptions[0] || '';
+const buildInitialTtdList = () => {
+  const first = defPemeriksa();
+  return first ? syncInspectorTtdEntries([], first, props.dukPegawai) : [];
+};
 
 const formTpp = ref(buildDefaultTpp(defWilker(), defPemeriksa()));
 const formSab = ref(buildDefaultSab(defWilker(), defPemeriksa()));
@@ -153,10 +162,19 @@ watch(
         hasRestoredDraft.value = false;
         formTpp.value.wilker = formTpp.value.wilker || defWilker();
         formTpp.value.nama_pemeriksa = formTpp.value.nama_pemeriksa || defPemeriksa();
+        if (!Array.isArray(formTpp.value.ttd_pemeriksa) || formTpp.value.ttd_pemeriksa.length === 0) {
+          formTpp.value.ttd_pemeriksa = buildInitialTtdList();
+        }
         formSab.value.wilker = formSab.value.wilker || defWilker();
         formSab.value.nama_pemeriksa = formSab.value.nama_pemeriksa || defPemeriksa();
+        if (!Array.isArray(formSab.value.ttd_pemeriksa) || formSab.value.ttd_pemeriksa.length === 0) {
+          formSab.value.ttd_pemeriksa = buildInitialTtdList();
+        }
         formHsbu.value.wilker = formHsbu.value.wilker || defWilker();
         formHsbu.value.nama_pemeriksa = formHsbu.value.nama_pemeriksa || defPemeriksa();
+        if (!Array.isArray(formHsbu.value.ttd_pemeriksa) || formHsbu.value.ttd_pemeriksa.length === 0) {
+          formHsbu.value.ttd_pemeriksa = buildInitialTtdList();
+        }
       }
       hasEdited.value = false;
     } else {
@@ -311,7 +329,8 @@ const submitInspeksi = async () => {
         penanggung_jawab_tpp: formTpp.value.penanggung_jawab_tpp,
         jml_karyawan_tpp: formTpp.value.jml_karyawan_tpp,
         kapasitas_produksi_tpp: formTpp.value.kapasitas_produksi_tpp,
-        nama_pemeriksa: formTpp.value.nama_pemeriksa,
+        nama_pemeriksa: formatInspectorNames(formTpp.value.ttd_pemeriksa) || formTpp.value.nama_pemeriksa,
+        ttd_pemeriksa: formTpp.value.ttd_pemeriksa || [],
         sec_a_satu: formTpp.value.sec_a_satu,
         sec_a_dua: formTpp.value.sec_a_dua,
         sec_a_tiga: formTpp.value.sec_a_tiga,
@@ -345,7 +364,8 @@ const submitInspeksi = async () => {
         penanggung_jawab_no_hp_sab: formSab.value.penanggung_jawab_no_hp_sab,
         sumber_air_sab: formSab.value.sumber_air_sab,
         kapasitas_penampungan_sab: formSab.value.kapasitas_penampungan_sab,
-        nama_pemeriksa: formSab.value.nama_pemeriksa,
+        nama_pemeriksa: formatInspectorNames(formSab.value.ttd_pemeriksa) || formSab.value.nama_pemeriksa,
+        ttd_pemeriksa: formSab.value.ttd_pemeriksa || [],
         sec_b_satu: formSab.value.sec_b_satu,
         sec_b_dua: formSab.value.sec_b_dua,
         sec_b_tiga: formSab.value.sec_b_tiga,
@@ -377,7 +397,8 @@ const submitInspeksi = async () => {
         nama_gedung: formHsbu.value.nama_gedung,
         penanggung_jawab_hsbu: formHsbu.value.penanggung_jawab_hsbu,
         jml_karyawan_hsbu: formHsbu.value.jml_karyawan_hsbu,
-        nama_pemeriksa: formHsbu.value.nama_pemeriksa,
+        nama_pemeriksa: formatInspectorNames(formHsbu.value.ttd_pemeriksa) || formHsbu.value.nama_pemeriksa,
+        ttd_pemeriksa: formHsbu.value.ttd_pemeriksa || [],
         komponen_penilaian: {
           halaman: formHsbu.value.halaman,
           konstruksi: formHsbu.value.konstruksi,
@@ -476,10 +497,6 @@ const submitInspeksi = async () => {
         </button>
       </div>
 
-      <datalist id="sanitasi-pemeriksa-list">
-        <option v-for="p in pemeriksaOptions" :key="p" :value="p" />
-      </datalist>
-
       <div class="p-6 max-h-[75vh] overflow-y-auto space-y-6">
         <div
           v-if="hasRestoredDraft"
@@ -517,7 +534,7 @@ const submitInspeksi = async () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Tempat Pengelolaan Pangan *</label>
               <input type="text" v-model="formTpp.nama_tpp" placeholder="Contoh: Kantin Dermaga 01" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
@@ -526,11 +543,14 @@ const submitInspeksi = async () => {
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Pemilik / Penanggung Jawab</label>
               <input type="text" v-model="formTpp.penanggung_jawab_tpp" placeholder="Nama pemilik/penanggung jawab" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Petugas Pemeriksa Karantina</label>
-              <input type="text" v-model="formTpp.nama_pemeriksa" list="sanitasi-pemeriksa-list" placeholder="Nama pemeriksa" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
-            </div>
           </div>
+
+          <SanitasiPemeriksaField
+            v-model="formTpp.ttd_pemeriksa"
+            :duk-pegawai="dukPegawai"
+            :pemeriksa-options="pemeriksaOptions"
+            label="Petugas Pemeriksa Karantina (DUK)"
+          />
 
           <div class="space-y-4 pt-2 border-t border-slate-200 dark:border-slate-800">
             <div class="p-4 rounded-2xl bg-amber-50/50 dark:bg-amber-950/20 border border-amber-200/60 dark:border-amber-900/40 space-y-3">
@@ -703,6 +723,13 @@ const submitInspeksi = async () => {
             </div>
           </div>
 
+          <SanitasiPemeriksaField
+            v-model="formSab.ttd_pemeriksa"
+            :duk-pegawai="dukPegawai"
+            :pemeriksa-options="pemeriksaOptions"
+            label="Petugas Pemeriksa Karantina (DUK)"
+          />
+
           <div class="p-4 rounded-2xl bg-cyan-50/50 dark:bg-cyan-950/20 border border-cyan-200/60 space-y-2">
             <h4 class="text-xs font-bold text-cyan-800 dark:text-cyan-400">Parameter Kualitas Fisik Air Bersih</h4>
             <div class="grid grid-cols-2 sm:grid-cols-4 gap-4 text-xs">
@@ -774,7 +801,7 @@ const submitInspeksi = async () => {
             </div>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-4">
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Nama Gedung / Bangunan *</label>
               <input type="text" v-model="formHsbu.nama_gedung" placeholder="Contoh: Terminal Penumpang Pelabuhan" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
@@ -783,11 +810,14 @@ const submitInspeksi = async () => {
               <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Penanggung Jawab Gedung</label>
               <input type="text" v-model="formHsbu.penanggung_jawab_hsbu" placeholder="Nama PJ" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
             </div>
-            <div>
-              <label class="block text-xs font-semibold text-slate-700 dark:text-slate-300 mb-1">Petugas Pemeriksa</label>
-              <input type="text" v-model="formHsbu.nama_pemeriksa" list="sanitasi-pemeriksa-list" placeholder="Nama petugas" class="w-full px-3 py-2 text-xs rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800" />
-            </div>
           </div>
+
+          <SanitasiPemeriksaField
+            v-model="formHsbu.ttd_pemeriksa"
+            :duk-pegawai="dukPegawai"
+            :pemeriksa-options="pemeriksaOptions"
+            label="Petugas Pemeriksa Karantina (DUK)"
+          />
 
           <div class="p-4 rounded-2xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200 dark:border-slate-700 space-y-3">
             <div class="flex items-center justify-between">

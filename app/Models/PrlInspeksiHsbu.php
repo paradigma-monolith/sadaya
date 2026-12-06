@@ -10,7 +10,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class PrlInspeksiHsbu extends Model
 {
-    use HasFactory, SoftDeletes, LogsActivity;
+    use HasFactory, LogsActivity, SoftDeletes;
 
     protected $table = 'prl_inspeksi_hsbu';
 
@@ -23,6 +23,7 @@ class PrlInspeksiHsbu extends Model
         'penanggung_jawab_hsbu',
         'jml_karyawan_hsbu',
         'nama_pemeriksa',
+        'ttd_pemeriksa',
         'komponen_penilaian',
         'total',
         'tingkat_risiko',
@@ -32,6 +33,7 @@ class PrlInspeksiHsbu extends Model
 
     protected $casts = [
         'tanggal_inspeksi' => 'date',
+        'ttd_pemeriksa' => 'array',
         'komponen_penilaian' => 'array',
         'total' => 'float',
     ];
@@ -49,4 +51,3 @@ class PrlInspeksiHsbu extends Model
         return $this->belongsTo(PrlHsbu::class, 'prl_hsbu_id');
     }
 }
-

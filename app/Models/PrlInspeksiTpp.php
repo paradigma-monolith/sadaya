@@ -10,7 +10,7 @@ use Spatie\Activitylog\Traits\LogsActivity;
 
 class PrlInspeksiTpp extends Model
 {
-    use HasFactory, SoftDeletes, LogsActivity;
+    use HasFactory, LogsActivity, SoftDeletes;
 
     protected $table = 'prl_inspeksi_tpp';
 
@@ -24,6 +24,7 @@ class PrlInspeksiTpp extends Model
         'jml_karyawan_tpp',
         'kapasitas_produksi_tpp',
         'nama_pemeriksa',
+        'ttd_pemeriksa',
         'sec_a_satu',
         'sec_a_dua',
         'sec_a_tiga',
@@ -45,6 +46,7 @@ class PrlInspeksiTpp extends Model
 
     protected $casts = [
         'tanggal_inspeksi' => 'date',
+        'ttd_pemeriksa' => 'array',
         'sec_a_skor' => 'integer',
         'sec_b_skor' => 'integer',
         'sec_c_skor' => 'integer',
@@ -65,4 +67,3 @@ class PrlInspeksiTpp extends Model
         return $this->belongsTo(PrlTpp::class, 'prl_tpp_id');
     }
 }
-

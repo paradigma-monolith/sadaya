@@ -68,7 +68,23 @@
     .badge-danger { background-color: #ef4444; }
     .footer-table {
       width: 100%;
-      margin-top: 30px;
+      margin-top: 24px;
+      border-collapse: collapse;
+    }
+    .signature-cell {
+      width: 50%;
+      text-align: center;
+      vertical-align: top;
+      padding: 8px 10px 14px 10px;
+    }
+    .sig-img-wrap {
+      height: 54px;
+      margin: 4px auto;
+      text-align: center;
+    }
+    .sig-img-wrap img {
+      max-height: 50px;
+      max-width: 165px;
     }
   </style>
 </head>
@@ -186,18 +202,65 @@
   </div>
   @endif
 
+  @php
+    $resolvedInspectors = !empty($inspectors) && is_array($inspectors)
+      ? array_values($inspectors)
+      : app(\App\Services\PrlDukService::class)->buildPdfInspectors($item);
+    $inspectorChunks = array_chunk($resolvedInspectors, 2);
+    $placeDate = 'Ditetapkan di: ' . ($item->wilker ?: 'Bandung') . ' • Tanggal: ' . ($item->tanggal_inspeksi ? $item->tanggal_inspeksi->translatedFormat('d F Y') : date('d F Y'));
+  @endphp
+
   <table class="footer-table">
-    <tr>
-      <td style="width: 50%;"></td>
-      <td style="width: 50%; text-align: center;">
-        <div>Ditetapkan di: {{ $item->wilker ?: 'Bandung' }}</div>
-        <div>Tanggal: {{ $item->tanggal_inspeksi ? $item->tanggal_inspeksi->translatedFormat('d F Y') : date('d F Y') }}</div>
-        <div style="margin-top: 10px; font-weight: bold;">Petugas Pemeriksa Sanitasi,</div>
-        <div style="height: 50px;"></div>
-        <div style="font-weight: bold; text-decoration: underline;">{{ $item->nama_pemeriksa ?: 'Petugas BKK Kelas I Bandung' }}</div>
-        <div style="font-size: 9px; color: #64748b;">Balai Kekarantinaan Kesehatan Kelas I Bandung</div>
-      </td>
-    </tr>
+    @if(count($resolvedInspectors) === 1)
+      @php $single = $resolvedInspectors[0]; @endphp
+      <tr>
+        <td style="width: 50%;"></td>
+        <td class="signature-cell">
+          <div>Ditetapkan di: {{ $item->wilker ?: 'Bandung' }}</div>
+          <div>Tanggal: {{ $item->tanggal_inspeksi ? $item->tanggal_inspeksi->translatedFormat('d F Y') : date('d F Y') }}</div>
+          <div style="margin-top: 10px; font-weight: bold;">Petugas Pemeriksa Sanitasi,</div>
+          <div class="sig-img-wrap">
+            @if(!empty($single['ttd']))
+              <img src="{{ $single['ttd'] }}" alt="TTD {{ $single['nama'] }}">
+            @endif
+          </div>
+          <div style="font-weight: bold; text-decoration: underline;">{{ $single['nama'] ?: 'Petugas BKK Kelas I Bandung' }}</div>
+          @if(!empty($single['nip']))
+            <div style="font-size: 9px; color: #334155;">NIP. {{ $single['nip'] }}</div>
+          @endif
+          <div style="font-size: 9px; color: #64748b;">Balai Kekarantinaan Kesehatan Kelas I Bandung</div>
+        </td>
+      </tr>
+    @else
+      <tr>
+        <td colspan="2" style="text-align: center; padding-bottom: 10px; font-size: 10.5px;">
+          {{ $placeDate }}
+        </td>
+      </tr>
+      @foreach($inspectorChunks as $chunkIdx => $pair)
+        <tr>
+          @foreach($pair as $posIdx => $ins)
+            @php $globalNo = ($chunkIdx * 2) + $posIdx + 1; @endphp
+            <td class="signature-cell">
+              <div style="font-weight: bold;">Petugas Pemeriksa Sanitasi {{ $globalNo }},</div>
+              <div class="sig-img-wrap">
+                @if(!empty($ins['ttd']))
+                  <img src="{{ $ins['ttd'] }}" alt="TTD {{ $ins['nama'] }}">
+                @endif
+              </div>
+              <div style="font-weight: bold; text-decoration: underline;">{{ $ins['nama'] }}</div>
+              @if(!empty($ins['nip']))
+                <div style="font-size: 9px; color: #334155;">NIP. {{ $ins['nip'] }}</div>
+              @endif
+              <div style="font-size: 9px; color: #64748b;">Balai Kekarantinaan Kesehatan Kelas I Bandung</div>
+            </td>
+          @endforeach
+          @if(count($pair) === 1)
+            <td style="width: 50%;"></td>
+          @endif
+        </tr>
+      @endforeach
+    @endif
   </table>
 
 </body>
