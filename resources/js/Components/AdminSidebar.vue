@@ -383,6 +383,16 @@ const navSections = computed(() => {
             props.currentRoute === 'layanan-publik-ipak' ||
             currentPath.includes('/layanan-publik/ipak'),
         },
+        {
+          name: 'Pemeriksaan BERHIAS',
+          path: '/layanan-publik/berhias',
+          url: getUrl('/layanan-publik/berhias'),
+          icon: ClipboardCheck,
+          iconColor: 'text-teal-600',
+          active:
+            props.currentRoute === 'layanan-publik-berhias' ||
+            currentPath.includes('/layanan-publik/berhias'),
+        },
       ],
     },
     {

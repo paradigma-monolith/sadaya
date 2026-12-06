@@ -1,0 +1,222 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\BerhiasInspection;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
+use Inertia\Testing\AssertableInertia as Assert;
+use Tests\TestCase;
+
+class BerhiasInspectionTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_guest_is_redirected_from_berhias_page(): void
+    {
+        $this->get('/layanan-publik/berhias')->assertRedirect('/login');
+    }
+
+    public function test_authenticated_user_can_view_berhias_page(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get('/layanan-publik/berhias')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('LayananPublik/Berhias/Index')
+                ->has('berhias.criteria', 10)
+                ->has('berhias.summary')
+                ->has('berhias.inspections')
+            );
+    }
+
+    public function test_store_computes_automatic_recap_saves_follow_ups_and_uploads_photos(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create(['name' => 'Rina Kartika']);
+
+        $checklist = collect(range(1, 10))->map(function (int $no) {
+            if ($no === 9) {
+                return ['no' => $no, 'skor' => '1', 'catatan' => 'Kabel printer perlu dirapikan'];
+            }
+            if ($no === 10) {
+                return ['no' => $no, 'skor' => 'TB', 'catatan' => 'Tidak ada panel listrik utama di ruang tunggu ini'];
+            }
+
+            return ['no' => $no, 'skor' => '2', 'catatan' => ''];
+        })->all();
+
+        $followUps = [
+            [
+                'kriteria_area' => '9. Peralatan dan fasilitas kantor',
+                'tindakan_perbaikan' => 'Pasang cable tray di meja layanan 2',
+                'penanggung_jawab' => 'Subbag Umum',
+                'target_tanggal' => '2026-12-15',
+                'status' => 'Dalam proses',
+                'tanggal_selesai' => null,
+            ],
+        ];
+
+        $response = $this->actingAs($user)->post('/layanan-publik/berhias', [
+            'nama_instansi' => 'BKK Kelas I Bandung',
+            'gedung_area' => 'Gedung Pelayanan Terpadu Lt. 1',
+            'tanggal_pemeriksaan' => '2026-12-06',
+            'pukul_pemeriksaan' => '09:30',
+            'nama_pemeriksa' => 'Rina Kartika',
+            'jabatan_pemeriksa' => 'Tim Kerja Layanan Publik & ZI',
+            'periode_triwulan' => 'Triwulan IV 2026',
+            'pemeriksaan_ke' => 1,
+            'checklist' => json_encode($checklist),
+            'follow_ups' => json_encode($followUps),
+            'catatan_pemeriksa' => 'Kondisi ruang pelayanan umum rapi dan bersih.',
+            'dokumentasi_terlampir' => 'Ya',
+            'temuan_keselamatan' => 'Tidak ada',
+            'nama_koordinator' => 'Dedi Kurniawan',
+            'ttd_pemeriksa_tanggal' => '2026-12-06',
+            'ttd_koordinator_tanggal' => '2026-12-06',
+            'foto_dokumentasi' => [
+                UploadedFile::fake()->image('area-pelayanan.jpg', 800, 600),
+            ],
+        ]);
+
+        $response->assertRedirect('/layanan-publik/berhias');
+
+        $record = BerhiasInspection::first();
+        $this->assertNotNull($record);
+        $this->assertStringStartsWith('BRH-', $record->registration_no);
+        $this->assertSame(9, $record->kriteria_berlaku);
+        $this->assertSame(17, $record->skor_diperoleh);
+        $this->assertSame(18, $record->skor_maksimum);
+        $this->assertEquals(94.44, (float) $record->nilai_persen);
+        $this->assertTrue((bool) $record->target_tercapai);
+        $this->assertCount(1, $record->follow_ups);
+        $this->assertCount(1, $record->foto_dokumentasi);
+        Storage::disk('public')->assertExists($record->foto_dokumentasi[0]['path']);
+    }
+
+    public function test_store_rejects_tb_score_without_reason_in_catatan(): void
+    {
+        $user = User::factory()->create();
+
+        $checklist = collect(range(1, 10))->map(fn (int $no) => [
+            'no' => $no,
+            'skor' => $no === 6 ? 'TB' : '2',
+            'catatan' => '',
+        ])->all();
+
+        $this->actingAs($user)
+            ->post('/layanan-publik/berhias', [
+                'nama_instansi' => 'BKK Kelas I Bandung',
+                'gedung_area' => 'Wilker Cirebon',
+                'tanggal_pemeriksaan' => '2026-12-06',
+                'pukul_pemeriksaan' => '10:00',
+                'nama_pemeriksa' => 'Petugas A',
+                'periode_triwulan' => 'Triwulan IV 2026',
+                'pemeriksaan_ke' => 1,
+                'checklist' => json_encode($checklist),
+            ])
+            ->assertSessionHasErrors('checklist');
+
+        $this->assertSame(0, BerhiasInspection::count());
+    }
+
+    public function test_user_can_update_follow_up_status_stream_pdf_export_xlsx_and_delete(): void
+    {
+        $user = User::factory()->create();
+
+        $inspection = BerhiasInspection::create([
+            'registration_no' => 'BRH-20261206-TEST',
+            'nama_instansi' => 'BKK Kelas I Bandung',
+            'gedung_area' => 'Wilker Bandara Kertajati',
+            'tanggal_pemeriksaan' => '2026-12-06',
+            'pukul_pemeriksaan' => '08:15',
+            'nama_pemeriksa' => 'Ahmad Fauzi',
+            'jabatan_pemeriksa' => 'Sanitarian',
+            'periode_triwulan' => 'Triwulan IV 2026',
+            'pemeriksaan_ke' => 2,
+            'checklist' => collect(range(1, 10))->map(fn (int $no) => [
+                'no' => $no,
+                'aspek' => BerhiasInspection::CRITERIA[$no]['aspek'],
+                'indikator' => BerhiasInspection::CRITERIA[$no]['indikator'],
+                'skor' => $no === 4 ? '0' : '2',
+                'catatan' => $no === 4 ? 'Tempat sampah penuh' : '',
+            ])->values()->all(),
+            'kriteria_berlaku' => 10,
+            'skor_diperoleh' => 18,
+            'skor_maksimum' => 20,
+            'nilai_persen' => 90.00,
+            'target_tercapai' => true,
+            'follow_ups' => [
+                [
+                    'kriteria_area' => '4. Tempat sampah',
+                    'tindakan_perbaikan' => 'Pengosongan rutin 2x sehari',
+                    'penanggung_jawab' => 'CS Lantai 1',
+                    'target_tanggal' => '2026-12-07',
+                    'status' => 'Belum ditindaklanjuti',
+                    'tanggal_selesai' => null,
+                ],
+            ],
+            'dokumentasi_terlampir' => 'Tidak',
+            'temuan_keselamatan' => 'Tidak ada',
+            'created_by' => $user->id,
+        ]);
+
+        // Quick follow-up status update (index mode)
+        $this->actingAs($user)
+            ->patch("/layanan-publik/berhias/{$inspection->id}/follow-up", [
+                'index' => 0,
+                'status' => 'Selesai',
+                'tanggal_selesai' => '2026-12-06',
+            ])
+            ->assertRedirect('/layanan-publik/berhias');
+
+        $this->assertSame('Selesai', $inspection->fresh()->follow_ups[0]['status']);
+
+        // Full update with retained_photos & score change
+        $updatedChecklist = $inspection->checklist;
+        $updatedChecklist[3]['skor'] = '2';
+        $this->actingAs($user)
+            ->put("/layanan-publik/berhias/{$inspection->id}", [
+                'nama_instansi' => 'BKK Kelas I Bandung',
+                'gedung_area' => 'Wilker Bandara Kertajati Lt. 2',
+                'tanggal_pemeriksaan' => '2026-12-06',
+                'pukul_pemeriksaan' => '08:30',
+                'nama_pemeriksa' => 'Ahmad Fauzi',
+                'periode_triwulan' => 'Triwulan IV 2026',
+                'pemeriksaan_ke' => 2,
+                'checklist' => json_encode($updatedChecklist),
+                'follow_ups' => json_encode($inspection->fresh()->follow_ups),
+                'retained_photos' => json_encode([]),
+            ])
+            ->assertRedirect('/layanan-publik/berhias');
+
+        $this->assertEquals(100.0, (float) $inspection->fresh()->nilai_persen);
+        $this->assertSame('Wilker Bandara Kertajati Lt. 2', $inspection->fresh()->gedung_area);
+
+        // PDF stream
+        $pdfRes = $this->actingAs($user)->get("/layanan-publik/berhias/{$inspection->id}/pdf");
+        $pdfRes->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
+
+        // Excel export
+        $xlsxRes = $this->actingAs($user)->get('/layanan-publik/berhias/export');
+        $xlsxRes->assertStatus(200);
+        $this->assertStringContainsString(
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            (string) $xlsxRes->headers->get('Content-Type')
+        );
+        $this->assertStringStartsWith('PK', $xlsxRes->streamedContent());
+
+        // Soft delete
+        $this->actingAs($user)
+            ->delete("/layanan-publik/berhias/{$inspection->id}")
+            ->assertRedirect('/layanan-publik/berhias');
+
+        $this->assertSoftDeleted('berhias_inspections', ['id' => $inspection->id]);
+    }
+}

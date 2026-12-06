@@ -4,6 +4,7 @@ use App\Http\Controllers\ActivityLogController;
 use App\Http\Controllers\AircraftInspectionController;
 use App\Http\Controllers\Auth\AuthController;
 use App\Http\Controllers\Auth\PasswordResetController;
+use App\Http\Controllers\BerhiasInspectionController;
 use App\Http\Controllers\ChatController;
 use App\Http\Controllers\DataMigrationController;
 use App\Http\Controllers\ExportController;
@@ -303,6 +304,16 @@ Route::middleware('auth')->group(function () {
     Route::prefix('layanan-publik/ipak')->name('layanan-publik.ipak.')->group(function () {
         Route::get('/', [SurveyIpakController::class, 'index'])->name('index');
         Route::get('/export', [SurveyIpakController::class, 'export'])->name('export');
+    });
+
+    Route::prefix('layanan-publik/berhias')->name('layanan-publik.berhias.')->group(function () {
+        Route::get('/', [BerhiasInspectionController::class, 'index'])->name('index');
+        Route::post('/', [BerhiasInspectionController::class, 'store'])->name('store');
+        Route::put('/{id}', [BerhiasInspectionController::class, 'update'])->name('update');
+        Route::patch('/{id}/follow-up', [BerhiasInspectionController::class, 'updateFollowUp'])->name('follow-up');
+        Route::delete('/{id}', [BerhiasInspectionController::class, 'destroy'])->name('destroy');
+        Route::get('/export', [BerhiasInspectionController::class, 'export'])->name('export');
+        Route::get('/{id}/pdf', [BerhiasInspectionController::class, 'pdf'])->name('pdf');
     });
 
     // Pengendalian Risiko Lingkungan (PRL / KESLING - Backwards Compatibility Aliases)
