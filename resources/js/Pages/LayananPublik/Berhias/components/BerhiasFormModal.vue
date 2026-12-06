@@ -331,20 +331,47 @@ const submitForm = () => {
     :title="editingItem ? `Edit Pemeriksaan BERHIAS (${editingItem.registration_no})` : 'Formulir Pemeriksaan Kebersihan & Kerapian Kantor BERHIAS'"
     description="Instrumen pemeriksaan, penilaian 10 kriteria, dokumentasi foto, pengesahan digital, dan pemantauan tindak lanjut."
     max-width="max-w-5xl"
+    content-class="z-50"
     :close-on-outside="false"
     @close="emit('close')"
   >
-    <div class="space-y-5">
+    <div class="bg-white dark:bg-[#0D1419] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl">
+      <div class="px-5 py-3.5 bg-gradient-to-r from-[#004640] to-[#005851] text-white flex items-center justify-between gap-3 shrink-0 border-b border-[#00A99D]/30">
+        <div class="flex items-center gap-2.5 min-w-0">
+          <div class="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+            <ClipboardCheck class="w-4 h-4 text-[#99DFD6]" />
+          </div>
+          <div class="min-w-0">
+            <h2 class="text-sm font-bold tracking-tight truncate">
+              {{ editingItem ? `Edit Pemeriksaan BERHIAS (${editingItem.registration_no})` : 'Formulir Pemeriksaan Kebersihan & Kerapian Kantor BERHIAS' }}
+            </h2>
+            <p class="text-[11px] text-emerald-100/90 truncate">
+              Instrumen pemeriksaan 10 kriteria, penilaian otomatis (target minimal 90%), dokumentasi &amp; tindak lanjut
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          aria-label="Tutup formulir pemeriksaan BERHIAS"
+          title="Tutup"
+          class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0 cursor-pointer"
+          @click="emit('close')"
+        >
+          <X class="w-4 h-4" />
+        </button>
+      </div>
+
+      <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-5 bg-white dark:bg-[#0D1419]">
       <div
         v-if="clientError || Object.keys(serverErrors).length > 0"
-        class="rounded-xl border border-rose-300 dark:border-rose-700/80 bg-rose-50 dark:bg-rose-950/50 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2"
+        class="rounded-xl border border-rose-300 dark:border-rose-700/80 bg-rose-50 dark:bg-rose-950/80 px-3.5 py-2.5 text-xs text-rose-800 dark:text-rose-200 flex items-start gap-2"
       >
         <AlertTriangle class="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
         <div>{{ clientError }}</div>
       </div>
 
       <!-- SECTION A -->
-      <section class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 p-4 space-y-3">
+      <section class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111820] p-4 space-y-3">
         <div class="flex items-center gap-2 border-b border-slate-200 dark:border-slate-700/70 pb-2">
           <ClipboardCheck class="w-4 h-4 text-[#00A99D]" />
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
@@ -526,7 +553,7 @@ const submitForm = () => {
       </section>
 
       <!-- SECTION C -->
-      <section class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 p-4">
+      <section class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111820] p-4">
         <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
           <h3 class="text-xs font-bold uppercase tracking-wider text-slate-800 dark:text-slate-100">
             C. Rekapitulasi Nilai Otomatis
@@ -599,7 +626,7 @@ const submitForm = () => {
           <div
             v-for="(fu, idx) in form.follow_ups"
             :key="idx"
-            class="rounded-lg border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-900/50 p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
+            class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111820] p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 items-end"
           >
             <div class="md:col-span-3">
               <label class="block text-[10px] font-semibold text-slate-500 dark:text-slate-400 mb-1">Kriteria / area &amp; temuan</label>
@@ -706,7 +733,7 @@ const submitForm = () => {
           </div>
         </div>
 
-        <div class="rounded-lg border border-dashed border-slate-300 dark:border-slate-600 p-3 bg-slate-50/70 dark:bg-slate-900/40 space-y-2.5">
+        <div class="rounded-lg border border-dashed border-slate-300 dark:border-slate-600 p-3 bg-slate-50 dark:bg-[#111820] space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <div class="flex items-center gap-2 text-xs font-semibold text-slate-700 dark:text-slate-200">
               <Camera class="w-4 h-4 text-[#00A99D]" />
@@ -775,7 +802,7 @@ const submitForm = () => {
         </div>
 
         <div class="grid grid-cols-1 lg:grid-cols-3 gap-3">
-          <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-slate-50/50 dark:bg-slate-900/40">
+          <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-slate-50 dark:bg-[#111820]">
             <div class="text-[11px] font-bold text-slate-700 dark:text-slate-200">1. Pemeriksa</div>
             <input
               v-model="form.ttd_pemeriksa_nama"
@@ -791,7 +818,7 @@ const submitForm = () => {
             <SignatureCanvasBox v-model="form.ttd_pemeriksa_data" label="TTD Pemeriksa" />
           </div>
 
-          <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-slate-50/50 dark:bg-slate-900/40">
+          <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-slate-50 dark:bg-[#111820]">
             <div class="text-[11px] font-bold text-slate-700 dark:text-slate-200">2. Koordinator / Penanggung Jawab Area</div>
             <input
               v-model="form.nama_koordinator"
@@ -807,7 +834,7 @@ const submitForm = () => {
             <SignatureCanvasBox v-model="form.ttd_koordinator_data" label="TTD Koordinator Area" />
           </div>
 
-          <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-slate-50/50 dark:bg-slate-900/40">
+          <div class="rounded-lg border border-slate-200 dark:border-slate-700 p-3 space-y-2 bg-slate-50 dark:bg-[#111820]">
             <div class="text-[11px] font-bold text-slate-700 dark:text-slate-200">3. Mengetahui Atasan (bila diperlukan)</div>
             <input
               v-model="form.nama_atasan"
@@ -824,18 +851,17 @@ const submitForm = () => {
           </div>
         </div>
 
-        <div class="rounded-lg bg-slate-100 dark:bg-slate-800/70 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
+        <div class="rounded-lg bg-slate-100 dark:bg-slate-800 px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">
           <strong>G. Pengingat Tindak Lanjut:</strong>
           Pemeriksaan berkala dilakukan minimal 1x per triwulan. Bila ada skor 0 atau 1, temuan dicatat pada Rencana Tindak Lanjut dan dipantau hingga selesai; apabila ditemukan kondisi tidak aman, segera koordinasikan ke koordinator atau unit pemeliharaan.
         </div>
       </section>
-    </div>
+      </div>
 
-    <template #footer>
-      <div class="flex flex-wrap items-center justify-end gap-2">
+      <div class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111820] flex flex-wrap items-center justify-end gap-2 shrink-0">
         <button
           type="button"
-          class="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          class="px-3.5 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0D1419] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
           @click="emit('close')"
         >
           Batal
@@ -850,6 +876,6 @@ const submitForm = () => {
           <span>{{ isSubmitting ? 'Menyimpan...' : (editingItem ? 'Simpan Perubahan' : 'Simpan Pemeriksaan BERHIAS') }}</span>
         </button>
       </div>
-    </template>
+    </div>
   </ClinicalModal>
 </template>
