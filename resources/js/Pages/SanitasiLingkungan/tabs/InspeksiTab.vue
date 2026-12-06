@@ -11,6 +11,7 @@ import {
   RotateCcw,
   Plus,
   Eye,
+  Edit3,
   Printer,
   Trash2,
 } from 'lucide-vue-next';
@@ -40,6 +41,7 @@ const emit = defineEmits([
   'open-add-inspeksi',
   'open-add-sarana',
   'open-detail',
+  'edit-inspection',
   'delete-inspection',
 ]);
 
@@ -294,6 +296,16 @@ const hasActiveFilters = computed(() => Boolean(props.search || props.selectedWi
               <Eye class="w-3.5 h-3.5" />
               <span>Detail</span>
             </button>
+            <button
+              type="button"
+              @click="emit('edit-inspection', item, type)"
+              class="px-2.5 py-1 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 inline-flex items-center gap-1 text-[11px] font-semibold cursor-pointer"
+              aria-label="Edit catatan inspeksi"
+              title="Edit Catatan Inspeksi"
+            >
+              <Edit3 class="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </button>
             <a
               :href="`/prl/inspeksi/${type}/${item.id}/pdf`"
               target="_blank"
@@ -360,6 +372,15 @@ const hasActiveFilters = computed(() => Boolean(props.search || props.selectedWi
                     title="Lihat Rincian Inspeksi"
                   >
                     <Eye class="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    @click="emit('edit-inspection', item, type)"
+                    class="p-1.5 rounded-lg border border-slate-200 dark:border-slate-700 hover:bg-amber-50 dark:hover:bg-amber-950/60 text-amber-600 dark:text-amber-400 transition cursor-pointer"
+                    aria-label="Edit catatan inspeksi"
+                    title="Edit Catatan Inspeksi"
+                  >
+                    <Edit3 class="w-3.5 h-3.5" />
                   </button>
                   <a
                     :href="`/prl/inspeksi/${type}/${item.id}/pdf`"

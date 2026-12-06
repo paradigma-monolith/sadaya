@@ -82,6 +82,7 @@ const addSaranaType = ref('tpp');
 
 const showAddInspeksiModal = ref(false);
 const addInspeksiType = ref('tpp');
+const editingInspeksi = ref(null);
 
 const applyFilter = (targetTab = currentTab.value) => {
   router.get('/sanitasi-lingkungan', {
@@ -147,6 +148,13 @@ const changePerPage = (type, val) => {
 };
 
 const openAddInspeksi = (type = null) => {
+  editingInspeksi.value = null;
+  addInspeksiType.value = type || currentTab.value || 'tpp';
+  showAddInspeksiModal.value = true;
+};
+
+const openEditInspeksi = (item, type) => {
+  editingInspeksi.value = item;
   addInspeksiType.value = type || currentTab.value || 'tpp';
   showAddInspeksiModal.value = true;
 };
@@ -306,6 +314,7 @@ const deleteInspection = async (item, type) => {
         @open-add-inspeksi="openAddInspeksi"
         @open-add-sarana="openAddSarana"
         @open-detail="openDetail"
+        @edit-inspection="openEditInspeksi"
         @delete-inspection="deleteInspection"
       />
 
@@ -314,14 +323,15 @@ const deleteInspection = async (item, type) => {
         v-if="showAddInspeksiModal"
         :open="showAddInspeksiModal"
         :initial-type="addInspeksiType"
+        :editing-item="editingInspeksi"
         :wilker-options="wilker_options"
         :pemeriksa-options="pemeriksa_options"
         :duk-pegawai="duk_pegawai"
         :master-tpp="master_tpp"
         :master-sab="master_sab"
         :master-hsbu="master_hsbu"
-        @close="showAddInspeksiModal = false"
-        @saved="router.reload()"
+        @close="showAddInspeksiModal = false; editingInspeksi = null"
+        @saved="editingInspeksi = null; router.reload()"
       />
 
       <AddSaranaModal

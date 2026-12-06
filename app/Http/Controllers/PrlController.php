@@ -538,6 +538,96 @@ class PrlController extends Controller
      */
     public function storeInspeksiTpp(StoreInspeksiTppRequest $request): JsonResponse
     {
+        $validated = $this->prepareTppPayload($request);
+        $inspeksi = PrlInspeksiTpp::create($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data Inspeksi Higiene Sanitasi TPP berhasil disimpan.',
+            'data' => $inspeksi,
+        ]);
+    }
+
+    /**
+     * Update an existing Inspeksi TPP record.
+     */
+    public function updateInspeksiTpp(StoreInspeksiTppRequest $request, int $id): JsonResponse
+    {
+        $inspeksi = PrlInspeksiTpp::findOrFail($id);
+        $validated = $this->prepareTppPayload($request);
+        $inspeksi->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data Inspeksi Higiene Sanitasi TPP berhasil diperbarui.',
+            'data' => $inspeksi->fresh(),
+        ]);
+    }
+
+    /**
+     * Store new Inspeksi SAB record.
+     */
+    public function storeInspeksiSab(StoreInspeksiSabRequest $request): JsonResponse
+    {
+        $validated = $this->prepareSabPayload($request);
+        $inspeksi = PrlInspeksiSab::create($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data Inspeksi Kualitas Sanitasi SAB berhasil disimpan.',
+            'data' => $inspeksi,
+        ]);
+    }
+
+    /**
+     * Update an existing Inspeksi SAB record.
+     */
+    public function updateInspeksiSab(StoreInspeksiSabRequest $request, int $id): JsonResponse
+    {
+        $inspeksi = PrlInspeksiSab::findOrFail($id);
+        $validated = $this->prepareSabPayload($request);
+        $inspeksi->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data Inspeksi Kualitas Sanitasi SAB berhasil diperbarui.',
+            'data' => $inspeksi->fresh(),
+        ]);
+    }
+
+    /**
+     * Store new Inspeksi HSBU record.
+     */
+    public function storeInspeksiHsbu(StoreInspeksiHsbuRequest $request): JsonResponse
+    {
+        $validated = $this->prepareHsbuPayload($request);
+        $inspeksi = PrlInspeksiHsbu::create($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data Inspeksi Higiene Sanitasi Gedung HSBU berhasil disimpan.',
+            'data' => $inspeksi,
+        ]);
+    }
+
+    /**
+     * Update an existing Inspeksi HSBU record.
+     */
+    public function updateInspeksiHsbu(StoreInspeksiHsbuRequest $request, int $id): JsonResponse
+    {
+        $inspeksi = PrlInspeksiHsbu::findOrFail($id);
+        $validated = $this->prepareHsbuPayload($request);
+        $inspeksi->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Data Inspeksi Higiene Sanitasi Gedung HSBU berhasil diperbarui.',
+            'data' => $inspeksi->fresh(),
+        ]);
+    }
+
+    protected function prepareTppPayload(StoreInspeksiTppRequest $request): array
+    {
         $validated = $request->validated();
         app(PrlDukService::class)->normalizeInspectorPayload($validated);
 
@@ -554,19 +644,10 @@ class PrlController extends Controller
             $validated['prl_tpp_id'] = $tpp->id;
         }
 
-        $inspeksi = PrlInspeksiTpp::create($validated);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Data Inspeksi Higiene Sanitasi TPP berhasil disimpan.',
-            'data' => $inspeksi,
-        ]);
+        return $validated;
     }
 
-    /**
-     * Store new Inspeksi SAB record.
-     */
-    public function storeInspeksiSab(StoreInspeksiSabRequest $request): JsonResponse
+    protected function prepareSabPayload(StoreInspeksiSabRequest $request): array
     {
         $validated = $request->validated();
         app(PrlDukService::class)->normalizeInspectorPayload($validated);
@@ -585,19 +666,10 @@ class PrlController extends Controller
             $validated['prl_sab_id'] = $sab->id;
         }
 
-        $inspeksi = PrlInspeksiSab::create($validated);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Data Inspeksi Kualitas Sanitasi SAB berhasil disimpan.',
-            'data' => $inspeksi,
-        ]);
+        return $validated;
     }
 
-    /**
-     * Store new Inspeksi HSBU record.
-     */
-    public function storeInspeksiHsbu(StoreInspeksiHsbuRequest $request): JsonResponse
+    protected function prepareHsbuPayload(StoreInspeksiHsbuRequest $request): array
     {
         $validated = $request->validated();
         app(PrlDukService::class)->normalizeInspectorPayload($validated);
@@ -614,13 +686,7 @@ class PrlController extends Controller
             $validated['prl_hsbu_id'] = $hsbu->id;
         }
 
-        $inspeksi = PrlInspeksiHsbu::create($validated);
-
-        return response()->json([
-            'success' => true,
-            'message' => 'Data Inspeksi Higiene Sanitasi Gedung HSBU berhasil disimpan.',
-            'data' => $inspeksi,
-        ]);
+        return $validated;
     }
 
     public function tppTab(Request $request): Response

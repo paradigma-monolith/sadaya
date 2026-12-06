@@ -8,11 +8,12 @@ import { useUnsavedGuard } from '@/composables/useUnsavedGuard';
 import { useFormDraft } from '@/composables/useFormDraft';
 import { useDebouncedFn } from '@/composables/useDebouncedFn';
 import { ClipboardCheck, Utensils, Droplets, Building2, Bug, Save, X } from 'lucide-vue-next';
-import { formatInspectorNames, getRiskBadgeClass, syncInspectorTtdEntries } from '../utils';
+import { formatInspectorNames, getRiskBadgeClass, parseInspectorNames, syncInspectorTtdEntries } from '../utils';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
   initialType: { type: String, default: 'tpp' },
+  editingItem: { type: Object, default: null },
   apiPrefix: { type: String, default: '/sanitasi-lingkungan' },
   allowSivera: { type: Boolean, default: false },
   wilkerOptions: { type: Array, default: () => [] },
@@ -137,10 +138,109 @@ const discardDraft = () => {
   formHsbu.value = buildDefaultHsbu(defWilker(), defPemeriksa());
 };
 
+const buildInspectorsFromItem = (item) => {
+  if (!item) return buildInitialTtdList();
+  const stored = Array.isArray(item.ttd_pemeriksa) ? item.ttd_pemeriksa : [];
+  if (stored.length > 0) {
+    return stored.map((entry) => ({
+      id_data_pegawai: entry.id_data_pegawai ?? null,
+      nama: entry.nama || '',
+      nip: entry.nip || '',
+      ttd: entry.ttd || '',
+    }));
+  }
+  let entries = [];
+  for (const name of parseInspectorNames(item.nama_pemeriksa)) {
+    entries = syncInspectorTtdEntries(entries, name, props.dukPegawai);
+  }
+  return entries;
+};
+
+const hydrateEditingForm = (item, type) => {
+  const dateOnly = item?.tanggal_inspeksi ? String(item.tanggal_inspeksi).slice(0, 10) : todayStr;
+  const inspectors = buildInspectorsFromItem(item);
+
+  if (type === 'tpp') {
+    formTpp.value = {
+      ...buildDefaultTpp(defWilker(), defPemeriksa()),
+      wilker: item.wilker || defWilker(),
+      tanggal_inspeksi: dateOnly,
+      master_tpp_id: item.prl_tpp_id || '',
+      nama_tpp: item.nama_tpp || '',
+      penanggung_jawab_tpp: item.penanggung_jawab_tpp || '',
+      jml_karyawan_tpp: item.jml_karyawan_tpp || '1-2 Pekerja',
+      kapasitas_produksi_tpp: item.kapasitas_produksi_tpp || '<100 kg/bulan atau <400 porsi/bulan',
+      nama_pemeriksa: item.nama_pemeriksa || '',
+      ttd_pemeriksa: inspectors,
+      sec_a_satu: item.sec_a_satu || 'Tidak',
+      sec_a_dua: item.sec_a_dua || 'Tidak',
+      sec_a_tiga: item.sec_a_tiga || 'Tidak',
+      sec_b_satu: item.sec_b_satu || 'Tidak',
+      sec_b_dua: item.sec_b_dua || 'Ya',
+      sec_b_tiga: item.sec_b_tiga || 'Ya',
+      sec_d_nilai_inspeksi_sebelumnya: Number(item.sec_d_nilai_inspeksi_sebelumnya ?? 85),
+      kesimpulan: item.kesimpulan || '',
+      makanan: item.makanan || '',
+      saran_rencana_tindakan: item.saran_rencana_tindakan || '',
+    };
+  } else if (type === 'sab') {
+    formSab.value = {
+      ...buildDefaultSab(defWilker(), defPemeriksa()),
+      wilker: item.wilker || defWilker(),
+      tanggal_inspeksi: dateOnly,
+      master_sab_id: item.prl_sab_id || '',
+      nama_sab: item.nama_sab || '',
+      penanggung_jawab_sab: item.penanggung_jawab_sab || '',
+      penanggung_jawab_no_hp_sab: item.penanggung_jawab_no_hp_sab || '',
+      sumber_air_sab: item.sumber_air_sab || 'PDAM',
+      kapasitas_penampungan_sab: item.kapasitas_penampungan_sab || '500',
+      nama_pemeriksa: item.nama_pemeriksa || '',
+      ttd_pemeriksa: inspectors,
+      sec_b_satu: item.sec_b_satu || 'Tidak',
+      sec_b_dua: item.sec_b_dua || 'Tidak',
+      sec_b_tiga: item.sec_b_tiga || 'Tidak',
+      sec_b_empat: item.sec_b_empat || 'Tidak',
+      sec_c_satu: item.sec_c_satu || 'Tidak',
+      sec_c_dua: item.sec_c_dua || 'Tidak',
+      sec_c_tiga: item.sec_c_tiga || 'Tidak',
+      sec_c_empat: item.sec_c_empat || 'Tidak',
+      sec_c_lima: item.sec_c_lima || 'Tidak',
+      sec_c_enam: item.sec_c_enam || 'Tidak',
+      sec_c_tujuh: item.sec_c_tujuh || 'Tidak',
+      sec_c_delapan: item.sec_c_delapan || 'Tidak',
+      sec_c_sembilan: item.sec_c_sembilan || 'Tidak',
+      sec_c_sepuluh: item.sec_c_sepuluh || 'Tidak',
+      saran_rencana_tindakan: item.saran_rencana_tindakan || '',
+    };
+  } else if (type === 'hsbu') {
+    const comp = item.komponen_penilaian || {};
+    formHsbu.value = {
+      ...buildDefaultHsbu(defWilker(), defPemeriksa()),
+      wilker: item.wilker || defWilker(),
+      tanggal_inspeksi: dateOnly,
+      master_hsbu_id: item.prl_hsbu_id || '',
+      nama_gedung: item.nama_gedung || '',
+      penanggung_jawab_hsbu: item.penanggung_jawab_hsbu || '',
+      jml_karyawan_hsbu: item.jml_karyawan_hsbu || '10 Pekerja',
+      nama_pemeriksa: item.nama_pemeriksa || '',
+      ttd_pemeriksa: inspectors,
+      halaman: Number(comp.halaman ?? 90),
+      konstruksi: Number(comp.konstruksi ?? 180),
+      air_bersih: Number(comp.air_bersih ?? 180),
+      udara: Number(comp.udara ?? 135),
+      limbah: Number(comp.limbah ?? 135),
+      pencahayaan: Number(comp.pencahayaan ?? 90),
+      kebisingan: Number(comp.kebisingan ?? 85),
+      saran_rencana_tindakan: item.saran_rencana_tindakan || '',
+      catatan: item.catatan || '',
+    };
+  }
+};
+
 watch(
   [formTpp, formSab, formHsbu, addInspeksiType],
   () => {
-    if (props.open && hasEdited.value) {
+    if (props.open && hasEdited.value && !props.editingItem) {
       debouncedSaveDraft();
     }
   },
@@ -148,31 +248,27 @@ watch(
 );
 
 watch(
-  () => props.open,
-  (opened) => {
+  () => [props.open, props.editingItem, props.initialType],
+  ([opened]) => {
     if (opened) {
       addInspeksiType.value = props.initialType || 'tpp';
-      const restored = draftStore.restore();
-      if (restored && typeof restored === 'object') {
-        if (restored.tpp) formTpp.value = { ...buildDefaultTpp(defWilker(), defPemeriksa()), ...restored.tpp };
-        if (restored.sab) formSab.value = { ...buildDefaultSab(defWilker(), defPemeriksa()), ...restored.sab };
-        if (restored.hsbu) formHsbu.value = { ...buildDefaultHsbu(defWilker(), defPemeriksa()), ...restored.hsbu };
-        hasRestoredDraft.value = true;
-      } else {
+      if (props.editingItem) {
         hasRestoredDraft.value = false;
-        formTpp.value.wilker = formTpp.value.wilker || defWilker();
-        formTpp.value.nama_pemeriksa = formTpp.value.nama_pemeriksa || defPemeriksa();
-        if (!Array.isArray(formTpp.value.ttd_pemeriksa) || formTpp.value.ttd_pemeriksa.length === 0) {
+        hydrateEditingForm(props.editingItem, addInspeksiType.value);
+      } else {
+        const restored = draftStore.restore();
+        if (restored && typeof restored === 'object') {
+          if (restored.tpp) formTpp.value = { ...buildDefaultTpp(defWilker(), defPemeriksa()), ...restored.tpp };
+          if (restored.sab) formSab.value = { ...buildDefaultSab(defWilker(), defPemeriksa()), ...restored.sab };
+          if (restored.hsbu) formHsbu.value = { ...buildDefaultHsbu(defWilker(), defPemeriksa()), ...restored.hsbu };
+          hasRestoredDraft.value = true;
+        } else {
+          hasRestoredDraft.value = false;
+          formTpp.value = buildDefaultTpp(defWilker(), defPemeriksa());
           formTpp.value.ttd_pemeriksa = buildInitialTtdList();
-        }
-        formSab.value.wilker = formSab.value.wilker || defWilker();
-        formSab.value.nama_pemeriksa = formSab.value.nama_pemeriksa || defPemeriksa();
-        if (!Array.isArray(formSab.value.ttd_pemeriksa) || formSab.value.ttd_pemeriksa.length === 0) {
+          formSab.value = buildDefaultSab(defWilker(), defPemeriksa());
           formSab.value.ttd_pemeriksa = buildInitialTtdList();
-        }
-        formHsbu.value.wilker = formHsbu.value.wilker || defWilker();
-        formHsbu.value.nama_pemeriksa = formHsbu.value.nama_pemeriksa || defPemeriksa();
-        if (!Array.isArray(formHsbu.value.ttd_pemeriksa) || formHsbu.value.ttd_pemeriksa.length === 0) {
+          formHsbu.value = buildDefaultHsbu(defWilker(), defPemeriksa());
           formHsbu.value.ttd_pemeriksa = buildInitialTtdList();
         }
       }
@@ -180,7 +276,8 @@ watch(
     } else {
       hasEdited.value = false;
     }
-  }
+  },
+  { immediate: true }
 );
 
 watch(() => props.initialType, (val) => {
@@ -315,13 +412,19 @@ const { allowNextNavigation } = useUnsavedGuard(() => props.open && hasEdited.va
 const submitInspeksi = async () => {
   if (isSubmitting.value) return;
   isSubmitting.value = true;
+  const isEditing = Boolean(props.editingItem?.id);
+  const saveRequest = (endpoint, payload) =>
+    isEditing
+      ? axios.put(`${endpoint}/${props.editingItem.id}`, payload)
+      : axios.post(endpoint, payload);
+
   try {
     if (addInspeksiType.value === 'tpp') {
       if (!formTpp.value.nama_tpp) {
         toast.warning('Nama TPP wajib diisi atau dipilih!');
         return;
       }
-      const res = await axios.post(`${props.apiPrefix}/inspeksi/tpp`, {
+      const res = await saveRequest(`${props.apiPrefix}/inspeksi/tpp`, {
         wilker: formTpp.value.wilker,
         tanggal_inspeksi: formTpp.value.tanggal_inspeksi,
         prl_tpp_id: formTpp.value.master_tpp_id || null,
@@ -355,7 +458,7 @@ const submitInspeksi = async () => {
         toast.warning('Nama SAB wajib diisi atau dipilih!');
         return;
       }
-      const res = await axios.post(`${props.apiPrefix}/inspeksi/sab`, {
+      const res = await saveRequest(`${props.apiPrefix}/inspeksi/sab`, {
         wilker: formSab.value.wilker,
         tanggal_inspeksi: formSab.value.tanggal_inspeksi,
         prl_sab_id: formSab.value.master_sab_id || null,
@@ -390,7 +493,7 @@ const submitInspeksi = async () => {
         toast.warning('Nama Bangunan/Gedung HSBU wajib diisi atau dipilih!');
         return;
       }
-      const res = await axios.post(`${props.apiPrefix}/inspeksi/hsbu`, {
+      const res = await saveRequest(`${props.apiPrefix}/inspeksi/hsbu`, {
         wilker: formHsbu.value.wilker,
         tanggal_inspeksi: formHsbu.value.tanggal_inspeksi,
         prl_hsbu_id: formHsbu.value.master_hsbu_id || null,
@@ -445,7 +548,9 @@ const submitInspeksi = async () => {
       <div class="px-6 py-4 bg-gradient-to-r from-[#005851] to-[#00A99D] text-white flex items-center justify-between">
         <div class="flex items-center gap-2">
           <ClipboardCheck class="w-5 h-5 text-white" />
-          <h3 class="text-base font-bold tracking-tight">Formulir Pencatatan Inspeksi Sanitasi</h3>
+          <h3 class="text-base font-bold tracking-tight">
+            {{ editingItem ? `Edit Inspeksi Sanitasi (${editingItem.nama_tpp || editingItem.nama_sab || editingItem.nama_gedung})` : 'Formulir Pencatatan Inspeksi Sanitasi' }}
+          </h3>
         </div>
         <button
           type="button"
@@ -460,8 +565,9 @@ const submitInspeksi = async () => {
 
       <div class="px-6 py-3 bg-slate-50 dark:bg-slate-800/50 border-b border-slate-200 dark:border-slate-800 flex items-center gap-2 overflow-x-auto text-xs font-semibold">
         <button
+          v-if="!editingItem || addInspeksiType === 'tpp'"
           type="button"
-          @click="addInspeksiType = 'tpp'"
+          @click="!editingItem && (addInspeksiType = 'tpp')"
           class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer shrink-0"
           :class="addInspeksiType === 'tpp' ? 'bg-white dark:bg-slate-900 text-amber-600 shadow-xs border border-slate-200 dark:border-slate-700' : 'text-slate-500 hover:text-slate-800'"
         >
@@ -469,8 +575,9 @@ const submitInspeksi = async () => {
           <span>Inspeksi TPP (Pangan)</span>
         </button>
         <button
+          v-if="!editingItem || addInspeksiType === 'sab'"
           type="button"
-          @click="addInspeksiType = 'sab'"
+          @click="!editingItem && (addInspeksiType = 'sab')"
           class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer shrink-0"
           :class="addInspeksiType === 'sab' ? 'bg-white dark:bg-slate-900 text-cyan-600 shadow-xs border border-slate-200 dark:border-slate-700' : 'text-slate-500 hover:text-slate-800'"
         >
@@ -478,8 +585,9 @@ const submitInspeksi = async () => {
           <span>Inspeksi SAB (Air Bersih)</span>
         </button>
         <button
+          v-if="!editingItem || addInspeksiType === 'hsbu'"
           type="button"
-          @click="addInspeksiType = 'hsbu'"
+          @click="!editingItem && (addInspeksiType = 'hsbu')"
           class="px-3 py-1.5 rounded-lg transition flex items-center gap-1.5 cursor-pointer shrink-0"
           :class="addInspeksiType === 'hsbu' ? 'bg-white dark:bg-slate-900 text-[#00A99D] shadow-xs border border-slate-200 dark:border-slate-700' : 'text-slate-500 hover:text-slate-800 dark:hover:text-slate-200'"
         >
@@ -883,7 +991,7 @@ const submitInspeksi = async () => {
           class="px-5 py-2 rounded-xl bg-gradient-to-r from-[#00A99D] to-[#005851] text-xs font-bold text-white hover:brightness-105 transition shadow-sm flex items-center gap-2 cursor-pointer disabled:opacity-50"
         >
           <Save class="w-4 h-4" />
-          <span>{{ isSubmitting ? 'Menyimpan...' : 'Simpan Data Inspeksi' }}</span>
+          <span>{{ isSubmitting ? 'Menyimpan...' : (editingItem ? 'Simpan Perubahan' : 'Simpan Data Inspeksi') }}</span>
         </button>
       </div>
     </div>

@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Models\PrlInspeksiHsbu;
 use App\Models\PrlInspeksiSab;
 use App\Models\PrlInspeksiTpp;
 use App\Models\PrlSiveraVektor;
@@ -232,5 +233,90 @@ class PrlAndSiveraTest extends TestCase
         $pdfRes->assertStatus(200);
         $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
         $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
+    }
+
+    public function test_authenticated_user_can_update_tpp_sab_and_hsbu_inspections(): void
+    {
+        $user = User::factory()->create();
+
+        $tpp = PrlInspeksiTpp::create([
+            'wilker' => 'Induk BKK Bandung',
+            'tanggal_inspeksi' => '2026-12-01',
+            'nama_tpp' => 'Kantin Awal',
+            'nama_pemeriksa' => 'PETUGAS AWAL',
+            'hasil' => 5,
+            'tingkat_risiko' => 'Rendah',
+        ]);
+
+        $sab = PrlInspeksiSab::create([
+            'wilker' => 'Induk BKK Bandung',
+            'tanggal_inspeksi' => '2026-12-01',
+            'nama_sab' => 'Tandon Awal',
+            'nama_pemeriksa' => 'PETUGAS AWAL',
+            'hasil' => 10,
+            'tingkat_risiko' => 'Rendah',
+        ]);
+
+        $hsbu = PrlInspeksiHsbu::create([
+            'wilker' => 'Induk BKK Bandung',
+            'tanggal_inspeksi' => '2026-12-01',
+            'nama_gedung' => 'Gedung Awal',
+            'nama_pemeriksa' => 'PETUGAS AWAL',
+            'total' => 850,
+            'tingkat_risiko' => 'Rendah',
+        ]);
+
+        $inspectors = [
+            ['id_data_pegawai' => 35, 'nama' => 'SIRA ELKO, S.K.M, M.K.M.', 'nip' => '198304062008121003', 'ttd' => 'data:image/png;base64,AAA'],
+            ['id_data_pegawai' => 63, 'nama' => 'LISDA DARYATI', 'nip' => '199005252012122001', 'ttd' => 'data:image/png;base64,BBB'],
+        ];
+
+        $this->actingAs($user)
+            ->putJson("/sanitasi-lingkungan/inspeksi/tpp/{$tpp->id}", [
+                'wilker' => 'Wilayah Kerja Cirebon',
+                'tanggal_inspeksi' => '2026-12-06',
+                'nama_tpp' => 'Kantin Diperbarui',
+                'hasil' => 12,
+                'tingkat_risiko' => 'Sedang',
+                'kesimpulan' => 'Perlu perbaikan ringan',
+                'ttd_pemeriksa' => $inspectors,
+            ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        $tpp->refresh();
+        $this->assertSame('Kantin Diperbarui', $tpp->nama_tpp);
+        $this->assertSame('SIRA ELKO, S.K.M, M.K.M.; LISDA DARYATI', $tpp->nama_pemeriksa);
+        $this->assertCount(2, $tpp->ttd_pemeriksa);
+
+        $this->actingAs($user)
+            ->putJson("/sanitasi-lingkungan/inspeksi/sab/{$sab->id}", [
+                'wilker' => 'Wilayah Kerja Patimban',
+                'tanggal_inspeksi' => '2026-12-06',
+                'nama_sab' => 'Tandon Diperbarui',
+                'hasil' => 40,
+                'tingkat_risiko' => 'Sedang',
+                'ttd_pemeriksa' => $inspectors,
+            ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        $this->assertSame('Tandon Diperbarui', $sab->fresh()->nama_sab);
+        $this->assertCount(2, $sab->fresh()->ttd_pemeriksa);
+
+        $this->actingAs($user)
+            ->putJson("/sanitasi-lingkungan/inspeksi/hsbu/{$hsbu->id}", [
+                'wilker' => 'Bandara Kertajati',
+                'tanggal_inspeksi' => '2026-12-06',
+                'nama_gedung' => 'Gedung Diperbarui',
+                'total' => 600,
+                'tingkat_risiko' => 'Sedang',
+                'ttd_pemeriksa' => $inspectors,
+            ])
+            ->assertStatus(200)
+            ->assertJson(['success' => true]);
+
+        $this->assertSame('Gedung Diperbarui', $hsbu->fresh()->nama_gedung);
+        $this->assertCount(2, $hsbu->fresh()->ttd_pemeriksa);
     }
 }

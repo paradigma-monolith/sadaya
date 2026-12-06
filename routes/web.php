@@ -271,8 +271,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/sab', [PrlController::class, 'storeSab'])->name('storeSab');
         Route::post('/hsbu', [PrlController::class, 'storeHsbu'])->name('storeHsbu');
         Route::post('/inspeksi/tpp', [PrlController::class, 'storeInspeksiTpp'])->name('storeInspeksiTpp');
+        Route::put('/inspeksi/tpp/{id}', [PrlController::class, 'updateInspeksiTpp'])->name('updateInspeksiTpp');
         Route::post('/inspeksi/sab', [PrlController::class, 'storeInspeksiSab'])->name('storeInspeksiSab');
+        Route::put('/inspeksi/sab/{id}', [PrlController::class, 'updateInspeksiSab'])->name('updateInspeksiSab');
         Route::post('/inspeksi/hsbu', [PrlController::class, 'storeInspeksiHsbu'])->name('storeInspeksiHsbu');
+        Route::put('/inspeksi/hsbu/{id}', [PrlController::class, 'updateInspeksiHsbu'])->name('updateInspeksiHsbu');
         Route::delete('/inspeksi/{type}/{id}', [PrlController::class, 'destroyInspeksi'])->name('destroyInspeksi');
         Route::delete('/sarana/{type}/{id}', [PrlController::class, 'destroySarana'])->name('destroySarana');
     });
@@ -332,8 +335,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/sab', [PrlController::class, 'storeSab'])->name('storeSab');
         Route::post('/hsbu', [PrlController::class, 'storeHsbu'])->name('storeHsbu');
         Route::post('/inspeksi/tpp', [PrlController::class, 'storeInspeksiTpp'])->name('storeInspeksiTpp');
+        Route::put('/inspeksi/tpp/{id}', [PrlController::class, 'updateInspeksiTpp'])->name('updateInspeksiTpp');
         Route::post('/inspeksi/sab', [PrlController::class, 'storeInspeksiSab'])->name('storeInspeksiSab');
+        Route::put('/inspeksi/sab/{id}', [PrlController::class, 'updateInspeksiSab'])->name('updateInspeksiSab');
         Route::post('/inspeksi/hsbu', [PrlController::class, 'storeInspeksiHsbu'])->name('storeInspeksiHsbu');
+        Route::put('/inspeksi/hsbu/{id}', [PrlController::class, 'updateInspeksiHsbu'])->name('updateInspeksiHsbu');
         Route::post('/sivera', [PrlController::class, 'storeSivera'])->name('storeSivera');
         Route::put('/sivera/{id}', [PrlController::class, 'updateSivera'])->name('updateSivera');
         Route::post('/sivera/{id}/pengendalian', [PrlController::class, 'updatePengendalianSivera'])->name('updatePengendalianSivera');
