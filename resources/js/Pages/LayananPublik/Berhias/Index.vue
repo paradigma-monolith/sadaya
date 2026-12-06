@@ -170,8 +170,8 @@ const areaChartOption = computed(() => {
 <template>
   <Head title="Pemeriksaan BERHIAS — Layanan Publik & ZI" />
 
-  <HybridNavbar active-route="layanan-publik-berhias">
-    <div class="p-4 sm:p-6 space-y-5 max-w-[1600px] mx-auto">
+  <HybridNavbar mode="inertia" currentRoute="layanan-publik-berhias">
+    <main class="clinical-main">
       <!-- ==================== HEADER BAR ==================== -->
       <div class="clinical-header flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div class="flex items-start sm:items-center gap-3 min-w-0">
@@ -549,7 +549,7 @@ const areaChartOption = computed(() => {
           </table>
         </div>
       </div>
-    </div>
+    </main>
 
     <BerhiasFormModal
       :open="showFormModal"
