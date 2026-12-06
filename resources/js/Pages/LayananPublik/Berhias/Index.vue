@@ -176,7 +176,7 @@ const areaChartOption = computed(() => {
       <div class="clinical-header flex flex-col xl:flex-row xl:items-center justify-between gap-3">
         <div class="flex items-start sm:items-center gap-3 min-w-0">
           <div class="w-10 h-10 rounded-xl bg-[#002B27] border border-[#00A99D]/40 text-[#99CC33] flex items-center justify-center shrink-0">
-            <Sparkles class="w-5 h-5" />
+            <ClipboardCheck class="w-5 h-5" />
           </div>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">

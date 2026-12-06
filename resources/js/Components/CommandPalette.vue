@@ -226,7 +226,7 @@ const defaultActions = computed(() => [
     title: 'Pemeriksaan BERHIAS (Kebersihan & Kerapian Kantor)',
     subtitle: 'Formulir pemeriksaan 10 kriteria BERHIAS, rekap nilai >= 90%, dokumentasi & tindak lanjut',
     category: 'Layanan Publik & ZI',
-    icon: Sparkles,
+    icon: ClipboardCheck,
     action: () => navigateTo('/layanan-publik/berhias'),
   },
   {
