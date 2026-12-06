@@ -21,6 +21,7 @@ import {
   Star,
   TrendingUp,
   Users,
+  X,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -827,56 +828,91 @@ const breakdownCards = computed(() => {
       :title="`Detail Kuisioner SKM — ${selectedRespondent?.nama || 'Responden'}`"
       :description="`${selectedRespondent?.unit_kerja || '-'} • ${selectedRespondent?.tanggal || ''}`"
       maxWidth="max-w-2xl"
+      contentClass="z-50"
       @close="showDetailModal = false"
     >
-      <div v-if="selectedRespondent" class="space-y-3 mt-1">
-        <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#16202a] border border-slate-200/80 dark:border-slate-800 text-[11px]">
-          <div>
-            <span class="text-slate-500 dark:text-slate-400 block">Pendidikan</span>
-            <strong class="text-slate-800 dark:text-slate-200">{{ selectedRespondent.pendidikan }}</strong>
+      <div
+        v-if="selectedRespondent"
+        class="bg-white dark:bg-[#0D1419] border border-slate-200 dark:border-slate-800 rounded-2xl w-full max-h-[92vh] overflow-hidden flex flex-col shadow-2xl"
+      >
+        <div class="px-5 py-3.5 bg-gradient-to-r from-[#004640] to-[#005851] text-white flex items-center justify-between gap-3 shrink-0 border-b border-[#00A99D]/30">
+          <div class="flex items-center gap-2.5 min-w-0">
+            <div class="w-8 h-8 rounded-lg bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
+              <Smile class="w-4 h-4 text-[#99DFD6]" />
+            </div>
+            <div class="min-w-0">
+              <h2 class="text-sm font-bold tracking-tight truncate">
+                Detail Kuisioner SKM — {{ selectedRespondent?.nama || 'Responden' }}
+              </h2>
+              <p class="text-[11px] text-emerald-100/90 truncate">
+                {{ selectedRespondent?.unit_kerja || '-' }} &bull; {{ selectedRespondent?.tanggal || '' }}
+              </p>
+            </div>
           </div>
-          <div>
-            <span class="text-slate-500 dark:text-slate-400 block">Pekerjaan</span>
-            <strong class="text-slate-800 dark:text-slate-200">{{ selectedRespondent.pekerjaan }}</strong>
+          <button
+            type="button"
+            aria-label="Tutup detail responden SKM"
+            title="Tutup"
+            class="p-1.5 rounded-lg bg-white/10 hover:bg-white/20 text-white transition-colors shrink-0 cursor-pointer"
+            @click="showDetailModal = false"
+          >
+            <X class="w-4 h-4" />
+          </button>
+        </div>
+
+        <div class="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3 bg-white dark:bg-[#0D1419]">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 p-2.5 rounded-xl bg-slate-50 dark:bg-[#16202a] border border-slate-200 dark:border-slate-800 text-[11px]">
+            <div>
+              <span class="text-slate-500 dark:text-slate-400 block">Pendidikan</span>
+              <strong class="text-slate-800 dark:text-slate-200">{{ selectedRespondent.pendidikan }}</strong>
+            </div>
+            <div>
+              <span class="text-slate-500 dark:text-slate-400 block">Pekerjaan</span>
+              <strong class="text-slate-800 dark:text-slate-200">{{ selectedRespondent.pekerjaan }}</strong>
+            </div>
+            <div>
+              <span class="text-slate-500 dark:text-slate-400 block">Petugas Terbaik</span>
+              <strong class="text-emerald-700 dark:text-emerald-400">{{ selectedRespondent.petugas_terbaik }}</strong>
+            </div>
+            <div>
+              <span class="text-slate-500 dark:text-slate-400 block">Perlu Perbaikan</span>
+              <strong class="text-slate-800 dark:text-slate-200">{{ selectedRespondent.petugas_kurang }}</strong>
+            </div>
           </div>
-          <div>
-            <span class="text-slate-500 dark:text-slate-400 block">Petugas Terbaik</span>
-            <strong class="text-emerald-700 dark:text-emerald-400">{{ selectedRespondent.petugas_terbaik }}</strong>
+
+          <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-lg bg-white dark:bg-[#0D1419]">
+            <table class="w-full text-xs border-collapse">
+              <thead>
+                <tr class="bg-[#004640] text-white text-[11px]">
+                  <th class="text-center px-2.5 py-2 w-12">Kode</th>
+                  <th class="text-left px-3 py-2">Unsur Pelayanan</th>
+                  <th class="text-left px-3 py-2">Jawaban Responden</th>
+                  <th class="text-center px-2.5 py-2 clinical-num">Nilai</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100 dark:divide-slate-800 bg-white dark:bg-[#0D1419]">
+                <tr v-for="ans in selectedRespondent.answers" :key="ans.kode">
+                  <td class="text-center px-2.5 py-2 font-bold text-[#005851] dark:text-[#4fd1c5]">{{ ans.kode }}</td>
+                  <td class="px-3 py-2 text-slate-800 dark:text-slate-200">{{ ans.unsur }}</td>
+                  <td class="px-3 py-2 text-slate-600 dark:text-slate-300">{{ ans.label || '-' }}</td>
+                  <td class="text-center px-2.5 py-2 font-bold clinical-num text-slate-900 dark:text-slate-100">{{ ans.nilai }}</td>
+                </tr>
+              </tbody>
+            </table>
           </div>
-          <div>
-            <span class="text-slate-500 dark:text-slate-400 block">Perlu Perbaikan</span>
-            <strong class="text-slate-800 dark:text-slate-200">{{ selectedRespondent.petugas_kurang }}</strong>
+
+          <div v-if="selectedRespondent.kritik || selectedRespondent.saran" class="p-3 rounded-xl bg-amber-50 dark:bg-amber-950 border border-amber-200 dark:border-amber-800 text-xs space-y-1 text-slate-800 dark:text-amber-100">
+            <div v-if="selectedRespondent.kritik"><strong>Kritik:</strong> {{ selectedRespondent.kritik }}</div>
+            <div v-if="selectedRespondent.saran"><strong>Saran:</strong> {{ selectedRespondent.saran }}</div>
           </div>
         </div>
 
-        <div class="overflow-x-auto border border-slate-200/80 dark:border-slate-800 rounded-lg">
-          <table class="w-full text-xs border-collapse">
-            <thead>
-              <tr class="bg-[#004640] text-white text-[11px]">
-                <th class="text-center px-2.5 py-2 w-12">Kode</th>
-                <th class="text-left px-3 py-2">Unsur Pelayanan</th>
-                <th class="text-left px-3 py-2">Jawaban Responden</th>
-                <th class="text-center px-2.5 py-2 clinical-num">Nilai</th>
-              </tr>
-            </thead>
-            <tbody class="divide-y divide-slate-100 dark:divide-slate-800">
-              <tr v-for="ans in selectedRespondent.answers" :key="ans.kode">
-                <td class="text-center px-2.5 py-2 font-bold text-[#005851] dark:text-[#4fd1c5]">{{ ans.kode }}</td>
-                <td class="px-3 py-2 text-slate-800 dark:text-slate-200">{{ ans.unsur }}</td>
-                <td class="px-3 py-2 text-slate-600 dark:text-slate-300">{{ ans.label || '-' }}</td>
-                <td class="text-center px-2.5 py-2 font-bold clinical-num text-slate-900 dark:text-slate-100">{{ ans.nilai }}</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <div v-if="selectedRespondent.kritik || selectedRespondent.saran" class="p-3 rounded-xl bg-amber-50/70 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/60 text-xs space-y-1">
-          <div v-if="selectedRespondent.kritik"><strong>Kritik:</strong> {{ selectedRespondent.kritik }}</div>
-          <div v-if="selectedRespondent.saran"><strong>Saran:</strong> {{ selectedRespondent.saran }}</div>
-        </div>
-
-        <div class="flex justify-end pt-1">
-          <button type="button" @click="showDetailModal = false" class="clinical-btn-secondary">
+        <div class="px-5 py-3 border-t border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-[#111820] flex justify-end shrink-0">
+          <button
+            type="button"
+            @click="showDetailModal = false"
+            class="px-3.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0D1419] text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+          >
             Tutup
           </button>
         </div>
