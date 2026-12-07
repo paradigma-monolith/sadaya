@@ -9,13 +9,10 @@ import BerhiasDetailModal from './components/BerhiasDetailModal.vue';
 import SharePublicModal from '../../TravelConsent/components/SharePublicModal.vue';
 import { BERHIAS_FOLLOWUP_STATUSES } from '../../../utils/berhiasUtils';
 import { useConfirm } from '../../../composables/useConfirm';
-import { toast } from 'vue-sonner';
 import {
   Award,
-  Check,
   CheckCircle2,
   ClipboardCheck,
-  Copy,
   Download,
   Edit3,
   ExternalLink,
@@ -48,49 +45,19 @@ const showFormModal = ref(false);
 const editingItem = ref(null);
 const showDetailModal = ref(false);
 const detailItem = ref(null);
-const copiedPublicLink = ref(false);
 const publicFormPath = '/travelconsent/public_berhias';
 const showShareModal = ref(false);
 const shareTarget = ref(null);
 
 const shareUrl = computed(() => {
   if (!shareTarget.value) return '';
-  const path = shareTarget.value.type === 'form'
-    ? publicFormPath
-    : `/travelconsent/receipt_berhias/${shareTarget.value.item.registration_no}`;
+  const path = `/travelconsent/receipt_berhias/${shareTarget.value.registration_no}`;
   return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
 });
 
-const shareTitle = computed(() =>
-  shareTarget.value?.type === 'form'
-    ? 'Link Publik Formulir BERHIAS'
-    : 'Link Publik Bukti Pemeriksaan BERHIAS'
-);
-
-const shareSubtitle = computed(() =>
-  shareTarget.value?.type === 'form'
-    ? 'Dapat diakses langsung tanpa login oleh pemeriksa atau penanggung jawab area.'
-    : 'Dapat diakses publik tanpa login untuk melihat ringkasan & mencetak PDF A4 resmi.'
-);
-
 const shareMetaRows = computed(() => {
   if (!shareTarget.value) return [];
-  if (shareTarget.value.type === 'form') {
-    return [
-      {
-        label: 'Jenis Formulir',
-        value: 'Pemeriksaan Kebersihan & Kerapian Kantor (BERHIAS)',
-        valueClass: 'font-semibold text-slate-800 dark:text-slate-200',
-      },
-      {
-        label: 'Akses',
-        value: 'Publik (Tanpa Login)',
-        valueClass: 'font-mono font-bold text-emerald-600 dark:text-emerald-400',
-      },
-    ];
-  }
-
-  const item = shareTarget.value.item;
+  const item = shareTarget.value;
   return [
     {
       label: 'Nomor Registrasi',
@@ -105,36 +72,9 @@ const shareMetaRows = computed(() => {
   ];
 });
 
-const openShareFormModal = () => {
-  shareTarget.value = { type: 'form' };
-  showShareModal.value = true;
-};
-
 const openShareReceiptModal = (item) => {
-  shareTarget.value = { type: 'receipt', item };
+  shareTarget.value = item;
   showShareModal.value = true;
-};
-
-const copyPublicFormLink = async () => {
-  const fullUrl = typeof window !== 'undefined'
-    ? `${window.location.origin}${publicFormPath}`
-    : publicFormPath;
-  try {
-    await navigator.clipboard.writeText(fullUrl);
-    copiedPublicLink.value = true;
-  } catch {
-    const tmp = document.createElement('input');
-    tmp.value = fullUrl;
-    document.body.appendChild(tmp);
-    tmp.select();
-    document.execCommand('copy');
-    document.body.removeChild(tmp);
-    copiedPublicLink.value = true;
-  }
-  toast.success('Link form publik BERHIAS disalin ke clipboard.');
-  setTimeout(() => {
-    copiedPublicLink.value = false;
-  }, 2000);
 };
 
 watch(
@@ -302,25 +242,6 @@ const areaChartOption = computed(() => {
             <ExternalLink class="w-3.5 h-3.5" />
             <span>Form Publik</span>
           </a>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
-            title="Bagikan / salin link formulir publik BERHIAS"
-            @click="openShareFormModal"
-          >
-            <Link2 class="w-3.5 h-3.5 text-[#99DFD6]" />
-            <span>Link Publik</span>
-          </button>
-          <button
-            type="button"
-            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
-            title="Salin cepat URL formulir publik BERHIAS"
-            @click="copyPublicFormLink"
-          >
-            <Check v-if="copiedPublicLink" class="w-3.5 h-3.5 text-emerald-300" />
-            <Copy v-else class="w-3.5 h-3.5 text-[#99DFD6]" />
-            <span>{{ copiedPublicLink ? 'Link Tersalin' : 'Salin Link Publik' }}</span>
-          </button>
           <a
             :href="exportUrl"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
@@ -698,8 +619,8 @@ const areaChartOption = computed(() => {
 
     <SharePublicModal
       :show="showShareModal && Boolean(shareTarget)"
-      :title="shareTitle"
-      :subtitle="shareSubtitle"
+      title="Link Publik Bukti Pemeriksaan BERHIAS"
+      subtitle="Dapat diakses publik tanpa login untuk melihat ringkasan & mencetak PDF A4 resmi."
       :url="shareUrl"
       :meta-rows="shareMetaRows"
       accent="teal"
