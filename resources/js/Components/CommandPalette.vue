@@ -230,6 +230,14 @@ const defaultActions = computed(() => [
     action: () => navigateTo('/layanan-publik/berhias'),
   },
   {
+    id: 'nav-public-berhias',
+    title: 'Form Publik Pemeriksaan BERHIAS',
+    subtitle: 'Buka tautan publik pengisian formulir BERHIAS (/travelconsent/public_berhias)',
+    category: 'Alat Angkut & Barang',
+    icon: Globe,
+    action: () => window.open(getUrl('/travelconsent/public_berhias'), '_blank'),
+  },
+  {
     id: 'nav-database-import',
     title: 'Pusat Migrasi & Import Database',
     subtitle: 'Sinkronisasi dan migrasi data SQL dari sistem lama / backup',

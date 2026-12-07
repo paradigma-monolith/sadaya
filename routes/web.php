@@ -64,6 +64,8 @@ Route::redirect('/kapal', '/travelconsent/public_sanitasi');
 Route::redirect('/alkes', '/travelconsent/public_alat');
 Route::redirect('/obat', '/travelconsent/public_obat');
 Route::redirect('/jenazah', '/travelconsent/public_jenazah');
+Route::redirect('/public_berhias', '/travelconsent/public_berhias');
+Route::redirect('/berhias', '/travelconsent/public_berhias');
 Route::redirect('/quarantine', '/ship-surveillance/assessment/domestic');
 Route::redirect('/quarantine/english', '/ship-surveillance/assessment/international');
 Route::redirect('/selfassessment', '/ship-surveillance/portal');
@@ -125,6 +127,15 @@ Route::prefix('travelconsent')->name('travelconsent.')->group(function () {
         ->name('submit_jenazah');
     Route::get('/receipt_jenazah/{registration_no}', [TravelConsentController::class, 'receiptJenazah'])->name('receipt_jenazah');
     Route::get('/pdf_jenazah/{registration_no}', [TravelConsentController::class, 'downloadPdfJenazah'])->name('pdf_jenazah');
+
+    // Pemeriksaan Kebersihan & Kerapian Kantor (BERHIAS)
+    Route::get('/public_berhias', [BerhiasInspectionController::class, 'publicForm'])->name('public_berhias');
+    Route::get('/berhias', [BerhiasInspectionController::class, 'publicForm'])->name('berhias');
+    Route::post('/submit_berhias', [BerhiasInspectionController::class, 'publicStore'])
+        ->middleware('throttle:public-submit')
+        ->name('submit_berhias');
+    Route::get('/receipt_berhias/{registration_no}', [BerhiasInspectionController::class, 'publicReceipt'])->name('receipt_berhias');
+    Route::get('/pdf_berhias/{registration_no}', [BerhiasInspectionController::class, 'publicPdf'])->name('pdf_berhias');
 });
 
 // --- Logout Route (GET & POST) ---

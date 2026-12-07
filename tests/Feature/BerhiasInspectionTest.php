@@ -219,4 +219,112 @@ class BerhiasInspectionTest extends TestCase
 
         $this->assertSoftDeleted('berhias_inspections', ['id' => $inspection->id]);
     }
+
+    public function test_guest_can_access_public_berhias_form_and_shortcut_redirects(): void
+    {
+        $this->get('/public_berhias')->assertRedirect('/travelconsent/public_berhias');
+        $this->get('/berhias')->assertRedirect('/travelconsent/public_berhias');
+
+        $this->get('/travelconsent/public_berhias')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('LayananPublik/Berhias/PublicForm')
+                ->where('target_percent', 90)
+            );
+
+        $this->get('/travelconsent/berhias')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('LayananPublik/Berhias/PublicForm')
+            );
+    }
+
+    public function test_guest_can_submit_public_berhias_form_view_receipt_and_stream_pdf(): void
+    {
+        Storage::fake('public');
+
+        $checklist = collect(range(1, 10))->map(function (int $no) {
+            if ($no === 4) {
+                return ['no' => $no, 'skor' => '1', 'catatan' => 'Tempat sampah hampir penuh'];
+            }
+
+            return ['no' => $no, 'skor' => '2', 'catatan' => ''];
+        })->all();
+
+        $followUps = [
+            [
+                'kriteria_area' => '4. Tempat sampah',
+                'tindakan_perbaikan' => 'Jadwalkan pengosongan siang hari',
+                'penanggung_jawab' => 'Petugas CS',
+                'target_tanggal' => '2026-12-10',
+                'status' => 'Belum ditindaklanjuti',
+                'tanggal_selesai' => null,
+            ],
+        ];
+
+        $response = $this->post('/travelconsent/submit_berhias', [
+            'nama_instansi' => 'Balai Kekarantinaan Kesehatan Kelas I Bandung',
+            'gedung_area' => 'Wilker Pelabuhan Cirebon',
+            'tanggal_pemeriksaan' => '2026-12-07',
+            'pukul_pemeriksaan' => '09:00',
+            'nama_pemeriksa' => 'Petugas Lapangan Publik',
+            'jabatan_pemeriksa' => 'Sanitarian',
+            'periode_triwulan' => 'Triwulan IV 2026',
+            'pemeriksaan_ke' => 1,
+            'checklist' => json_encode($checklist),
+            'follow_ups' => json_encode($followUps),
+            'catatan_pemeriksa' => 'Umumnya bersih dan tertata.',
+            'dokumentasi_terlampir' => 'Ya',
+            'temuan_keselamatan' => 'Tidak ada',
+            'foto_dokumentasi' => [
+                UploadedFile::fake()->image('public-berhias.jpg', 640, 480),
+            ],
+        ]);
+
+        $record = BerhiasInspection::first();
+        $this->assertNotNull($record);
+        $this->assertNull($record->created_by);
+        $this->assertSame(10, $record->kriteria_berlaku);
+        $this->assertSame(19, $record->skor_diperoleh);
+        $this->assertSame(20, $record->skor_maksimum);
+        $this->assertEquals(95.0, (float) $record->nilai_persen);
+        $this->assertTrue((bool) $record->target_tercapai);
+        Storage::disk('public')->assertExists($record->foto_dokumentasi[0]['path']);
+
+        $response->assertRedirect("/travelconsent/receipt_berhias/{$record->registration_no}");
+
+        $this->get("/travelconsent/receipt_berhias/{$record->registration_no}")
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('LayananPublik/Berhias/PublicReceipt')
+                ->where('inspection.registration_no', $record->registration_no)
+                ->where('pdf_url', "/travelconsent/pdf_berhias/{$record->registration_no}")
+            );
+
+        $pdfRes = $this->get("/travelconsent/pdf_berhias/{$record->registration_no}");
+        $pdfRes->assertStatus(200);
+        $this->assertStringContainsString('application/pdf', (string) $pdfRes->headers->get('Content-Type'));
+        $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
+    }
+
+    public function test_public_berhias_submission_rejects_tb_without_reason(): void
+    {
+        $checklist = collect(range(1, 10))->map(fn (int $no) => [
+            'no' => $no,
+            'skor' => $no === 3 ? 'TB' : '2',
+            'catatan' => '',
+        ])->all();
+
+        $this->post('/travelconsent/submit_berhias', [
+            'nama_instansi' => 'Balai Kekarantinaan Kesehatan Kelas I Bandung',
+            'gedung_area' => 'Pos Bandara Husein',
+            'tanggal_pemeriksaan' => '2026-12-07',
+            'nama_pemeriksa' => 'Petugas Publik',
+            'periode_triwulan' => 'Triwulan IV 2026',
+            'pemeriksaan_ke' => 1,
+            'checklist' => json_encode($checklist),
+        ])->assertSessionHasErrors('checklist');
+
+        $this->assertSame(0, BerhiasInspection::count());
+    }
 }

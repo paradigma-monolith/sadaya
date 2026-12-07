@@ -158,55 +158,61 @@ class BerhiasInspectionController extends Controller
     }
 
     /**
-     * Store a new BERHIAS inspection record.
+     * Store a new BERHIAS inspection record from authenticated workspace.
      */
     public function store(Request $request): RedirectResponse
     {
-        $validated = $this->validateInspection($request);
-        $rawChecklist = $this->decodeJsonArray($request->input('checklist'));
-        $this->validateChecklistRules($rawChecklist);
-
-        $evaluated = BerhiasInspection::evaluateChecklist($rawChecklist);
-        $followUps = $this->normalizeFollowUps($this->decodeJsonArray($request->input('follow_ups')));
-        $photos = $this->processPhotoUploads($request);
-
-        $inspection = BerhiasInspection::create([
-            'nama_instansi' => $validated['nama_instansi'],
-            'gedung_area' => $validated['gedung_area'],
-            'tanggal_pemeriksaan' => $validated['tanggal_pemeriksaan'],
-            'pukul_pemeriksaan' => $validated['pukul_pemeriksaan'] ?? null,
-            'nama_pemeriksa' => $validated['nama_pemeriksa'],
-            'jabatan_pemeriksa' => $validated['jabatan_pemeriksa'] ?? null,
-            'periode_triwulan' => $validated['periode_triwulan'],
-            'pemeriksaan_ke' => (int) ($validated['pemeriksaan_ke'] ?? 1),
-            'checklist' => $evaluated['checklist'],
-            'kriteria_berlaku' => $evaluated['summary']['kriteria_berlaku'],
-            'skor_diperoleh' => $evaluated['summary']['skor_diperoleh'],
-            'skor_maksimum' => $evaluated['summary']['skor_maksimum'],
-            'nilai_persen' => $evaluated['summary']['nilai_persen'],
-            'target_tercapai' => $evaluated['summary']['target_tercapai'],
-            'follow_ups' => $followUps,
-            'catatan_pemeriksa' => $validated['catatan_pemeriksa'] ?? null,
-            'dokumentasi_terlampir' => ! empty($photos)
-                ? 'Ya'
-                : ($validated['dokumentasi_terlampir'] ?? 'Tidak'),
-            'temuan_keselamatan' => $validated['temuan_keselamatan'] ?? 'Tidak ada',
-            'foto_dokumentasi' => $photos,
-            'ttd_pemeriksa_nama' => $validated['ttd_pemeriksa_nama'] ?? $validated['nama_pemeriksa'],
-            'ttd_pemeriksa_tanggal' => $validated['ttd_pemeriksa_tanggal'] ?? $validated['tanggal_pemeriksaan'],
-            'ttd_pemeriksa_data' => $validated['ttd_pemeriksa_data'] ?? null,
-            'nama_koordinator' => $validated['nama_koordinator'] ?? null,
-            'ttd_koordinator_tanggal' => $validated['ttd_koordinator_tanggal'] ?? null,
-            'ttd_koordinator_data' => $validated['ttd_koordinator_data'] ?? null,
-            'nama_atasan' => $validated['nama_atasan'] ?? null,
-            'ttd_atasan_tanggal' => $validated['ttd_atasan_tanggal'] ?? null,
-            'ttd_atasan_data' => $validated['ttd_atasan_data'] ?? null,
-            'created_by' => $request->user()?->id,
-            'updated_by' => $request->user()?->id,
-        ]);
+        $inspection = $this->createInspectionFromRequest($request);
 
         return redirect('/layanan-publik/berhias')
             ->with('success', "Pemeriksaan BERHIAS {$inspection->registration_no} berhasil disimpan ({$inspection->nilai_persen}%).");
+    }
+
+    /**
+     * Show standalone public BERHIAS inspection form.
+     */
+    public function publicForm(): Response
+    {
+        return Inertia::render('LayananPublik/Berhias/PublicForm', [
+            'target_percent' => BerhiasInspection::TARGET_PERCENT,
+        ]);
+    }
+
+    /**
+     * Handle public BERHIAS form submission and redirect to public receipt.
+     */
+    public function publicStore(Request $request): RedirectResponse
+    {
+        $inspection = $this->createInspectionFromRequest($request);
+
+        return redirect()
+            ->route('travelconsent.receipt_berhias', $inspection->registration_no)
+            ->with('success', "Pemeriksaan BERHIAS {$inspection->registration_no} berhasil dikirim ({$inspection->nilai_persen}%).");
+    }
+
+    /**
+     * Show public confirmation & summary receipt for a submitted BERHIAS inspection.
+     */
+    public function publicReceipt(string $registrationNo): Response
+    {
+        $inspection = BerhiasInspection::where('registration_no', $registrationNo)->firstOrFail();
+
+        return Inertia::render('LayananPublik/Berhias/PublicReceipt', [
+            'inspection' => $inspection,
+            'target_percent' => BerhiasInspection::TARGET_PERCENT,
+            'public_form_url' => route('travelconsent.public_berhias', absolute: false),
+            'pdf_url' => route('travelconsent.pdf_berhias', $inspection->registration_no, absolute: false),
+        ]);
+    }
+
+    /**
+     * Stream official A4 PDF printout via public registration number.
+     */
+    public function publicPdf(string $registrationNo)
+    {
+        $inspection = BerhiasInspection::where('registration_no', $registrationNo)->firstOrFail();
+
+        return $this->streamInspectionPdf($inspection);
     }
 
     /**
@@ -330,6 +336,64 @@ class BerhiasInspectionController extends Controller
     public function pdf(int $id)
     {
         $inspection = BerhiasInspection::findOrFail($id);
+
+        return $this->streamInspectionPdf($inspection);
+    }
+
+    /**
+     * Validate request payload, evaluate checklist, upload photos, and persist BERHIAS inspection.
+     */
+    protected function createInspectionFromRequest(Request $request): BerhiasInspection
+    {
+        $validated = $this->validateInspection($request);
+        $rawChecklist = $this->decodeJsonArray($request->input('checklist'));
+        $this->validateChecklistRules($rawChecklist);
+
+        $evaluated = BerhiasInspection::evaluateChecklist($rawChecklist);
+        $followUps = $this->normalizeFollowUps($this->decodeJsonArray($request->input('follow_ups')));
+        $photos = $this->processPhotoUploads($request);
+
+        return BerhiasInspection::create([
+            'nama_instansi' => $validated['nama_instansi'],
+            'gedung_area' => $validated['gedung_area'],
+            'tanggal_pemeriksaan' => $validated['tanggal_pemeriksaan'],
+            'pukul_pemeriksaan' => $validated['pukul_pemeriksaan'] ?? null,
+            'nama_pemeriksa' => $validated['nama_pemeriksa'],
+            'jabatan_pemeriksa' => $validated['jabatan_pemeriksa'] ?? null,
+            'periode_triwulan' => $validated['periode_triwulan'],
+            'pemeriksaan_ke' => (int) ($validated['pemeriksaan_ke'] ?? 1),
+            'checklist' => $evaluated['checklist'],
+            'kriteria_berlaku' => $evaluated['summary']['kriteria_berlaku'],
+            'skor_diperoleh' => $evaluated['summary']['skor_diperoleh'],
+            'skor_maksimum' => $evaluated['summary']['skor_maksimum'],
+            'nilai_persen' => $evaluated['summary']['nilai_persen'],
+            'target_tercapai' => $evaluated['summary']['target_tercapai'],
+            'follow_ups' => $followUps,
+            'catatan_pemeriksa' => $validated['catatan_pemeriksa'] ?? null,
+            'dokumentasi_terlampir' => ! empty($photos)
+                ? 'Ya'
+                : ($validated['dokumentasi_terlampir'] ?? 'Tidak'),
+            'temuan_keselamatan' => $validated['temuan_keselamatan'] ?? 'Tidak ada',
+            'foto_dokumentasi' => $photos,
+            'ttd_pemeriksa_nama' => $validated['ttd_pemeriksa_nama'] ?? $validated['nama_pemeriksa'],
+            'ttd_pemeriksa_tanggal' => $validated['ttd_pemeriksa_tanggal'] ?? $validated['tanggal_pemeriksaan'],
+            'ttd_pemeriksa_data' => $validated['ttd_pemeriksa_data'] ?? null,
+            'nama_koordinator' => $validated['nama_koordinator'] ?? null,
+            'ttd_koordinator_tanggal' => $validated['ttd_koordinator_tanggal'] ?? null,
+            'ttd_koordinator_data' => $validated['ttd_koordinator_data'] ?? null,
+            'nama_atasan' => $validated['nama_atasan'] ?? null,
+            'ttd_atasan_tanggal' => $validated['ttd_atasan_tanggal'] ?? null,
+            'ttd_atasan_data' => $validated['ttd_atasan_data'] ?? null,
+            'created_by' => $request->user()?->id,
+            'updated_by' => $request->user()?->id,
+        ]);
+    }
+
+    /**
+     * Render and stream the A4 BERHIAS PDF document for a given inspection model.
+     */
+    protected function streamInspectionPdf(BerhiasInspection $inspection)
+    {
         $photoImages = [];
 
         foreach ($inspection->foto_dokumentasi ?? [] as $photo) {
