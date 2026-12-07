@@ -49,7 +49,7 @@ class GlobalSearchController extends Controller
             ['title' => 'SIVERA (Vektor & Reservoar)', 'subtitle' => 'Surveilans jentik, lalat, kecoa, tikus & pinjal', 'category' => 'Kesehatan Lingkungan', 'url' => '/sivera'],
             ['title' => 'Survei Kepuasan Masyarakat (SKM)', 'subtitle' => 'Indeks kepuasan masyarakat U1-U9, mutu pelayanan, kritik & saran SUKMA', 'category' => 'Layanan Publik & ZI', 'url' => '/layanan-publik/skm'],
             ['title' => 'Survei IPAK & Kualitas Pelayanan', 'subtitle' => 'Indeks persepsi anti korupsi (P1-1..P1-5) & kualitas pelayanan (P2-1..P2-8)', 'category' => 'Layanan Publik & ZI', 'url' => '/layanan-publik/ipak'],
-            ['title' => 'Pemeriksaan BERHIAS (Kebersihan & Kerapian Kantor)', 'subtitle' => 'Checklist 10 kriteria BERHIAS, target >= 90%, dokumentasi foto, PDF & tindak lanjut', 'category' => 'Layanan Publik & ZI', 'url' => '/layanan-publik/berhias'],
+            ['title' => 'Pemeriksaan BERHIAS (Kebersihan & Kerapian Kantor)', 'subtitle' => 'Checklist 10 kriteria BERHIAS, target >= 90%, dokumentasi foto, PDF & tindak lanjut', 'category' => 'Alat Angkut & Barang', 'url' => '/layanan-publik/berhias'],
             ['title' => 'Audit Trail Logs', 'subtitle' => 'Riwayat audit trail aktivitas sistem', 'category' => 'Tata Kelola', 'url' => '/audit-logs'],
             ['title' => 'Pusat Import Database', 'subtitle' => 'Migrasi & sinkronisasi database Simply', 'category' => 'Tata Kelola', 'url' => '/database-import'],
             ['title' => 'Dokumentasi API', 'subtitle' => 'OpenAPI Scramble Explorer', 'category' => 'Developer', 'url' => '/docs/api'],

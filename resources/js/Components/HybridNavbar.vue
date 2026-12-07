@@ -110,7 +110,7 @@ const breadcrumbLabel = computed(() => {
     'kesehatan-orang-stok-vaksin': 'Kesehatan Orang • Stok Vaksin',
     'layanan-publik-skm': 'Layanan Publik & ZI • SKM',
     'layanan-publik-ipak': 'Layanan Publik & ZI • IPAK & Kualitas',
-    'layanan-publik-berhias': 'Layanan Publik & ZI • Pemeriksaan BERHIAS',
+    'layanan-publik-berhias': 'Alat Angkut & Barang • Pemeriksaan BERHIAS',
     'database-import': 'Import Database',
   };
   return labels[activeNav.value] || 'Portal Karantina Kesehatan';

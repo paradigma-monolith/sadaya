@@ -168,7 +168,7 @@ const areaChartOption = computed(() => {
 </script>
 
 <template>
-  <Head title="Pemeriksaan BERHIAS — Layanan Publik & ZI" />
+  <Head title="Pemeriksaan BERHIAS — Alat Angkut & Barang" />
 
   <HybridNavbar mode="inertia" currentRoute="layanan-publik-berhias">
     <main class="clinical-main">
@@ -185,7 +185,7 @@ const areaChartOption = computed(() => {
               </h1>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#002B27]/90 text-[#99DFD6] border border-[#00A99D]/35">
                 <Award class="w-3 h-3 text-sky-300" />
-                <span>Layanan Publik &amp; ZI</span>
+                <span>Alat Angkut &amp; Barang</span>
               </span>
               <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-emerald-500/20 text-emerald-200 border border-emerald-400/35">
                 Target Minimal 90%
