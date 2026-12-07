@@ -78,8 +78,8 @@ const handleKopError = (event) => {
 <template>
   <Head :title="`Bukti Pemeriksaan BERHIAS • ${inspection.registration_no}`" />
 
-  <div class="min-h-screen bg-[#f4f7f9] dark:bg-[#0b1116] text-slate-900 dark:text-slate-100 py-5 sm:py-8 px-3 sm:px-6">
-    <div class="max-w-4xl mx-auto space-y-4">
+  <div class="min-h-screen bg-[#f4f7f9] dark:bg-[#0b1116] text-slate-900 dark:text-slate-100 py-3 sm:py-8 px-2.5 sm:px-6 overflow-x-hidden">
+    <div class="max-w-4xl mx-auto space-y-3 sm:space-y-4">
       <!-- Top Action Bar -->
       <div class="no-print bg-white dark:bg-[#0D1419] border border-slate-200 dark:border-slate-800 rounded-2xl p-3 sm:p-4 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-3">
         <div class="flex items-center gap-2.5 min-w-0">
@@ -125,7 +125,7 @@ const handleKopError = (event) => {
             :href="pdf_url"
             target="_blank"
             rel="noopener noreferrer"
-            class="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#005851] hover:bg-[#004640] text-white text-xs font-semibold shadow-xs"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3.5 py-2 rounded-xl bg-[#005851] hover:bg-[#004640] text-white text-xs font-semibold shadow-xs"
           >
             <Printer class="w-3.5 h-3.5" />
             <span>Unduh / Cetak PDF A4</span>
@@ -219,7 +219,33 @@ const handleKopError = (event) => {
           </div>
 
           <div class="rounded-xl border border-slate-200 dark:border-slate-700/80 overflow-hidden">
-            <div class="overflow-x-auto">
+            <div class="md:hidden divide-y divide-slate-200 dark:divide-slate-800">
+              <div
+                v-for="row in inspection.checklist || []"
+                :key="`m-${row.no}`"
+                class="p-3.5 space-y-2"
+              >
+                <div class="flex items-start justify-between gap-2">
+                  <div class="font-semibold text-xs text-slate-900 dark:text-slate-100">
+                    {{ row.no }}. {{ row.aspek }}
+                  </div>
+                  <span
+                    class="inline-flex px-2 py-0.5 rounded-full text-[10.5px] font-semibold border shrink-0"
+                    :class="scoreBadge(row.skor).cls"
+                  >
+                    {{ scoreBadge(row.skor).label }}
+                  </span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed">
+                  {{ row.indikator }}
+                </p>
+                <div v-if="row.catatan" class="text-[11px] text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-[#111820] rounded-lg px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-700">
+                  Catatan: {{ row.catatan }}
+                </div>
+              </div>
+            </div>
+
+            <div class="hidden md:block overflow-x-auto">
               <table class="min-w-full divide-y divide-slate-200 dark:divide-slate-700 text-xs">
                 <thead class="bg-slate-50 dark:bg-slate-900/70">
                   <tr>
@@ -292,10 +318,10 @@ const handleKopError = (event) => {
             </div>
           </div>
 
-          <div class="no-print pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div class="no-print pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <Link
               :href="public_form_url"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111820] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
+              class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl border border-slate-300 dark:border-slate-700 bg-white dark:bg-[#111820] hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200"
             >
               <FilePlus2 class="w-3.5 h-3.5 text-[#00A99D]" />
               <span>Isi Formulir BERHIAS Baru</span>
@@ -305,7 +331,7 @@ const handleKopError = (event) => {
               :href="pdf_url"
               target="_blank"
               rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#005851] hover:bg-[#004640] text-white text-xs font-semibold"
+              class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-4 py-2.5 sm:py-2 rounded-xl bg-[#005851] hover:bg-[#004640] text-white text-xs font-semibold"
             >
               <Printer class="w-3.5 h-3.5" />
               <span>Unduh / Cetak PDF A4</span>
