@@ -26,9 +26,7 @@ import {
   Award,
   Syringe,
   Smile,
-  Stethoscope,
-  UserCheck,
-  FileCheck2
+  Stethoscope
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { getUserInitials } from '@/utils/userAvatar';
@@ -357,43 +355,17 @@ const navSections = computed(() => {
       collapsible: true,
       items: [
         {
-          name: 'Pemeriksaan ABK',
-          path: '/kesehatan-orang/abk',
-          url: getUrl('/kesehatan-orang/abk'),
-          icon: Ship,
+          name: 'PELATUK',
+          path: '/kesehatan-orang/pelatuk',
+          url: getUrl('/kesehatan-orang/pelatuk'),
+          icon: Stethoscope,
           iconColor: 'text-teal-600',
           active:
-            props.currentRoute === 'kesehatan-orang.abk' ||
-            currentPath.endsWith('/kesehatan-orang/abk'),
-        },
-        {
-          name: 'Berobat Penumpang',
-          path: '/kesehatan-orang/berobat-penumpang',
-          url: getUrl('/kesehatan-orang/berobat-penumpang'),
-          icon: Stethoscope,
-          iconColor: 'text-sky-600',
-          active:
-            props.currentRoute === 'kesehatan-orang.berobat-penumpang' ||
-            currentPath.includes('/kesehatan-orang/berobat-penumpang'),
-        },
-        {
-          name: 'Berobat Non Penumpang',
-          path: '/kesehatan-orang/berobat-non-penumpang',
-          url: getUrl('/kesehatan-orang/berobat-non-penumpang'),
-          icon: UserCheck,
-          iconColor: 'text-emerald-600',
-          active:
-            props.currentRoute === 'kesehatan-orang.berobat-non-penumpang' ||
-            currentPath.includes('/kesehatan-orang/berobat-non-penumpang'),
-        },
-        {
-          name: 'SKS, SKLT & SIAOS',
-          path: '/kesehatan-orang/sks-sklt-siaos',
-          url: getUrl('/kesehatan-orang/sks-sklt-siaos'),
-          icon: FileCheck2,
-          iconColor: 'text-amber-600',
-          active:
-            props.currentRoute === 'kesehatan-orang.sks-sklt-siaos' ||
+            (props.currentRoute?.startsWith('kesehatan-orang.') &&
+              !props.currentRoute?.includes('stok-vaksin')) ||
+            currentPath.includes('/kesehatan-orang/pelatuk') ||
+            currentPath.includes('/kesehatan-orang/abk') ||
+            currentPath.includes('/kesehatan-orang/berobat-') ||
             currentPath.includes('/kesehatan-orang/sks-sklt-siaos'),
         },
         {

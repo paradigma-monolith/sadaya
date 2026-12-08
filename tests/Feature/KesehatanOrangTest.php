@@ -17,18 +17,28 @@ class KesehatanOrangTest extends TestCase
 
     public function test_guests_are_redirected_from_all_kesehatan_orang_submenus(): void
     {
+        $this->get('/kesehatan-orang/pelatuk')->assertRedirect('/login');
+
         foreach (KesehatanOrangRecord::CATEGORY_CONFIGS as $cfg) {
             $this->get('/kesehatan-orang/'.$cfg['slug'])->assertRedirect('/login');
         }
     }
 
-    public function test_authenticated_user_can_view_all_four_kesehatan_orang_submenus(): void
+    public function test_authenticated_user_can_view_pelatuk_and_all_four_tabs(): void
     {
         $user = User::factory()->create();
 
+        $this->actingAs($user)
+            ->get('/kesehatan-orang/pelatuk')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('KesehatanOrang/PelayananIndex')
+                ->where('kategori', KesehatanOrangRecord::KATEGORI_ABK)
+            );
+
         foreach (KesehatanOrangRecord::CATEGORY_CONFIGS as $kategori => $cfg) {
             $this->actingAs($user)
-                ->get('/kesehatan-orang/'.$cfg['slug'])
+                ->get('/kesehatan-orang/pelatuk?tab='.$cfg['slug'])
                 ->assertStatus(200)
                 ->assertInertia(fn (Assert $page) => $page
                     ->component('KesehatanOrang/PelayananIndex')

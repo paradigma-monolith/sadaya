@@ -77,8 +77,9 @@ watch(
 
 const applyFilters = () => {
   router.get(
-    `/kesehatan-orang/${props.config.slug}`,
+    '/kesehatan-orang/pelatuk',
     {
+      tab: props.config.slug,
       ...(filters.wilker ? { wilker: filters.wilker } : {}),
       ...(filters.bulan ? { bulan: filters.bulan } : {}),
       ...(filters.search ? { search: filters.search } : {}),
@@ -93,7 +94,11 @@ const resetFilters = () => {
   filters.bulan = '';
   filters.search = '';
   filters.per_page = 15;
-  router.get(`/kesehatan-orang/${props.config.slug}`, {}, { preserveState: true, preserveScroll: true });
+  router.get(
+    '/kesehatan-orang/pelatuk',
+    { tab: props.config.slug },
+    { preserveState: true, preserveScroll: true }
+  );
 };
 
 const exportUrl = computed(() => {
@@ -209,9 +214,9 @@ const headerIconComponent = computed(() => {
 </script>
 
 <template>
-  <Head :title="`${config.short_title} • Kesehatan Orang • BKK Bandung`" />
+  <Head :title="`PELATUK • ${config.short_title} • Kesehatan Orang • BKK Bandung`" />
 
-  <HybridNavbar mode="inertia" :currentRoute="`kesehatan-orang.${config.slug}`">
+  <HybridNavbar mode="inertia" currentRoute="kesehatan-orang.pelatuk">
     <main class="clinical-main space-y-4">
       <!-- ==================== ENTERPRISE HEADER BAR ==================== -->
       <div class="clinical-header flex flex-col xl:flex-row xl:items-center justify-between gap-3">
@@ -221,6 +226,9 @@ const headerIconComponent = computed(() => {
           </div>
           <div class="min-w-0">
             <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-[#99CC33] text-[#00332E]">
+                PELATUK
+              </span>
               <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">
                 {{ config.title }}
               </h1>
@@ -278,7 +286,7 @@ const headerIconComponent = computed(() => {
         <Link
           v-for="tab in SUB_MENUS"
           :key="tab.slug"
-          :href="`/kesehatan-orang/${tab.slug}`"
+          :href="`/kesehatan-orang/pelatuk?tab=${tab.slug}`"
           class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
           :class="
             config.slug === tab.slug

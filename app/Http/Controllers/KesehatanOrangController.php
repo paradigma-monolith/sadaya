@@ -25,6 +25,17 @@ class KesehatanOrangController extends Controller
     ) {}
 
     /**
+     * Unified PELATUK entry point under Kesehatan Orang, switchable via ?tab=.
+     */
+    public function pelatuk(Request $request): Response
+    {
+        $tab = trim((string) $request->query('tab', KesehatanOrangRecord::KATEGORI_ABK));
+        $kategori = KesehatanOrangRecord::slugToKategori($tab) ?? KesehatanOrangRecord::KATEGORI_ABK;
+
+        return $this->index($request, $kategori);
+    }
+
+    /**
      * Render any of the 4 Kesehatan Orang service sub-menu pages.
      */
     public function index(Request $request, string $kategori): Response
@@ -96,8 +107,7 @@ class KesehatanOrangController extends Controller
             ]
         ));
 
-        return redirect()
-            ->route('kesehatan-orang.'.$cfg['slug'])
+        return $this->redirectToWorkspace($request, $cfg)
             ->with('success', "Data {$cfg['short_title']} ({$record->registration_no}) berhasil disimpan.");
     }
 
@@ -112,12 +122,11 @@ class KesehatanOrangController extends Controller
             ['updated_by' => $request->user()?->id]
         ));
 
-        return redirect()
-            ->route('kesehatan-orang.'.$cfg['slug'])
+        return $this->redirectToWorkspace($request, $cfg)
             ->with('success', "Data {$item->registration_no} berhasil diperbarui.");
     }
 
-    public function destroy(int $record, string $kategori): RedirectResponse
+    public function destroy(Request $request, int $record, string $kategori): RedirectResponse
     {
         $item = KesehatanOrangRecord::where('kategori', $kategori)->findOrFail($record);
         $cfg = KesehatanOrangRecord::getCategoryConfig($kategori);
@@ -125,8 +134,7 @@ class KesehatanOrangController extends Controller
 
         $item->delete();
 
-        return redirect()
-            ->route('kesehatan-orang.'.$cfg['slug'])
+        return $this->redirectToWorkspace($request, $cfg)
             ->with('success', "Data {$regNo} berhasil dihapus.");
     }
 
@@ -147,12 +155,21 @@ class KesehatanOrangController extends Controller
             $request->user()?->id
         );
 
-        return redirect()
-            ->route('kesehatan-orang.'.$cfg['slug'])
+        return $this->redirectToWorkspace($request, $cfg)
             ->with(
                 'success',
                 "Impor Excel selesai: {$result['imported']} data ditambahkan ({$result['skipped']} baris dilewati)."
             );
+    }
+
+    protected function redirectToWorkspace(Request $request, array $cfg): RedirectResponse
+    {
+        $referer = (string) $request->headers->get('referer', '');
+        if ($request->boolean('pelatuk') || str_contains($referer, '/kesehatan-orang/pelatuk')) {
+            return redirect()->route('kesehatan-orang.pelatuk', ['tab' => $cfg['slug']]);
+        }
+
+        return redirect()->route('kesehatan-orang.'.$cfg['slug']);
     }
 
     public function export(Request $request, string $kategori): StreamedResponse
