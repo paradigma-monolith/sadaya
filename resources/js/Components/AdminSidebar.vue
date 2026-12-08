@@ -362,11 +362,22 @@ const navSections = computed(() => {
           iconColor: 'text-teal-600',
           active:
             (props.currentRoute?.startsWith('kesehatan-orang.') &&
-              !props.currentRoute?.includes('stok-vaksin')) ||
+              !props.currentRoute?.includes('stok-vaksin') &&
+              !props.currentRoute?.includes('skrining-terintegrasi')) ||
             currentPath.includes('/kesehatan-orang/pelatuk') ||
             currentPath.includes('/kesehatan-orang/abk') ||
             currentPath.includes('/kesehatan-orang/berobat-') ||
             currentPath.includes('/kesehatan-orang/sks-sklt-siaos'),
+        },
+        {
+          name: 'Skrining Terintegrasi',
+          path: '/kesehatan-orang/skrining-terintegrasi',
+          url: getUrl('/kesehatan-orang/skrining-terintegrasi'),
+          icon: ClipboardCheck,
+          iconColor: 'text-sky-600',
+          active:
+            props.currentRoute?.startsWith('kesehatan-orang.skrining-terintegrasi') ||
+            currentPath.includes('/kesehatan-orang/skrining-terintegrasi'),
         },
         {
           name: 'Stok Vaksin',
