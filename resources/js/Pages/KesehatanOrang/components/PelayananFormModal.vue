@@ -699,7 +699,6 @@ const submit = () => {
                 Kode ICD-10
               </label>
               <SearchableSelect
-                v-if="activeFields.icd_10_searchable"
                 v-model="form.icd_10"
                 :options="ICD10_OPTIONS"
                 valueKey="code"
@@ -709,13 +708,6 @@ const submit = () => {
                 placeholder="Cari kode ICD-10 atau diagnosis..."
                 @select="onIcd10Select"
               />
-              <input
-                v-else
-                v-model="form.icd_10"
-                type="text"
-                placeholder="Contoh: J06.9 / R51"
-                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
-              />
             </div>
 
             <div>
@@ -723,7 +715,7 @@ const submit = () => {
               <textarea
                 v-model="form.diagnosis"
                 rows="2"
-                :placeholder="activeFields.icd_10_searchable ? 'Terisi otomatis saat ICD-10 dipilih (dapat disesuaikan)' : 'Diagnosis medis'"
+                placeholder="Terisi otomatis saat ICD-10 dipilih (dapat disesuaikan)"
                 class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
               ></textarea>
             </div>

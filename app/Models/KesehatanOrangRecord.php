@@ -123,7 +123,7 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien_options' => ['Penumpang', 'Pegawai Bandara/Pelabuhan', 'Umum'],
                 'sinkarkes_url' => true,
                 'pemeriksaan_fisik' => false,
-                'icd_10_searchable' => false,
+                'icd_10_searchable' => true,
                 'risk_factors' => [],
                 'pengendalian' => [
                     'terapi' => true,
@@ -157,7 +157,7 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien_options' => ['Pegawai Bandara/Pelabuhan', 'Umum'],
                 'sinkarkes_url' => false,
                 'pemeriksaan_fisik' => false,
-                'icd_10_searchable' => false,
+                'icd_10_searchable' => true,
                 'risk_factors' => [],
                 'pengendalian' => [
                     'terapi' => true,
@@ -191,7 +191,7 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien_options' => [],
                 'sinkarkes_url' => true,
                 'pemeriksaan_fisik' => false,
-                'icd_10_searchable' => false,
+                'icd_10_searchable' => true,
                 'risk_factors' => [
                     'suhu_gt_37_5',
                     'covid_pos',
