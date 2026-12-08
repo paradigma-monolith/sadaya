@@ -25,7 +25,10 @@ import {
   HeartPulse,
   Award,
   Syringe,
-  Smile
+  Smile,
+  Stethoscope,
+  UserCheck,
+  FileCheck2
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { getUserInitials } from '@/utils/userAvatar';
@@ -354,6 +357,46 @@ const navSections = computed(() => {
       collapsible: true,
       items: [
         {
+          name: 'Pemeriksaan ABK',
+          path: '/kesehatan-orang/abk',
+          url: getUrl('/kesehatan-orang/abk'),
+          icon: Ship,
+          iconColor: 'text-teal-600',
+          active:
+            props.currentRoute === 'kesehatan-orang.abk' ||
+            currentPath.endsWith('/kesehatan-orang/abk'),
+        },
+        {
+          name: 'Berobat Penumpang',
+          path: '/kesehatan-orang/berobat-penumpang',
+          url: getUrl('/kesehatan-orang/berobat-penumpang'),
+          icon: Stethoscope,
+          iconColor: 'text-sky-600',
+          active:
+            props.currentRoute === 'kesehatan-orang.berobat-penumpang' ||
+            currentPath.includes('/kesehatan-orang/berobat-penumpang'),
+        },
+        {
+          name: 'Berobat Non Penumpang',
+          path: '/kesehatan-orang/berobat-non-penumpang',
+          url: getUrl('/kesehatan-orang/berobat-non-penumpang'),
+          icon: UserCheck,
+          iconColor: 'text-emerald-600',
+          active:
+            props.currentRoute === 'kesehatan-orang.berobat-non-penumpang' ||
+            currentPath.includes('/kesehatan-orang/berobat-non-penumpang'),
+        },
+        {
+          name: 'SKS, SKLT & SIAOS',
+          path: '/kesehatan-orang/sks-sklt-siaos',
+          url: getUrl('/kesehatan-orang/sks-sklt-siaos'),
+          icon: FileCheck2,
+          iconColor: 'text-amber-600',
+          active:
+            props.currentRoute === 'kesehatan-orang.sks-sklt-siaos' ||
+            currentPath.includes('/kesehatan-orang/sks-sklt-siaos'),
+        },
+        {
           name: 'Stok Vaksin',
           path: '/kesehatan-orang/stok-vaksin',
           url: getUrl('/kesehatan-orang/stok-vaksin'),
@@ -361,6 +404,7 @@ const navSections = computed(() => {
           iconColor: 'text-rose-600',
           active:
             props.currentRoute === 'kesehatan-orang-stok-vaksin' ||
+            props.currentRoute === 'kesehatan-orang.stok-vaksin' ||
             currentPath.includes('/kesehatan-orang/stok-vaksin'),
         },
       ],

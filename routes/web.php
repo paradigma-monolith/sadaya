@@ -306,8 +306,23 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', [SiveraController::class, 'destroy'])->name('destroy');
     });
 
-    // Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang (Front-End Preview)
+    // Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang
     Route::inertia('/kesehatan-orang/stok-vaksin', 'KesehatanOrang/StokVaksin')->name('kesehatan-orang.stok-vaksin');
+
+    foreach (\App\Models\KesehatanOrangRecord::CATEGORY_CONFIGS as $kategoriKey => $kategoriCfg) {
+        $slug = $kategoriCfg['slug'];
+        Route::prefix("/kesehatan-orang/{$slug}")
+            ->name("kesehatan-orang.{$slug}")
+            ->controller(\App\Http\Controllers\KesehatanOrangController::class)
+            ->group(function () use ($kategoriKey) {
+                Route::get('/', 'index')->defaults('kategori', $kategoriKey);
+                Route::get('/export', 'export')->name('.export')->defaults('kategori', $kategoriKey);
+                Route::post('/import', 'import')->name('.import')->defaults('kategori', $kategoriKey);
+                Route::post('/', 'store')->name('.store')->defaults('kategori', $kategoriKey);
+                Route::put('/{record}', 'update')->name('.update')->defaults('kategori', $kategoriKey);
+                Route::delete('/{record}', 'destroy')->name('.destroy')->defaults('kategori', $kategoriKey);
+            });
+    }
 
     // Tim Kerja Layanan Publik & Zona Integritas — SKM & IPAK (SUKMA)
     Route::prefix('layanan-publik/skm')->name('layanan-publik.skm.')->group(function () {

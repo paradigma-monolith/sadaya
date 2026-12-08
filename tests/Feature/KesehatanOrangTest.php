@@ -1,0 +1,223 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\KesehatanOrangRecord;
+use App\Models\User;
+use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
+use Inertia\Testing\AssertableInertia as Assert;
+use PhpOffice\PhpSpreadsheet\Spreadsheet;
+use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
+use Tests\TestCase;
+
+class KesehatanOrangTest extends TestCase
+{
+    use RefreshDatabase;
+
+    public function test_guests_are_redirected_from_all_kesehatan_orang_submenus(): void
+    {
+        foreach (KesehatanOrangRecord::CATEGORY_CONFIGS as $cfg) {
+            $this->get('/kesehatan-orang/'.$cfg['slug'])->assertRedirect('/login');
+        }
+    }
+
+    public function test_authenticated_user_can_view_all_four_kesehatan_orang_submenus(): void
+    {
+        $user = User::factory()->create();
+
+        foreach (KesehatanOrangRecord::CATEGORY_CONFIGS as $kategori => $cfg) {
+            $this->actingAs($user)
+                ->get('/kesehatan-orang/'.$cfg['slug'])
+                ->assertStatus(200)
+                ->assertInertia(fn (Assert $page) => $page
+                    ->component('KesehatanOrang/PelayananIndex')
+                    ->where('kategori', $kategori)
+                    ->where('config.slug', $cfg['slug'])
+                    ->has('records.data')
+                    ->has('summary')
+                );
+        }
+    }
+
+    public function test_abk_store_update_and_delete_preserves_ship_risk_factors_and_vaccines(): void
+    {
+        $user = User::factory()->create();
+
+        $response = $this->actingAs($user)->post('/kesehatan-orang/abk', [
+            'wilker' => 'Wilayah Kerja Cirebon',
+            'tanggal' => '2026-06-15',
+            'nama_kapal' => 'MT. BITUMEN SHOURI',
+            'nama' => 'ANDI SUPRASETIYONO',
+            'usia' => '51 Tahun',
+            'jenis_kelamin' => 'L',
+            'alamat' => 'Cirebon',
+            'td' => '130/80',
+            'nadi' => '80',
+            'rr' => '20',
+            'spo2' => '98',
+            'suhu' => '37.8',
+            'keluhan' => 'Demam ringan',
+            'diagnosis' => 'Febris',
+            'icd_10' => 'R50.9',
+            'faktor_resiko' => [
+                'suhu_gt_37_5' => true,
+                'belum_vaksin_yellow_fever' => true,
+                'covid_pos' => false,
+            ],
+            'terapi' => 'Paracetamol 500mg',
+            'edukasi' => true,
+            'vaksin_yf' => true,
+            'vaksin_mm' => false,
+            'rujuk' => '',
+            'sks' => true, // Not applicable to ABK per LIst menu -> must stay false
+            'keterangan' => 'Pemantauan suhu',
+            'dokter' => 'dr. Maya',
+            'perawat' => 'Ns. Budi',
+        ]);
+
+        $response->assertRedirect('/kesehatan-orang/abk');
+
+        $record = KesehatanOrangRecord::first();
+        $this->assertNotNull($record);
+        $this->assertStringStartsWith('KO-ABK-', $record->registration_no);
+        $this->assertSame('MT. BITUMEN SHOURI', $record->nama_kapal);
+        $this->assertSame('Pria', $record->jenis_kelamin);
+        $this->assertTrue($record->faktor_resiko['suhu_gt_37_5']);
+        $this->assertTrue($record->faktor_resiko['belum_vaksin_yellow_fever']);
+        $this->assertTrue($record->vaksin_yf);
+        $this->assertFalse($record->sks);
+
+        // Update via PUT
+        $this->actingAs($user)
+            ->put('/kesehatan-orang/abk/'.$record->id, [
+                'wilker' => 'Wilayah Kerja Indramayu',
+                'tanggal' => '2026-06-16',
+                'nama_kapal' => 'KM. SAMUDERA',
+                'nama' => 'ANDI SUPRASETIYONO',
+                'diagnosis' => 'Observasi membaik',
+                'vaksin_mm' => true,
+            ])
+            ->assertRedirect('/kesehatan-orang/abk');
+
+        $record->refresh();
+        $this->assertSame('Wilayah Kerja Indramayu', $record->wilker);
+        $this->assertSame('KM. SAMUDERA', $record->nama_kapal);
+        $this->assertTrue($record->vaksin_mm);
+
+        // Guard cross-category update/delete
+        $this->actingAs($user)
+            ->delete('/kesehatan-orang/sks-sklt-siaos/'.$record->id)
+            ->assertStatus(404);
+
+        // Delete in matching category
+        $this->actingAs($user)
+            ->delete('/kesehatan-orang/abk/'.$record->id)
+            ->assertRedirect('/kesehatan-orang/abk');
+
+        $this->assertSoftDeleted('kesehatan_orang_records', ['id' => $record->id]);
+    }
+
+    public function test_sks_sklt_siaos_stores_flight_fitness_flags_and_exports_xlsx(): void
+    {
+        $user = User::factory()->create();
+
+        $this->actingAs($user)->post('/kesehatan-orang/sks-sklt-siaos', [
+            'wilker' => 'POS Bandara Husen Sastranegara',
+            'tanggal' => '2026-06-10',
+            'nama' => 'GRACE KUSUMODJOJO',
+            'usia' => '86',
+            'jenis_kelamin' => 'Wanita',
+            'alamat' => 'Jl dr Setiabudhi Bandung',
+            'penumpang_rute' => 'BDO-CGK',
+            'maskapai' => 'JET',
+            'sinkarkes_url' => 'https://sinkarkes.kemkes.go.id/sert_kekarantinaan_kesehatan/laik_terbang/view/123',
+            'td' => '130/70',
+            'nadi' => '70',
+            'rr' => '20',
+            'spo2' => '97',
+            'suhu' => '36.5',
+            'keluhan' => 'Fraktur of Femur',
+            'faktor_resiko' => [
+                'sakit_non_suhu' => true,
+                'icv_palsu_expired' => true, // not in SKS SKLT SIAOS risk matrix
+            ],
+            'sklt' => true,
+            'siaos' => true,
+            'ambulans' => true,
+            'dokter' => 'dr. Sinta',
+        ])->assertRedirect('/kesehatan-orang/sks-sklt-siaos');
+
+        $record = KesehatanOrangRecord::where('kategori', KesehatanOrangRecord::KATEGORI_SKS_SKLT_SIAOS)->first();
+        $this->assertNotNull($record);
+        $this->assertTrue($record->sklt);
+        $this->assertTrue($record->siaos);
+        $this->assertTrue($record->ambulans);
+        $this->assertArrayHasKey('sakit_non_suhu', $record->faktor_resiko);
+        $this->assertArrayNotHasKey('icv_palsu_expired', $record->faktor_resiko);
+
+        $exportResponse = $this->actingAs($user)->get('/kesehatan-orang/sks-sklt-siaos/export');
+        $exportResponse->assertStatus(200);
+        $exportResponse->assertHeader(
+            'content-type',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+        );
+    }
+
+    public function test_excel_importer_parses_pelatuk_style_sheet_with_wilker_and_month_markers(): void
+    {
+        $user = User::factory()->create();
+
+        $spreadsheet = new Spreadsheet;
+        $sheet = $spreadsheet->getActiveSheet();
+        $sheet->setTitle('Contoh input Berobat non penump');
+        $sheet->fromArray([
+            ['Tanggal', 'Nama', 'Usia', 'Jenis Kelamin', 'Alamat', 'TD', 'Nadi', 'RR', 'SpO2', 'Keluhan', 'TERAPI YANG DIBERIKAN', 'SKS', 'Dokter'],
+            ['', '', '', '', '', '', '', '', '', '', '', '', ''],
+            ['✓', '✓', '✓', '✓', '✓', '✓', '✓', '✓', '✓', '✓', '✓', '✓', '✓'],
+            ['CIREBON'],
+            ['Januari'],
+            ['13/1/2026', 'Sukmana', '44', 'L', 'Cirebon', '120/80', '80', '20', '98', 'pegal pegal', 'natrium diklofenak', 'v', 'dr. Andi'],
+            ['INDRAMAYU'],
+            ['Februari'],
+            ['15/2/2026', 'Wahyuni', '38', 'P', 'Indramayu', '110/80', '80', '20', '99', 'meriang', 'paracetamol', '', 'dr. Nina'],
+        ], null, 'A1');
+
+        $tmpPath = storage_path('framework/testing/pelatuk_sample_'.uniqid().'.xlsx');
+        if (! is_dir(dirname($tmpPath))) {
+            mkdir(dirname($tmpPath), 0777, true);
+        }
+        (new Xlsx($spreadsheet))->save($tmpPath);
+
+        $uploadedFile = new UploadedFile(
+            $tmpPath,
+            'pelatuk_sample.xlsx',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            null,
+            true
+        );
+
+        $this->actingAs($user)
+            ->post('/kesehatan-orang/berobat-non-penumpang/import', ['file' => $uploadedFile])
+            ->assertRedirect('/kesehatan-orang/berobat-non-penumpang');
+
+        @unlink($tmpPath);
+
+        $this->assertDatabaseHas('kesehatan_orang_records', [
+            'kategori' => KesehatanOrangRecord::KATEGORI_BEROBAT_NON_PENUMPANG,
+            'wilker' => 'Wilayah Kerja Cirebon',
+            'nama' => 'Sukmana',
+            'jenis_kelamin' => 'Pria',
+            'sks' => true,
+            'dokter' => 'dr. Andi',
+        ]);
+
+        $this->assertDatabaseHas('kesehatan_orang_records', [
+            'kategori' => KesehatanOrangRecord::KATEGORI_BEROBAT_NON_PENUMPANG,
+            'wilker' => 'Wilayah Kerja Indramayu',
+            'nama' => 'Wahyuni',
+            'jenis_kelamin' => 'Wanita',
+            'sks' => false,
+        ]);
+    }
+}
