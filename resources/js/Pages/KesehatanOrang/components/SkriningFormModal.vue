@@ -920,24 +920,27 @@ const submit = () => {
           <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1.5">Kesimpulan Akhir</label>
-              <div class="flex flex-wrap gap-2">
-                <label
+              <div class="flex flex-wrap gap-2" role="radiogroup" aria-label="Kesimpulan Akhir">
+                <button
                   v-for="opt in formSchema.kesimpulan_options"
                   :key="opt"
-                  class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border font-bold cursor-pointer transition"
+                  type="button"
+                  role="radio"
+                  :aria-checked="form.kesimpulan === opt"
+                  @click="form.kesimpulan = opt"
+                  class="inline-flex items-center justify-center px-3.5 py-2 rounded-lg border font-bold cursor-pointer select-none focus:outline-none focus-visible:ring-2 focus-visible:ring-[#00A99D]"
                   :class="
                     form.kesimpulan === opt
                       ? opt === 'FIT'
-                        ? 'bg-emerald-600 text-white border-emerald-600'
+                        ? 'bg-emerald-600 text-white border-emerald-600 shadow-xs'
                         : opt === 'FIT WITH NOTE'
-                          ? 'bg-amber-500 text-white border-amber-500'
-                          : 'bg-rose-600 text-white border-rose-600'
-                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600'
+                          ? 'bg-amber-500 text-white border-amber-500 shadow-xs'
+                          : 'bg-rose-600 text-white border-rose-600 shadow-xs'
+                      : 'bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-200 border-slate-300 dark:border-slate-600 hover:bg-slate-50 dark:hover:bg-slate-800'
                   "
                 >
-                  <input v-model="form.kesimpulan" type="radio" :value="opt" class="sr-only" />
                   <span>{{ opt }}</span>
-                </label>
+                </button>
               </div>
             </div>
 
