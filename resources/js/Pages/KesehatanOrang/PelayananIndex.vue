@@ -38,6 +38,7 @@ const props = defineProps({
   riskFactorDefinitions: { type: Object, required: true },
   pemeriksaanFisikOptions: { type: Array, default: () => [] },
   wilkerOptions: { type: Array, default: () => [] },
+  petugasOptions: { type: Object, default: () => ({ dokter: [], perawat: [] }) },
   filters: { type: Object, default: () => ({}) },
   summary: { type: Object, default: () => ({}) },
   records: { type: Object, required: true },
@@ -651,6 +652,7 @@ const headerIconComponent = computed(() => {
       :riskFactorDefinitions="riskFactorDefinitions"
       :pemeriksaanFisikOptions="pemeriksaanFisikOptions"
       :wilkerOptions="wilkerOptions"
+      :petugasOptions="petugasOptions"
       @close="showFormModal = false"
     />
 

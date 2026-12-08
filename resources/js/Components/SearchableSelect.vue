@@ -8,10 +8,12 @@ const props = defineProps({
   remoteUrl: { type: String, default: '' },
   valueKey: { type: String, default: 'code' },
   labelKey: { type: String, default: 'label' },
+  subtitleKey: { type: String, default: '' },
   searchKeys: { type: Array, default: () => ['code', 'label'] },
   placeholder: { type: String, default: 'Cari atau pilih...' },
   allowCustom: { type: Boolean, default: true },
   uppercaseValue: { type: Boolean, default: false },
+  dropUp: { type: Boolean, default: false },
 });
 
 const emit = defineEmits(['update:modelValue', 'select']);
@@ -186,6 +188,8 @@ onBeforeUnmount(() => {
       </button>
       <button
         type="button"
+        aria-label="Buka daftar pilihan"
+        title="Buka daftar pilihan"
         class="absolute right-2 p-1 text-slate-400 hover:text-slate-600 cursor-pointer"
         @click.stop="open ? (open = false) : openDropdown()"
       >
@@ -195,19 +199,20 @@ onBeforeUnmount(() => {
 
     <div
       v-if="open"
-      class="absolute z-50 mt-1 w-full max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800 text-xs"
+      class="absolute z-50 w-full max-h-60 overflow-y-auto rounded-xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl divide-y divide-slate-100 dark:divide-slate-800 text-xs"
+      :class="dropUp ? 'bottom-full mb-1' : 'mt-1'"
     >
       <div
         v-if="isSearchingRemote"
         class="px-3 py-2 text-[11px] text-[#005851] dark:text-[#4fd1c5] font-medium"
       >
-        Mencari di master ICD-10 WHO...
+        Mencari data...
       </div>
       <div
         v-else-if="filteredOptions.length === 0"
         class="px-3 py-2.5 text-[11px] text-slate-500 dark:text-slate-400"
       >
-        Tidak ada data cocok{{ allowCustom && query ? ` — nilai "${query.toUpperCase()}" akan dipakai` : '.' }}
+        Tidak ada data cocok{{ allowCustom && query ? ` — nilai "${uppercaseValue ? query.toUpperCase() : query}" akan dipakai` : '.' }}
       </div>
       <button
         v-for="(opt, idx) in filteredOptions"
@@ -221,7 +226,15 @@ onBeforeUnmount(() => {
         "
         @mousedown.prevent="pickOption(opt)"
       >
-        <span class="leading-snug">{{ opt[labelKey] || opt[valueKey] }}</span>
+        <div class="min-w-0">
+          <div class="leading-snug truncate">{{ opt[labelKey] || opt[valueKey] }}</div>
+          <div
+            v-if="subtitleKey && opt[subtitleKey]"
+            class="text-[10.5px] font-normal text-slate-500 dark:text-slate-400 truncate mt-0.5"
+          >
+            {{ opt[subtitleKey] }}
+          </div>
+        </div>
       </button>
     </div>
   </div>

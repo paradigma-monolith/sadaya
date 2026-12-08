@@ -6,6 +6,7 @@ use App\Exports\KesehatanOrangWorkbookExport;
 use App\Models\KantorWilker;
 use App\Models\KesehatanOrangRecord;
 use App\Services\KesehatanOrangExcelImporter;
+use App\Services\PrlDukService;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\JsonResponse;
@@ -25,6 +26,7 @@ class KesehatanOrangController extends Controller
     public function __construct(
         private readonly KesehatanOrangWorkbookExport $workbookExport,
         private readonly KesehatanOrangExcelImporter $excelImporter,
+        private readonly PrlDukService $dukService,
     ) {}
 
     /**
@@ -151,6 +153,7 @@ class KesehatanOrangController extends Controller
             'riskFactorDefinitions' => KesehatanOrangRecord::FAKTOR_RESIKO_DEFINITIONS,
             'pemeriksaanFisikOptions' => KesehatanOrangRecord::PEMERIKSAAN_FISIK_OPTIONS,
             'wilkerOptions' => $this->resolveWilkerOptions($cfg['default_wilker_scope'] ?? 'all'),
+            'petugasOptions' => $this->dukService->getMedicalStaffOptions(),
             'filters' => [
                 'wilker' => $wilker,
                 'bulan' => $bulan,

@@ -30,6 +30,7 @@ const props = defineProps({
   riskFactorDefinitions: { type: Object, required: true },
   pemeriksaanFisikOptions: { type: Array, default: () => [] },
   wilkerOptions: { type: Array, default: () => [] },
+  petugasOptions: { type: Object, default: () => ({ dokter: [], perawat: [] }) },
 });
 
 const emit = defineEmits(['close']);
@@ -837,11 +838,31 @@ const submit = () => {
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Dokter</label>
-              <input v-model="form.dokter" type="text" placeholder="Nama Dokter Pemeriksa" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900" />
+              <SearchableSelect
+                v-model="form.dokter"
+                :options="petugasOptions?.dokter || []"
+                valueKey="nama"
+                labelKey="nama"
+                subtitleKey="jabatan"
+                :searchKeys="['nama', 'jabatan', 'nip']"
+                :allowCustom="true"
+                :dropUp="true"
+                placeholder="Cari nama atau jabatan Dokter..."
+              />
             </div>
             <div>
               <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1">Perawat</label>
-              <input v-model="form.perawat" type="text" placeholder="Nama Perawat Pemeriksa" class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900" />
+              <SearchableSelect
+                v-model="form.perawat"
+                :options="petugasOptions?.perawat || []"
+                valueKey="nama"
+                labelKey="nama"
+                subtitleKey="jabatan"
+                :searchKeys="['nama', 'jabatan', 'nip']"
+                :allowCustom="true"
+                :dropUp="true"
+                placeholder="Cari nama atau jabatan Perawat..."
+              />
             </div>
           </div>
         </div>

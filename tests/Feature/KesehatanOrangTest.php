@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\KesehatanOrangRecord;
 use App\Models\User;
+use App\Services\PrlDukService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
@@ -310,5 +311,58 @@ class KesehatanOrangTest extends TestCase
 
         $textRes->assertStatus(200)
             ->assertJsonFragment(['code' => 'A00.0']);
+    }
+
+    public function test_medical_staff_options_filter_by_jabatan_dokter_and_perawat(): void
+    {
+        $mockDuk = new class extends PrlDukService
+        {
+            public function getActiveDukEmployees(): array
+            {
+                return [
+                    [
+                        'id_data_pegawai' => 7,
+                        'nama' => 'dr. AMRIYAH SUCI NURANI',
+                        'nip' => '197605202005012003',
+                        'id_unit_kerja' => 1,
+                        'jabatan' => 'Dokter Ahli Madya (JFT)',
+                    ],
+                    [
+                        'id_data_pegawai' => 38,
+                        'nama' => 'DEDEH SUPRIATIN, AMK',
+                        'nip' => '197708132001122001',
+                        'id_unit_kerja' => 1,
+                        'jabatan' => 'Perawat Penyelia (JFT)',
+                    ],
+                    [
+                        'id_data_pegawai' => 23,
+                        'nama' => 'BENEDECTUS BAYU, SKM',
+                        'nip' => '197609282005011001',
+                        'id_unit_kerja' => 1,
+                        'jabatan' => 'Sanitarian Ahli Madya (JFT)',
+                    ],
+                ];
+            }
+        };
+
+        $grouped = $mockDuk->getMedicalStaffOptions();
+        $this->assertCount(1, $grouped['dokter']);
+        $this->assertCount(1, $grouped['perawat']);
+        $this->assertSame('dr. AMRIYAH SUCI NURANI', $grouped['dokter'][0]['nama']);
+        $this->assertSame('Dokter Ahli Madya (JFT)', $grouped['dokter'][0]['jabatan']);
+        $this->assertSame('DEDEH SUPRIATIN, AMK', $grouped['perawat'][0]['nama']);
+        $this->assertSame('Perawat Penyelia (JFT)', $grouped['perawat'][0]['jabatan']);
+
+        $this->app->instance(PrlDukService::class, $mockDuk);
+        $user = User::factory()->create();
+
+        $this->actingAs($user)
+            ->get('/kesehatan-orang/pelatuk')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('KesehatanOrang/PelayananIndex')
+                ->where('petugasOptions.dokter.0.nama', 'dr. AMRIYAH SUCI NURANI')
+                ->where('petugasOptions.perawat.0.nama', 'DEDEH SUPRIATIN, AMK')
+            );
     }
 }

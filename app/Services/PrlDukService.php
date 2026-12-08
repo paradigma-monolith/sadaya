@@ -7,6 +7,7 @@ use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Config;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Throwable;
 
 class PrlDukService
@@ -14,7 +15,7 @@ class PrlDukService
     /**
      * Fetch active employees from Simply DUK (data_pegawai), with fallback to active Sadaya users.
      *
-     * @return array<int, array{id_data_pegawai: int|null, nama: string, nip: string, id_unit_kerja: int|null}>
+     * @return array<int, array{id_data_pegawai: int|null, nama: string, nip: string, id_unit_kerja: int|null, jabatan: string}>
      */
     public function getActiveDukEmployees(): array
     {
@@ -23,23 +24,33 @@ class PrlDukService
             return $this->fallbackUsersAsDuk();
         }
 
-        $cacheKey = 'prl:duk_pegawai:'.$conn;
+        $cacheKey = 'prl:duk_pegawai:v2:'.$conn;
         $ttl = app()->runningUnitTests() ? 0 : 300;
 
         $loader = function () use ($conn) {
             try {
-                return DB::connection($conn)
-                    ->table('data_pegawai')
-                    ->where('status_bekerja', 'Aktif')
-                    ->whereNotNull('nama')
-                    ->where('nama', '!=', '')
-                    ->orderBy('nama')
-                    ->get(['id_data_pegawai', 'nama', 'nip', 'id_unit_kerja'])
+                $hasJabatan = Schema::connection($conn)->hasTable('jabatan');
+                $query = DB::connection($conn)
+                    ->table('data_pegawai as d')
+                    ->where('d.status_bekerja', 'Aktif')
+                    ->whereNotNull('d.nama')
+                    ->where('d.nama', '!=', '')
+                    ->orderBy('d.nama');
+
+                if ($hasJabatan) {
+                    $query->leftJoin('jabatan as j', 'j.id_jabatan', '=', 'd.id_jabatan');
+                    $rows = $query->get(['d.id_data_pegawai', 'd.nama', 'd.nip', 'd.id_unit_kerja', 'j.jabatan']);
+                } else {
+                    $rows = $query->get(['d.id_data_pegawai', 'd.nama', 'd.nip', 'd.id_unit_kerja']);
+                }
+
+                return $rows
                     ->map(fn ($row) => [
                         'id_data_pegawai' => (int) $row->id_data_pegawai,
                         'nama' => trim((string) $row->nama),
                         'nip' => trim((string) ($row->nip ?? '')),
                         'id_unit_kerja' => isset($row->id_unit_kerja) ? (int) $row->id_unit_kerja : null,
+                        'jabatan' => trim((string) ($row->jabatan ?? '')),
                     ])
                     ->values()
                     ->all();
@@ -51,6 +62,59 @@ class PrlDukService
         return $ttl > 0
             ? Cache::remember($cacheKey, $ttl, $loader)
             : $loader();
+    }
+
+    /**
+     * Group active DUK medical examiners into Dokter and Perawat based on jabatan.
+     *
+     * @return array{
+     *     dokter: array<int, array{nama: string, nip: string, jabatan: string, label: string}>,
+     *     perawat: array<int, array{nama: string, nip: string, jabatan: string, label: string}>
+     * }
+     */
+    public function getMedicalStaffOptions(): array
+    {
+        $employees = $this->getActiveDukEmployees();
+        $hasAnyJabatan = collect($employees)->contains(fn ($row) => trim((string) ($row['jabatan'] ?? '')) !== '');
+
+        $dokter = [];
+        $perawat = [];
+
+        foreach ($employees as $row) {
+            $nama = trim((string) ($row['nama'] ?? ''));
+            if ($nama === '') {
+                continue;
+            }
+            $jabatan = trim((string) ($row['jabatan'] ?? ''));
+            $jabatanLower = mb_strtolower($jabatan);
+            $nip = trim((string) ($row['nip'] ?? ''));
+
+            $isDokter = $hasAnyJabatan
+                ? str_contains($jabatanLower, 'dokter')
+                : (bool) preg_match('/^(dr\.?|drg\.?)\s/i', $nama);
+
+            $isPerawat = $hasAnyJabatan
+                ? str_contains($jabatanLower, 'perawat')
+                : (bool) preg_match('/(^ns\.?\s|,?\s*(s\.kep|ners|a\.md\.?\s*kep|amk))/i', $nama);
+
+            $entry = [
+                'nama' => $nama,
+                'nip' => $nip,
+                'jabatan' => $jabatan !== '' ? $jabatan : ($isDokter ? 'Dokter' : 'Perawat'),
+                'label' => $jabatan !== '' ? "{$nama} — {$jabatan}" : $nama,
+            ];
+
+            if ($isDokter) {
+                $dokter[] = $entry;
+            } elseif ($isPerawat) {
+                $perawat[] = $entry;
+            }
+        }
+
+        return [
+            'dokter' => $dokter,
+            'perawat' => $perawat,
+        ];
     }
 
     /**
@@ -221,6 +285,7 @@ class PrlDukService
                     'nama' => trim((string) $user->name),
                     'nip' => is_numeric($user->username) ? (string) $user->username : '',
                     'id_unit_kerja' => null,
+                    'jabatan' => '',
                 ])
                 ->values()
                 ->all();
