@@ -343,8 +343,8 @@ const headerIconComponent = computed(() => {
                 kategori === 'abk'
                   ? 'Vaksinasi YF / MM'
                   : kategori === 'sks_sklt_siaos'
-                  ? 'Penerbitan SKLT / SKS'
-                  : 'Penerbitan SKS'
+                  ? 'Penerbitan SKLT'
+                  : 'Edukasi & Penyuluhan'
               }}
             </span>
             <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-400 flex items-center justify-center">
@@ -356,8 +356,8 @@ const headerIconComponent = computed(() => {
               kategori === 'abk'
                 ? (summary.vaksin_count ?? 0)
                 : kategori === 'sks_sklt_siaos'
-                ? `${summary.sklt_count ?? 0} / ${summary.sks_count ?? 0}`
-                : (summary.sks_count ?? 0)
+                ? (summary.sklt_count ?? 0)
+                : (summary.edukasi_count ?? 0)
             }}
           </div>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">

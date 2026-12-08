@@ -134,6 +134,7 @@ class KesehatanOrangController extends Controller
                 'faktor_resiko',
                 'vaksin_yf',
                 'vaksin_mm',
+                'edukasi',
                 'rujuk',
                 'sks',
                 'sklt',
@@ -345,6 +346,7 @@ class KesehatanOrangController extends Controller
             'total_filtered' => $rows->count(),
             'risk_detected' => $riskFactorCount,
             'rujuk_count' => $rows->filter(fn ($r) => trim((string) $r->rujuk) !== '')->count(),
+            'edukasi_count' => $rows->where('edukasi', true)->count(),
             'sks_count' => $rows->where('sks', true)->count(),
             'sklt_count' => $rows->where('sklt', true)->count(),
             'sktlt_count' => $rows->where('sktlt', true)->count(),
@@ -599,13 +601,16 @@ class KesehatanOrangController extends Controller
                 'udara' => KantorWilker::udara(),
                 default => KantorWilker::active(),
             };
-            $items = $query->get(['kode', 'nama', 'nama_pendek', 'moda']);
+            $items = $query->get(['kode', 'nama', 'nama_pendek', 'moda', 'alamat', 'latitude', 'longitude']);
             if ($items->isNotEmpty()) {
                 return $items->map(fn ($w) => [
                     'kode' => $w->kode,
                     'nama' => $w->nama,
                     'nama_pendek' => $w->nama_pendek,
                     'moda' => $w->moda,
+                    'alamat' => $w->alamat,
+                    'latitude' => $w->latitude,
+                    'longitude' => $w->longitude,
                 ])->all();
             }
         }
@@ -616,6 +621,9 @@ class KesehatanOrangController extends Controller
                 'nama' => $w['nama'],
                 'nama_pendek' => $w['nama_pendek'],
                 'moda' => $w['moda'],
+                'alamat' => $w['alamat'],
+                'latitude' => $w['latitude'],
+                'longitude' => $w['longitude'],
             ])
             ->values()
             ->all();

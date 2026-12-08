@@ -1,8 +1,9 @@
 <script setup>
-import { computed, reactive, ref, watch } from 'vue';
+import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
 import SearchableSelect from '../../../Components/SearchableSelect.vue';
+import GeotagPhotoSection from './GeotagPhotoSection.vue';
 import {
   IATA_ROUTE_OPTIONS,
   buildRouteString,
@@ -13,10 +14,8 @@ import { toast } from 'vue-sonner';
 import {
   Activity,
   AlertTriangle,
-  Camera,
   ClipboardList,
   HeartPulse,
-  MapPin,
   Plus,
   Save,
   ShieldCheck,
@@ -120,8 +119,7 @@ const routePair = reactive({
 
 const selectedPhysicalOption = ref('');
 const existingPhotos = ref([]);
-const newPhotoFiles = ref([]);
-const newPhotoPreviews = ref([]);
+const newPhotos = ref([]);
 const errors = reactive({});
 const processing = reactive({ value: false });
 
@@ -132,10 +130,13 @@ const clearErrors = () => {
 };
 
 const revokeNewPreviews = () => {
-  newPhotoPreviews.value.forEach((url) => URL.revokeObjectURL(url));
-  newPhotoPreviews.value = [];
-  newPhotoFiles.value = [];
+  newPhotos.value.forEach((item) => {
+    if (item?.previewUrl) URL.revokeObjectURL(item.previewUrl);
+  });
+  newPhotos.value = [];
 };
+
+onBeforeUnmount(revokeNewPreviews);
 
 watch(
   () => [props.open, props.record, props.config?.key],
@@ -250,30 +251,16 @@ const removePhysicalFinding = (idx) => {
   form.pemeriksaan_fisik.splice(idx, 1);
 };
 
-const detectDeviceGps = () => {
-  if (typeof navigator === 'undefined' || !navigator.geolocation) {
-    toast.error('Peramban tidak mendukung deteksi GPS.');
-    return;
-  }
-  navigator.geolocation.getCurrentPosition(
-    (pos) => {
-      form.latitude = Number(pos.coords.latitude.toFixed(6));
-      form.longitude = Number(pos.coords.longitude.toFixed(6));
-      toast.success('Titik koordinat GPS perangkat diperbarui.');
-    },
-    () => toast.error('Gagal mengambil GPS perangkat. Pastikan izin lokasi aktif.'),
-    { enableHighAccuracy: true, timeout: 8000 }
-  );
-};
+const selectedWilkerObj = computed(
+  () =>
+    (props.wilkerOptions || []).find((w) => w.nama === form.wilker) ||
+    props.wilkerOptions?.[0] ||
+    null
+);
 
-const handlePhotoSelect = (e) => {
-  const files = Array.from(e.target?.files || []).filter((f) => f.type.startsWith('image/'));
-  for (const file of files) {
-    newPhotoFiles.value.push(file);
-    newPhotoPreviews.value.push(URL.createObjectURL(file));
-  }
-  if (e.target) {
-    e.target.value = '';
+const addNewPhoto = (item) => {
+  if (item) {
+    newPhotos.value.push(item);
   }
 };
 
@@ -282,10 +269,9 @@ const removeExistingPhoto = (idx) => {
 };
 
 const removeNewPhoto = (idx) => {
-  const url = newPhotoPreviews.value[idx];
+  const url = newPhotos.value[idx]?.previewUrl;
   if (url) URL.revokeObjectURL(url);
-  newPhotoPreviews.value.splice(idx, 1);
-  newPhotoFiles.value.splice(idx, 1);
+  newPhotos.value.splice(idx, 1);
 };
 
 const submit = () => {
@@ -360,8 +346,10 @@ const submit = () => {
   fd.append('faktor_resiko', JSON.stringify(form.faktor_resiko || {}));
   fd.append('pemeriksaan_fisik', JSON.stringify(form.pemeriksaan_fisik || []));
 
-  for (const file of newPhotoFiles.value) {
-    fd.append('foto_dokumentasi[]', file);
+  for (const item of newPhotos.value) {
+    if (item?.file) {
+      fd.append('foto_dokumentasi[]', item.file);
+    }
   }
 
   router.post(url, fd, {
@@ -791,10 +779,6 @@ const submit = () => {
               <input v-model="form.vaksin_mm" type="checkbox" class="rounded text-[#005851]" />
               <span class="font-medium">Vaksin Meningitis (MM)</span>
             </label>
-            <label v-if="activePengendalian.sks" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
-              <input v-model="form.sks" type="checkbox" class="rounded text-[#005851]" />
-              <span class="font-medium">SKS</span>
-            </label>
             <label v-if="activePengendalian.sklt" class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 cursor-pointer">
               <input v-model="form.sklt" type="checkbox" class="rounded text-[#005851]" />
               <span class="font-medium">SKLT (Laik Terbang)</span>
@@ -824,90 +808,25 @@ const submit = () => {
           </div>
         </div>
 
-        <!-- Section 5: Dokumentasi Foto Lapangan & Geotagging GPS -->
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-4 p-4 rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40">
-          <div class="space-y-2">
-            <div class="flex items-center justify-between gap-2">
-              <span class="font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100 uppercase tracking-wider text-[11px]">
-                <MapPin class="w-3.5 h-3.5 text-emerald-600" />
-                <span>Geotagging Lokasi GPS</span>
-              </span>
-              <button
-                type="button"
-                @click="detectDeviceGps"
-                class="px-2.5 py-1 rounded-lg border border-[#00A99D]/50 bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#4fd1c5] text-[11px] font-semibold hover:bg-[#d3f2ee] cursor-pointer"
-              >
-                Deteksi GPS Perangkat
-              </button>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <input
-                v-model="form.latitude"
-                type="number"
-                step="0.000001"
-                placeholder="Latitude (cth: -6.8989)"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
-              />
-              <input
-                v-model="form.longitude"
-                type="number"
-                step="0.000001"
-                placeholder="Longitude (cth: 107.6108)"
-                class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
-              />
-            </div>
-            <input
-              v-model="form.lokasi_geotag"
-              type="text"
-              placeholder="Lokasi dermaga / terminal / klinik pos pelayanan"
-              class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900"
-            />
-          </div>
-
-          <div class="space-y-2">
-            <label class="font-bold flex items-center gap-1.5 text-slate-800 dark:text-slate-100 uppercase tracking-wider text-[11px]">
-              <Camera class="w-3.5 h-3.5 text-sky-600" />
-              <span>Dokumentasi Foto Lapangan (JPG/PNG/WebP)</span>
-            </label>
-            <input
-              type="file"
-              multiple
-              accept="image/jpeg,image/png,image/jpg,image/webp"
-              @change="handlePhotoSelect"
-              class="w-full px-2.5 py-1.5 rounded-lg border border-dashed border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 file:mr-2 file:py-1 file:px-2.5 file:rounded file:border-0 file:bg-[#005851] file:text-white file:text-[11px] file:font-semibold"
-            />
-            <div v-if="existingPhotos.length > 0 || newPhotoPreviews.length > 0" class="flex flex-wrap gap-2 pt-1">
-              <div
-                v-for="(photo, idx) in existingPhotos"
-                :key="`exist-${idx}`"
-                class="relative w-16 h-14 rounded-lg overflow-hidden border border-slate-300 dark:border-slate-600"
-              >
-                <img :src="photo.url" :alt="photo.original_name || 'Foto Lapangan'" class="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  class="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-rose-600 text-white cursor-pointer"
-                  @click="removeExistingPhoto(idx)"
-                >
-                  <X class="w-2.5 h-2.5" />
-                </button>
-              </div>
-              <div
-                v-for="(src, idx) in newPhotoPreviews"
-                :key="`new-${idx}`"
-                class="relative w-16 h-14 rounded-lg overflow-hidden border border-[#00A99D]"
-              >
-                <img :src="src" alt="Preview foto baru" class="w-full h-full object-cover" />
-                <button
-                  type="button"
-                  class="absolute top-0.5 right-0.5 p-0.5 rounded-full bg-rose-600 text-white cursor-pointer"
-                  @click="removeNewPhoto(idx)"
-                >
-                  <X class="w-2.5 h-2.5" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
+        <!-- Section 5: Dokumentasi Foto Lapangan & Geotagging GPS (TANGKAP-style) -->
+        <GeotagPhotoSection
+          :latitude="form.latitude"
+          :longitude="form.longitude"
+          :lokasiGeotag="form.lokasi_geotag"
+          :existingPhotos="existingPhotos"
+          :newPhotos="newPhotos"
+          :selectedWilker="selectedWilkerObj"
+          :serviceLabel="config.short_title || 'PELATUK'"
+          :patientName="form.nama"
+          :isEditMode="Boolean(record?.id)"
+          :modalOpen="open"
+          @update:latitude="form.latitude = $event"
+          @update:longitude="form.longitude = $event"
+          @update:lokasiGeotag="form.lokasi_geotag = $event"
+          @addPhoto="addNewPhoto"
+          @removeNewPhoto="removeNewPhoto"
+          @removeExistingPhoto="removeExistingPhoto"
+        />
 
         <!-- Section 6: Petugas -->
         <div class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-4">

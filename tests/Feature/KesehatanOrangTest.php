@@ -243,8 +243,9 @@ class KesehatanOrangTest extends TestCase
         $this->assertNotContains('hamil_gt_32', $abkConfig['fields']['risk_factors']);
         $this->assertNotContains('hb_lt_8_5', $abkConfig['fields']['risk_factors']);
 
-        $nonPenumpangConfig = KesehatanOrangRecord::getCategoryConfig(KesehatanOrangRecord::KATEGORI_BEROBAT_NON_PENUMPANG);
-        $this->assertFalse($nonPenumpangConfig['fields']['pengendalian']['sks']);
+        foreach (KesehatanOrangRecord::CATEGORY_CONFIGS as $cfg) {
+            $this->assertFalse($cfg['fields']['pengendalian']['sks']);
+        }
 
         $this->actingAs($user)
             ->post('/kesehatan-orang/abk', [
