@@ -195,108 +195,124 @@ const monthChartOption = computed(() => {
 <template>
   <Head title="Kesehatan Orang — Skrining Terintegrasi" />
 
-  <HybridNavbar>
-    <main class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 space-y-5">
-      <!-- Header Banner -->
-      <div class="rounded-2xl bg-gradient-to-r from-[#003F3A] via-[#005851] to-[#00746A] text-white p-5 sm:p-6 shadow-lg">
-        <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
-          <div class="flex items-start gap-3.5">
-            <div class="w-11 h-11 rounded-2xl bg-white/10 border border-white/20 flex items-center justify-center shrink-0">
-              <ClipboardCheck class="w-6 h-6 text-[#99CC33]" />
-            </div>
-            <div>
-              <div class="text-[11px] uppercase tracking-wider font-semibold text-teal-100/80">
-                Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang
-              </div>
-              <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight mt-0.5">
-                Skrining Kesehatan Terintegrasi
+  <HybridNavbar mode="inertia" currentRoute="kesehatan-orang.skrining-terintegrasi.index">
+    <main class="clinical-main space-y-4">
+      <!-- Enterprise Header Bar -->
+      <div class="clinical-header flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-[#002B27] border border-[#00A99D]/40 text-[#99CC33] flex items-center justify-center shrink-0 shadow-xs">
+            <ClipboardCheck class="w-5 h-5" />
+          </div>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-[#99CC33] text-[#00332E]">
+                SKRINING TERINTEGRASI
+              </span>
+              <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">
+                Pemeriksaan Kesehatan Terintegrasi
               </h1>
-              <p class="text-xs sm:text-sm text-teal-50/90 mt-1">
-                Formulir Pemeriksaan Kesehatan Terintegrasi: Penjamah Makanan, PTM, TB, HIV-AIDS, Kesehatan Jiwa, Faktor Resiko Hati &amp; Pemeriksaan Fisik.
-              </p>
             </div>
+            <p class="text-[11px] text-slate-200/85 truncate mt-0.5">
+              Penjamah Makanan, Faktor Risiko PTM, TB, HIV-AIDS, Kesehatan Jiwa Dewasa, Faktor Resiko Hati &amp; Pemeriksaan Fisik
+            </p>
           </div>
+        </div>
 
-          <div class="flex flex-wrap items-center gap-2">
-            <button
-              type="button"
-              @click="showCharts = !showCharts"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold transition cursor-pointer"
-            >
-              <BarChart3 class="w-4 h-4 text-[#99CC33]" />
-              <span>{{ showCharts ? 'Sembunyikan Grafik' : 'Statistik & Grafik' }}</span>
-            </button>
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="showCharts = !showCharts"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer"
+          >
+            <BarChart3 class="w-3.5 h-3.5 text-[#99CC33]" />
+            <span>{{ showCharts ? 'Sembunyikan Grafik' : 'Statistik & Grafik' }}</span>
+          </button>
 
-            <a
-              :href="exportUrl"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/20 border border-white/20 text-xs font-semibold transition"
-            >
-              <Download class="w-4 h-4" />
-              <span>Unduh Excel</span>
-            </a>
+          <a
+            :href="exportUrl"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer"
+          >
+            <Download class="w-3.5 h-3.5 text-[#99CC33]" />
+            <span>Export Excel</span>
+          </a>
 
-            <button
-              type="button"
-              @click="openCreate"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-[#99CC33] hover:bg-[#88ba27] text-[#00312D] text-xs font-extrabold shadow-sm transition cursor-pointer"
-            >
-              <Plus class="w-4 h-4" />
-              <span>Tambah Skrining</span>
-            </button>
-          </div>
+          <button
+            type="button"
+            @click="openCreate"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00A99D] hover:bg-[#009388] text-white text-xs font-semibold transition cursor-pointer shadow-xs"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            <span>Tambah Skrining</span>
+          </button>
         </div>
       </div>
 
-      <!-- KPI Cards -->
-      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
-          <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Total Skrining</span>
-            <Activity class="w-4 h-4 text-[#005851]" />
+      <!-- KPI Summary Cards -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Total Skrining
+            </span>
+            <div class="w-7 h-7 rounded-lg bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#4fd1c5] flex items-center justify-center">
+              <Activity class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
+          <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 clinical-num">
             {{ summary.total_filtered ?? 0 }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">
-            Total basis data: {{ summary.total_all ?? 0 }} • Penjamah Makanan: {{ summary.penjamah_count ?? 0 }}
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">
+            Total basis data: {{ summary.total_all ?? 0 }} • Penjamah: {{ summary.penjamah_count ?? 0 }}
           </div>
         </div>
 
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
-          <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Kesimpulan FIT</span>
-            <CheckCircle2 class="w-4 h-4 text-emerald-500" />
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Kesimpulan FIT
+            </span>
+            <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <CheckCircle2 class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-extrabold text-emerald-700 dark:text-emerald-400 mt-1.5">
+          <div class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 clinical-num">
             {{ summary.fit_count ?? 0 }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">
             Fit With Note: {{ summary.fit_with_note_count ?? 0 }} • Unfit: {{ summary.unfit_count ?? 0 }}
           </div>
         </div>
 
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
-          <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Temuan Gejala TB</span>
-            <AlertTriangle class="w-4 h-4 text-amber-500" />
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Temuan Gejala TB
+            </span>
+            <div class="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <AlertTriangle class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
+          <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 clinical-num">
             {{ summary.tb_risk_count ?? 0 }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">
             Peserta dengan &ge; 1 jawaban Ya pada Skrining TB
           </div>
         </div>
 
-        <div class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 p-4 shadow-xs">
-          <div class="flex items-center justify-between text-xs font-semibold text-slate-500 dark:text-slate-400">
-            <span>Risiko HIV / Rujukan</span>
-            <ShieldAlert class="w-4 h-4 text-rose-500" />
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+              Risiko HIV / Rujukan
+            </span>
+            <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <ShieldAlert class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-extrabold text-slate-900 dark:text-white mt-1.5">
+          <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 clinical-num">
             {{ summary.hiv_risk_count ?? 0 }} / {{ summary.rujukan_count ?? 0 }}
           </div>
-          <div class="text-[11px] text-slate-500 mt-0.5">
+          <div class="text-[11px] text-slate-500 dark:text-slate-400">
             Risiko HIV (&ge;3 Ya / Reaktif) &bull; Dirujuk ke Fasyankes
           </div>
         </div>

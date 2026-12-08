@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onBeforeUnmount, reactive, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, reactive, ref, watch } from 'vue';
 import { router } from '@inertiajs/vue3';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
 import SearchableSelect from '../../../Components/SearchableSelect.vue';
@@ -140,6 +140,7 @@ const form = reactive({
   lokasi_geotag: '',
 });
 
+const formScrollRef = ref(null);
 const existingPhotos = ref([]);
 const newPhotos = ref([]);
 const errors = reactive({});
@@ -162,7 +163,7 @@ onBeforeUnmount(revokeNewPreviews);
 
 watch(
   () => [props.open, props.record],
-  ([isOpen]) => {
+  async ([isOpen]) => {
     if (!isOpen) return;
     clearErrors();
     revokeNewPreviews();
@@ -234,6 +235,10 @@ watch(
     });
 
     existingPhotos.value = Array.isArray(r?.foto_dokumentasi) ? [...r.foto_dokumentasi] : [];
+    await nextTick();
+    if (formScrollRef.value) {
+      formScrollRef.value.scrollTop = 0;
+    }
   },
   { immediate: true }
 );
@@ -470,7 +475,7 @@ const submit = () => {
       </div>
 
       <!-- Form Body -->
-      <form @submit.prevent="submit" class="p-5 space-y-5 max-h-[78vh] overflow-y-auto text-xs">
+      <form ref="formScrollRef" @submit.prevent="submit" class="p-5 space-y-5 max-h-[78vh] overflow-y-auto text-xs">
         <!-- Lokasi & Tanggal -->
         <div class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-slate-800/40 p-4 grid grid-cols-1 sm:grid-cols-3 gap-3">
           <div>

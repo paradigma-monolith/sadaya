@@ -284,6 +284,7 @@ const initMiniMap = () => {
     offset: [0, -34],
     closeButton: true,
     closeOnClick: false,
+    focusAfterOpen: false,
     maxWidth: '250px',
     className: 'pelatuk-geotag-popup',
   });
