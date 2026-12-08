@@ -36,6 +36,7 @@ const props = defineProps({
   kategori: { type: String, required: true },
   config: { type: Object, required: true },
   riskFactorDefinitions: { type: Object, required: true },
+  pemeriksaanFisikOptions: { type: Array, default: () => [] },
   wilkerOptions: { type: Array, default: () => [] },
   filters: { type: Object, default: () => ({}) },
   summary: { type: Object, default: () => ({}) },
@@ -548,6 +549,15 @@ const headerIconComponent = computed(() => {
                     <span>{{ item.diagnosis || '-' }}</span>
                     <span v-if="item.icd_10" class="ml-1 font-mono text-sky-700 dark:text-sky-400">[{{ item.icd_10 }}]</span>
                   </div>
+                  <div v-if="(item.pemeriksaan_fisik || []).length > 0" class="flex flex-wrap gap-1 mt-1">
+                    <span
+                      v-for="pf in item.pemeriksaan_fisik"
+                      :key="pf"
+                      class="px-1.5 py-0.5 rounded bg-sky-50 text-sky-700 border border-sky-200 dark:bg-sky-950/40 dark:text-sky-300 text-[10px] font-semibold"
+                    >
+                      {{ pf }}
+                    </span>
+                  </div>
                 </td>
 
                 <td class="px-3.5 py-3">
@@ -571,6 +581,18 @@ const headerIconComponent = computed(() => {
                       class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-rose-50 text-rose-700 border border-rose-200 dark:bg-rose-950/40 dark:text-rose-300"
                     >
                       Rujuk: {{ item.rujuk }}
+                    </span>
+                    <span
+                      v-if="(item.foto_dokumentasi || []).length > 0"
+                      class="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-teal-50 text-teal-700 border border-teal-200 dark:bg-teal-950/40 dark:text-teal-300"
+                    >
+                      {{ item.foto_dokumentasi.length }} Foto
+                    </span>
+                    <span
+                      v-if="item.latitude != null && item.longitude != null"
+                      class="px-2 py-0.5 rounded-full text-[10px] font-mono font-semibold bg-slate-100 text-slate-600 border border-slate-200 dark:bg-slate-800 dark:text-slate-300"
+                    >
+                      GPS
                     </span>
                   </div>
                   <div v-if="item.terapi" class="text-[11px] text-slate-500 dark:text-slate-400 mt-1 line-clamp-1">
@@ -627,6 +649,7 @@ const headerIconComponent = computed(() => {
       :record="editingRecord"
       :config="config"
       :riskFactorDefinitions="riskFactorDefinitions"
+      :pemeriksaanFisikOptions="pemeriksaanFisikOptions"
       :wilkerOptions="wilkerOptions"
       @close="showFormModal = false"
     />

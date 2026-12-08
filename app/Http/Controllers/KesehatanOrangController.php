@@ -11,6 +11,8 @@ use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 use Inertia\Inertia;
 use Inertia\Response;
@@ -80,6 +82,7 @@ class KesehatanOrangController extends Controller
             'kategori' => $kategori,
             'config' => $cfg,
             'riskFactorDefinitions' => KesehatanOrangRecord::FAKTOR_RESIKO_DEFINITIONS,
+            'pemeriksaanFisikOptions' => KesehatanOrangRecord::PEMERIKSAAN_FISIK_OPTIONS,
             'wilkerOptions' => $this->resolveWilkerOptions($cfg['default_wilker_scope'] ?? 'all'),
             'filters' => [
                 'wilker' => $wilker,
@@ -95,17 +98,20 @@ class KesehatanOrangController extends Controller
     public function store(Request $request, string $kategori): RedirectResponse
     {
         $cfg = KesehatanOrangRecord::getCategoryConfig($kategori);
+        $this->normalizeMultipartInputs($request);
         $validated = $this->validatePayload($request, $kategori);
 
-        $record = KesehatanOrangRecord::create(array_merge(
-            $this->extractWritableAttributes($validated, $kategori),
-            [
-                'registration_no' => KesehatanOrangRecord::generateRegistrationNo($kategori),
-                'kategori' => $kategori,
-                'created_by' => $request->user()?->id,
-                'updated_by' => $request->user()?->id,
-            ]
-        ));
+        [$photos, $exifCoords] = $this->processUploadedPhotos($request);
+        $attrs = $this->extractWritableAttributes($validated, $kategori);
+        $attrs = $this->applyGpsFallback($attrs, $exifCoords);
+        $attrs['foto_dokumentasi'] = $photos;
+
+        $record = KesehatanOrangRecord::create(array_merge($attrs, [
+            'registration_no' => KesehatanOrangRecord::generateRegistrationNo($kategori),
+            'kategori' => $kategori,
+            'created_by' => $request->user()?->id,
+            'updated_by' => $request->user()?->id,
+        ]));
 
         return $this->redirectToWorkspace($request, $cfg)
             ->with('success', "Data {$cfg['short_title']} ({$record->registration_no}) berhasil disimpan.");
@@ -115,12 +121,28 @@ class KesehatanOrangController extends Controller
     {
         $item = KesehatanOrangRecord::where('kategori', $kategori)->findOrFail($record);
         $cfg = KesehatanOrangRecord::getCategoryConfig($kategori);
+        $this->normalizeMultipartInputs($request);
         $validated = $this->validatePayload($request, $kategori);
 
-        $item->update(array_merge(
-            $this->extractWritableAttributes($validated, $kategori),
-            ['updated_by' => $request->user()?->id]
-        ));
+        $existingPhotos = is_array($item->foto_dokumentasi) ? $item->foto_dokumentasi : [];
+        if ($request->has('retained_photos')) {
+            $retainedSet = collect($validated['retained_photos'] ?? [])->filter()->values()->all();
+            $existingPhotos = array_values(array_filter(
+                $existingPhotos,
+                fn ($p) => in_array($p['path'] ?? '', $retainedSet, true)
+            ));
+        }
+
+        [$newPhotos, $exifCoords] = $this->processUploadedPhotos($request);
+        $mergedPhotos = array_values(array_merge($existingPhotos, $newPhotos));
+
+        $attrs = $this->extractWritableAttributes($validated, $kategori);
+        $attrs = $this->applyGpsFallback($attrs, $exifCoords);
+        $attrs['foto_dokumentasi'] = $mergedPhotos;
+
+        $item->update(array_merge($attrs, [
+            'updated_by' => $request->user()?->id,
+        ]));
 
         return $this->redirectToWorkspace($request, $cfg)
             ->with('success', "Data {$item->registration_no} berhasil diperbarui.");
@@ -279,6 +301,7 @@ class KesehatanOrangController extends Controller
             'tanggal' => ['required', 'date'],
             'nama_kapal' => [$fields['nama_kapal'] ? 'nullable' : 'nullable', 'string', 'max:255'],
             'nama' => ['required', 'string', 'max:255'],
+            'tanggal_lahir' => ['nullable', 'date'],
             'usia' => ['nullable', 'string', 'max:40'],
             'jenis_kelamin' => ['nullable', 'string', Rule::in(['Pria', 'Wanita', 'L', 'P'])],
             'alamat' => ['nullable', 'string', 'max:1000'],
@@ -294,6 +317,8 @@ class KesehatanOrangController extends Controller
             'keluhan' => ['nullable', 'string', 'max:2000'],
             'diagnosis' => ['nullable', 'string', 'max:2000'],
             'icd_10' => ['nullable', 'string', 'max:120'],
+            'pemeriksaan_fisik' => ['nullable', 'array'],
+            'pemeriksaan_fisik.*' => ['nullable', 'string', 'max:120'],
             'faktor_resiko' => ['nullable', 'array'],
             'terapi' => ['nullable', 'string', 'max:2000'],
             'edukasi' => ['nullable', 'boolean'],
@@ -308,7 +333,27 @@ class KesehatanOrangController extends Controller
             'keterangan' => ['nullable', 'string', 'max:2000'],
             'dokter' => ['nullable', 'string', 'max:255'],
             'perawat' => ['nullable', 'string', 'max:255'],
+            'latitude' => ['nullable', 'numeric', 'between:-90,90'],
+            'longitude' => ['nullable', 'numeric', 'between:-180,180'],
+            'lokasi_geotag' => ['nullable', 'string', 'max:255'],
+            'retained_photos' => ['nullable', 'array'],
+            'retained_photos.*' => ['nullable', 'string', 'max:500'],
+            'foto_dokumentasi' => ['nullable', 'array'],
+            'foto_dokumentasi.*' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:12288'],
         ]);
+    }
+
+    protected function normalizeMultipartInputs(Request $request): void
+    {
+        foreach (['faktor_resiko', 'pemeriksaan_fisik', 'retained_photos'] as $jsonField) {
+            $raw = $request->input($jsonField);
+            if (is_string($raw) && trim($raw) !== '') {
+                $decoded = json_decode($raw, true);
+                if (is_array($decoded)) {
+                    $request->merge([$jsonField => $decoded]);
+                }
+            }
+        }
     }
 
     protected function extractWritableAttributes(array $validated, string $kategori): array
@@ -317,12 +362,28 @@ class KesehatanOrangController extends Controller
         $fields = $cfg['fields'];
         $pengendalian = $fields['pengendalian'];
 
+        $tanggalLahir = ! empty($validated['tanggal_lahir']) ? (string) $validated['tanggal_lahir'] : null;
+        $computedUsia = $tanggalLahir
+            ? KesehatanOrangRecord::computeUsiaFromBirthDate($tanggalLahir, $validated['tanggal'])
+            : null;
+        $usia = $computedUsia ?: ($validated['usia'] ?? null);
+
+        $pemeriksaanFisik = ! empty($fields['pemeriksaan_fisik'])
+            ? collect($validated['pemeriksaan_fisik'] ?? [])
+                ->map(fn ($v) => trim((string) $v))
+                ->filter()
+                ->unique()
+                ->values()
+                ->all()
+            : [];
+
         return [
             'wilker' => trim((string) $validated['wilker']),
             'tanggal' => $validated['tanggal'],
             'nama_kapal' => $fields['nama_kapal'] ? ($validated['nama_kapal'] ?? null) : null,
             'nama' => trim((string) $validated['nama']),
-            'usia' => $validated['usia'] ?? null,
+            'tanggal_lahir' => $tanggalLahir,
+            'usia' => $usia,
             'jenis_kelamin' => KesehatanOrangRecord::normalizeGender($validated['jenis_kelamin'] ?? null),
             'alamat' => $validated['alamat'] ?? null,
             'jenis_pasien' => $fields['jenis_pasien'] ? ($validated['jenis_pasien'] ?? null) : null,
@@ -337,6 +398,7 @@ class KesehatanOrangController extends Controller
             'keluhan' => $validated['keluhan'] ?? null,
             'diagnosis' => $validated['diagnosis'] ?? null,
             'icd_10' => $validated['icd_10'] ?? null,
+            'pemeriksaan_fisik' => $pemeriksaanFisik,
             'faktor_resiko' => KesehatanOrangRecord::normalizeFaktorResiko(
                 $kategori,
                 $validated['faktor_resiko'] ?? []
@@ -354,6 +416,109 @@ class KesehatanOrangController extends Controller
             'keterangan' => ! empty($pengendalian['keterangan']) ? ($validated['keterangan'] ?? null) : null,
             'dokter' => $validated['dokter'] ?? null,
             'perawat' => $validated['perawat'] ?? null,
+            'latitude' => isset($validated['latitude']) && $validated['latitude'] !== '' ? (float) $validated['latitude'] : null,
+            'longitude' => isset($validated['longitude']) && $validated['longitude'] !== '' ? (float) $validated['longitude'] : null,
+            'lokasi_geotag' => $validated['lokasi_geotag'] ?? null,
+        ];
+    }
+
+    /**
+     * Store uploaded field photos and read GPS EXIF coordinates if available.
+     *
+     * @return array{0: array<int, array<string, mixed>>, 1: array{latitude: float, longitude: float}|null}
+     */
+    protected function processUploadedPhotos(Request $request): array
+    {
+        if (! $request->hasFile('foto_dokumentasi')) {
+            return [[], null];
+        }
+
+        $uploaded = [];
+        $firstExifGps = null;
+
+        foreach ($request->file('foto_dokumentasi') as $file) {
+            if (! $file || ! $file->isValid()) {
+                continue;
+            }
+            $coords = $this->readPhotoExifGps($file->getRealPath());
+            if ($coords !== null && $firstExifGps === null) {
+                $firstExifGps = $coords;
+            }
+
+            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+            $cleanName = 'pelatuk_'.date('Ymd_His').'_'.Str::random(8).'.'.$ext;
+            $path = $file->storeAs('kesehatan_orang_photos', $cleanName, 'public');
+
+            $uploaded[] = [
+                'path' => $path,
+                'url' => Storage::url($path),
+                'original_name' => $file->getClientOriginalName(),
+                'uploaded_at' => now()->toIso8601String(),
+                'latitude' => $coords['latitude'] ?? null,
+                'longitude' => $coords['longitude'] ?? null,
+            ];
+        }
+
+        return [$uploaded, $firstExifGps];
+    }
+
+    protected function applyGpsFallback(array $attrs, ?array $exifCoords): array
+    {
+        if ($exifCoords !== null && ($attrs['latitude'] === null || $attrs['longitude'] === null)) {
+            $attrs['latitude'] = $exifCoords['latitude'];
+            $attrs['longitude'] = $exifCoords['longitude'];
+        }
+
+        return $attrs;
+    }
+
+    protected function readPhotoExifGps(?string $realPath): ?array
+    {
+        if (! $realPath || ! function_exists('exif_read_data')) {
+            return null;
+        }
+
+        $exif = @exif_read_data($realPath);
+        if (! is_array($exif) || empty($exif['GPSLatitude']) || empty($exif['GPSLongitude']) || empty($exif['GPSLatitudeRef']) || empty($exif['GPSLongitudeRef'])) {
+            return null;
+        }
+
+        $parseCoord = function ($coord): float {
+            if (is_numeric($coord)) {
+                return (float) $coord;
+            }
+            if (is_string($coord) && str_contains($coord, '/')) {
+                $parts = explode('/', $coord);
+                if (count($parts) === 2 && (float) $parts[1] != 0.0) {
+                    return (float) $parts[0] / (float) $parts[1];
+                }
+            }
+
+            return 0.0;
+        };
+
+        $calc = function ($coordinate, $hemisphere) use ($parseCoord): ?float {
+            if (! is_array($coordinate) || count($coordinate) < 3) {
+                return null;
+            }
+            $degrees = $parseCoord($coordinate[0]);
+            $minutes = $parseCoord($coordinate[1]);
+            $seconds = $parseCoord($coordinate[2]);
+            $flip = in_array(strtoupper((string) $hemisphere), ['S', 'W'], true) ? -1 : 1;
+
+            return $flip * ($degrees + ($minutes / 60) + ($seconds / 3600));
+        };
+
+        $lat = $calc($exif['GPSLatitude'], $exif['GPSLatitudeRef']);
+        $lng = $calc($exif['GPSLongitude'], $exif['GPSLongitudeRef']);
+
+        if ($lat === null || $lng === null) {
+            return null;
+        }
+
+        return [
+            'latitude' => round($lat, 7),
+            'longitude' => round($lng, 7),
         ];
     }
 

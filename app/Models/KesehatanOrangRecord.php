@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -24,6 +25,19 @@ class KesehatanOrangRecord extends Model
     public const KATEGORI_BEROBAT_NON_PENUMPANG = 'berobat_non_penumpang';
 
     public const KATEGORI_SKS_SKLT_SIAOS = 'sks_sklt_siaos';
+
+    /**
+     * Standardized physical examination checklist options for ABK examination.
+     */
+    public const PEMERIKSAAN_FISIK_OPTIONS = [
+        'Kesadaran menurun',
+        'Ikterik',
+        'Lidah kotor',
+        'Kaku kuduk',
+        'Pembesaran KGB',
+        'Ruam kulit di tangan/kaki',
+        'Nyeri otot betis',
+    ];
 
     /**
      * All 13 standardized risk factor definitions matching PELATUK "LIst menu".
@@ -64,14 +78,12 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien' => false,
                 'jenis_pasien_options' => [],
                 'sinkarkes_url' => false,
+                'pemeriksaan_fisik' => true,
+                'icd_10_searchable' => true,
                 'risk_factors' => [
                     'suhu_gt_37_5',
                     'covid_pos',
                     'sakit_non_suhu',
-                    'hamil_lt_14',
-                    'hamil_14_32',
-                    'hamil_gt_32',
-                    'hb_lt_8_5',
                     'pml_potensial_wabah',
                     'belum_vaksin_meningitis',
                     'belum_vaksin_yellow_fever',
@@ -110,6 +122,8 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien' => true,
                 'jenis_pasien_options' => ['Penumpang', 'Pegawai Bandara/Pelabuhan', 'Umum'],
                 'sinkarkes_url' => true,
+                'pemeriksaan_fisik' => false,
+                'icd_10_searchable' => false,
                 'risk_factors' => [],
                 'pengendalian' => [
                     'terapi' => true,
@@ -142,6 +156,8 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien' => true,
                 'jenis_pasien_options' => ['Pegawai Bandara/Pelabuhan', 'Umum'],
                 'sinkarkes_url' => false,
+                'pemeriksaan_fisik' => false,
+                'icd_10_searchable' => false,
                 'risk_factors' => [],
                 'pengendalian' => [
                     'terapi' => true,
@@ -149,7 +165,7 @@ class KesehatanOrangRecord extends Model
                     'vaksin_yf' => false,
                     'vaksin_mm' => false,
                     'rujuk' => true,
-                    'sks' => true,
+                    'sks' => false,
                     'sklt' => false,
                     'sktlt' => false,
                     'siaos' => false,
@@ -174,6 +190,8 @@ class KesehatanOrangRecord extends Model
                 'jenis_pasien' => false,
                 'jenis_pasien_options' => [],
                 'sinkarkes_url' => true,
+                'pemeriksaan_fisik' => false,
+                'icd_10_searchable' => false,
                 'risk_factors' => [
                     'suhu_gt_37_5',
                     'covid_pos',
@@ -209,6 +227,7 @@ class KesehatanOrangRecord extends Model
         'tanggal',
         'nama_kapal',
         'nama',
+        'tanggal_lahir',
         'usia',
         'jenis_kelamin',
         'alamat',
@@ -224,6 +243,7 @@ class KesehatanOrangRecord extends Model
         'keluhan',
         'diagnosis',
         'icd_10',
+        'pemeriksaan_fisik',
         'faktor_resiko',
         'terapi',
         'edukasi',
@@ -238,12 +258,18 @@ class KesehatanOrangRecord extends Model
         'keterangan',
         'dokter',
         'perawat',
+        'latitude',
+        'longitude',
+        'lokasi_geotag',
+        'foto_dokumentasi',
         'created_by',
         'updated_by',
     ];
 
     protected $casts = [
         'tanggal' => 'date:Y-m-d',
+        'tanggal_lahir' => 'date:Y-m-d',
+        'pemeriksaan_fisik' => 'array',
         'faktor_resiko' => 'array',
         'edukasi' => 'boolean',
         'vaksin_yf' => 'boolean',
@@ -253,6 +279,9 @@ class KesehatanOrangRecord extends Model
         'sktlt' => 'boolean',
         'siaos' => 'boolean',
         'ambulans' => 'boolean',
+        'latitude' => 'float',
+        'longitude' => 'float',
+        'foto_dokumentasi' => 'array',
     ];
 
     public function getActivitylogOptions(): LogOptions
@@ -331,6 +360,36 @@ class KesehatanOrangRecord extends Model
         }
 
         return $normalized;
+    }
+
+    /**
+     * Compute human-readable Indonesian age label from birth date.
+     */
+    public static function computeUsiaFromBirthDate(?string $birthDate, ?string $referenceDate = null): ?string
+    {
+        if (! $birthDate) {
+            return null;
+        }
+        try {
+            $dob = Carbon::parse($birthDate);
+            $ref = $referenceDate ? Carbon::parse($referenceDate) : now();
+            if ($dob->greaterThan($ref)) {
+                return null;
+            }
+            $years = (int) $dob->diffInYears($ref);
+            if ($years >= 1) {
+                return "{$years} Tahun";
+            }
+            $months = (int) $dob->diffInMonths($ref);
+            if ($months >= 1) {
+                return "{$months} Bulan";
+            }
+            $days = max(0, (int) $dob->diffInDays($ref));
+
+            return "{$days} Hari";
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     public static function toBool(mixed $value): bool

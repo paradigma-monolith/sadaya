@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
-import { ExternalLink, HeartPulse, X } from 'lucide-vue-next';
+import { Camera, ExternalLink, HeartPulse, MapPin, X } from 'lucide-vue-next';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -36,6 +36,11 @@ const activeControls = computed(() => {
     if (props.record[k]) items.push(label);
   }
   return items;
+});
+
+const mapsUrl = computed(() => {
+  if (props.record?.latitude == null || props.record?.longitude == null) return '';
+  return `https://www.google.com/maps?q=${props.record.latitude},${props.record.longitude}`;
 });
 </script>
 
@@ -75,9 +80,9 @@ const activeControls = computed(() => {
             <p class="font-bold text-slate-900 dark:text-slate-100 mt-0.5">{{ record.nama_kapal }}</p>
           </div>
           <div>
-            <span class="text-[10px] text-slate-500 uppercase font-semibold">Usia / Kelamin</span>
+            <span class="text-[10px] text-slate-500 uppercase font-semibold">Tgl Lahir / Usia / Kelamin</span>
             <p class="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">
-              {{ record.usia || '-' }} &bull; {{ record.jenis_kelamin || '-' }}
+              {{ record.tanggal_lahir ? `${record.tanggal_lahir} • ` : '' }}{{ record.usia || '-' }} &bull; {{ record.jenis_kelamin || '-' }}
             </p>
           </div>
           <div v-if="record.jenis_pasien">
@@ -85,8 +90,8 @@ const activeControls = computed(() => {
             <p class="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{{ record.jenis_pasien }}</p>
           </div>
           <div v-if="record.penumpang_rute">
-            <span class="text-[10px] text-slate-500 uppercase font-semibold">Rute</span>
-            <p class="font-semibold text-slate-900 dark:text-slate-100 mt-0.5">{{ record.penumpang_rute }}</p>
+            <span class="text-[10px] text-slate-500 uppercase font-semibold">Rute (IATA)</span>
+            <p class="font-mono font-bold text-[#005851] dark:text-[#4fd1c5] mt-0.5">{{ record.penumpang_rute }}</p>
           </div>
           <div v-if="record.maskapai">
             <span class="text-[10px] text-slate-500 uppercase font-semibold">Maskapai</span>
@@ -118,6 +123,21 @@ const activeControls = computed(() => {
           <div class="p-2.5 rounded-lg border border-slate-200 dark:border-slate-700">
             <div class="text-[10px] text-slate-500 font-semibold">Suhu</div>
             <div class="font-bold text-slate-900 dark:text-white mt-0.5">{{ record.suhu || '-' }}</div>
+          </div>
+        </div>
+
+        <div v-if="(record.pemeriksaan_fisik || []).length > 0" class="p-3.5 rounded-xl border border-sky-200 dark:border-sky-800/60 bg-sky-50/50 dark:bg-sky-950/20">
+          <div class="text-[10px] font-bold uppercase text-sky-800 dark:text-sky-300 mb-2">
+            Temuan Pemeriksaan Fisik
+          </div>
+          <div class="flex flex-wrap gap-1.5">
+            <span
+              v-for="item in record.pemeriksaan_fisik"
+              :key="item"
+              class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-sky-100 text-sky-800 border border-sky-300 dark:bg-sky-900/50 dark:text-sky-200"
+            >
+              {{ item }}
+            </span>
           </div>
         </div>
 
@@ -169,6 +189,44 @@ const activeControls = computed(() => {
           <p v-if="record.keterangan" class="text-slate-600 dark:text-slate-300 pt-1">
             <strong>Keterangan:</strong> {{ record.keterangan }}
           </p>
+        </div>
+
+        <!-- Geotagging & Foto Lapangan -->
+        <div
+          v-if="(record.latitude != null && record.longitude != null) || record.lokasi_geotag || (record.foto_dokumentasi || []).length > 0"
+          class="p-3.5 rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/40 space-y-2.5"
+        >
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <div class="flex items-center gap-1.5 text-[10px] font-bold uppercase text-slate-700 dark:text-slate-200">
+              <MapPin class="w-3.5 h-3.5 text-emerald-600" />
+              <span>Geotagging &amp; Dokumentasi Foto Lapangan</span>
+            </div>
+            <a
+              v-if="mapsUrl"
+              :href="mapsUrl"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="inline-flex items-center gap-1 text-[11px] font-semibold text-[#005851] dark:text-[#4fd1c5] hover:underline"
+            >
+              <span>{{ record.latitude }}, {{ record.longitude }}</span>
+              <ExternalLink class="w-3 h-3" />
+            </a>
+          </div>
+          <p v-if="record.lokasi_geotag" class="text-[11px] text-slate-600 dark:text-slate-300">
+            Lokasi: <strong>{{ record.lokasi_geotag }}</strong>
+          </p>
+          <div v-if="(record.foto_dokumentasi || []).length > 0" class="grid grid-cols-2 sm:grid-cols-4 gap-2 pt-1">
+            <a
+              v-for="(photo, pIdx) in record.foto_dokumentasi"
+              :key="pIdx"
+              :href="photo.url"
+              target="_blank"
+              rel="noopener noreferrer"
+              class="block rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-[#00A99D]"
+            >
+              <img :src="photo.url" :alt="photo.original_name || 'Foto Lapangan'" class="w-full h-24 object-cover" />
+            </a>
+          </div>
         </div>
 
         <div class="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-slate-200 dark:border-slate-700">

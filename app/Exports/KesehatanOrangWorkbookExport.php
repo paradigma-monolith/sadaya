@@ -73,6 +73,7 @@ class KesehatanOrangWorkbookExport
         }
 
         $cols[] = ['group' => 'IDENTITAS & WAKTU', 'label' => 'Nama', 'key' => 'nama', 'type' => 'text', 'width' => 26];
+        $cols[] = ['group' => 'IDENTITAS & WAKTU', 'label' => 'Tanggal Lahir', 'key' => 'tanggal_lahir', 'type' => 'date', 'width' => 14];
         $cols[] = ['group' => 'IDENTITAS & WAKTU', 'label' => 'Usia', 'key' => 'usia', 'type' => 'text', 'width' => 12];
         $cols[] = ['group' => 'IDENTITAS & WAKTU', 'label' => 'Jenis Kelamin', 'key' => 'jenis_kelamin', 'type' => 'text', 'width' => 14];
         $cols[] = ['group' => 'IDENTITAS & WAKTU', 'label' => 'Alamat', 'key' => 'alamat', 'type' => 'text', 'width' => 28];
@@ -106,6 +107,10 @@ class KesehatanOrangWorkbookExport
             ['label' => 'ICD-10', 'key' => 'icd_10', 'width' => 14],
         ] as $diag) {
             $cols[] = ['group' => 'KELUHAN & DIAGNOSIS', 'label' => $diag['label'], 'key' => $diag['key'], 'type' => 'text', 'width' => $diag['width']];
+        }
+
+        if (! empty($f['pemeriksaan_fisik'])) {
+            $cols[] = ['group' => 'PEMERIKSAAN FISIK', 'label' => 'Temuan Pemeriksaan Fisik', 'key' => 'pemeriksaan_fisik', 'type' => 'list', 'width' => 30];
         }
 
         foreach ($f['risk_factors'] as $rfKey) {
@@ -146,6 +151,7 @@ class KesehatanOrangWorkbookExport
 
         $cols[] = ['group' => 'PETUGAS', 'label' => 'Dokter', 'key' => 'dokter', 'type' => 'text', 'width' => 22];
         $cols[] = ['group' => 'PETUGAS', 'label' => 'Perawat', 'key' => 'perawat', 'type' => 'text', 'width' => 22];
+        $cols[] = ['group' => 'GEOTAGGING', 'label' => 'Koordinat & Lokasi GPS', 'key' => '_geotag', 'type' => 'geotag', 'width' => 28];
 
         return $cols;
     }
@@ -220,8 +226,15 @@ class KesehatanOrangWorkbookExport
                 $val = '';
                 if ($colMeta['key'] === '_no') {
                     $val = $index + 1;
-                } elseif ($colMeta['key'] === 'tanggal') {
-                    $val = optional($record->tanggal)->format('Y-m-d') ?? '';
+                } elseif ($colMeta['key'] === 'tanggal' || $colMeta['key'] === 'tanggal_lahir') {
+                    $val = optional($record->{$colMeta['key']})->format('Y-m-d') ?? '';
+                } elseif ($colMeta['type'] === 'list') {
+                    $val = implode(', ', is_array($record->{$colMeta['key']}) ? $record->{$colMeta['key']} : []);
+                } elseif ($colMeta['type'] === 'geotag') {
+                    $coords = ($record->latitude !== null && $record->longitude !== null)
+                        ? "{$record->latitude}, {$record->longitude}"
+                        : '';
+                    $val = trim(implode(' — ', array_filter([$coords, $record->lokasi_geotag])));
                 } elseif (str_starts_with($colMeta['key'], 'fr.')) {
                     $frKey = substr($colMeta['key'], 3);
                     $val = ! empty($fr[$frKey]) ? '✓' : '';

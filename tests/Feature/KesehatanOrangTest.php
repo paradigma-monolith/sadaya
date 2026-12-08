@@ -6,6 +6,7 @@ use App\Models\KesehatanOrangRecord;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Storage;
 use Inertia\Testing\AssertableInertia as Assert;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx;
@@ -218,7 +219,7 @@ class KesehatanOrangTest extends TestCase
             'wilker' => 'Wilayah Kerja Cirebon',
             'nama' => 'Sukmana',
             'jenis_kelamin' => 'Pria',
-            'sks' => true,
+            'sks' => false,
             'dokter' => 'dr. Andi',
         ]);
 
@@ -229,5 +230,65 @@ class KesehatanOrangTest extends TestCase
             'jenis_kelamin' => 'Wanita',
             'sks' => false,
         ]);
+    }
+
+    public function test_pelatuk_v2_birth_date_age_physical_exam_gps_photos_and_updated_flags(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+
+        $abkConfig = KesehatanOrangRecord::getCategoryConfig(KesehatanOrangRecord::KATEGORI_ABK);
+        $this->assertNotContains('hamil_lt_14', $abkConfig['fields']['risk_factors']);
+        $this->assertNotContains('hamil_14_32', $abkConfig['fields']['risk_factors']);
+        $this->assertNotContains('hamil_gt_32', $abkConfig['fields']['risk_factors']);
+        $this->assertNotContains('hb_lt_8_5', $abkConfig['fields']['risk_factors']);
+
+        $nonPenumpangConfig = KesehatanOrangRecord::getCategoryConfig(KesehatanOrangRecord::KATEGORI_BEROBAT_NON_PENUMPANG);
+        $this->assertFalse($nonPenumpangConfig['fields']['pengendalian']['sks']);
+
+        $this->actingAs($user)
+            ->post('/kesehatan-orang/abk', [
+                'wilker' => 'Wilayah Kerja Cirebon',
+                'tanggal' => '2026-12-08',
+                'nama_kapal' => 'KM. NUSANTARA',
+                'nama' => 'RAHMAT HIDAYAT',
+                'tanggal_lahir' => '1991-12-08',
+                'icd_10' => 'A27.9',
+                'diagnosis' => 'Leptospirosis, tidak spesifik',
+                'pemeriksaan_fisik' => json_encode(['Ikterik', 'Nyeri otot betis']),
+                'latitude' => -6.7320,
+                'longitude' => 108.5523,
+                'lokasi_geotag' => 'Dermaga Muara Jati Cirebon',
+                'foto_dokumentasi' => [
+                    UploadedFile::fake()->image('abk-lapangan.jpg', 800, 600),
+                ],
+            ])
+            ->assertRedirect('/kesehatan-orang/abk');
+
+        $abk = KesehatanOrangRecord::where('nama', 'RAHMAT HIDAYAT')->first();
+        $this->assertNotNull($abk);
+        $this->assertSame('35 Tahun', $abk->usia);
+        $this->assertSame(['Ikterik', 'Nyeri otot betis'], $abk->pemeriksaan_fisik);
+        $this->assertEquals(-6.732, $abk->latitude);
+        $this->assertEquals(108.5523, $abk->longitude);
+        $this->assertSame('Dermaga Muara Jati Cirebon', $abk->lokasi_geotag);
+        $this->assertCount(1, $abk->foto_dokumentasi);
+        Storage::disk('public')->assertExists($abk->foto_dokumentasi[0]['path']);
+
+        // Berobat Non Penumpang must ignore sks flag even if passed
+        $this->actingAs($user)
+            ->post('/kesehatan-orang/berobat-non-penumpang', [
+                'wilker' => 'Wilayah Kerja Patimban',
+                'tanggal' => '2026-12-08',
+                'nama' => 'PETUGAS PELABUHAN',
+                'tanggal_lahir' => '1996-06-08',
+                'sks' => true,
+            ])
+            ->assertRedirect('/kesehatan-orang/berobat-non-penumpang');
+
+        $nonPenumpang = KesehatanOrangRecord::where('nama', 'PETUGAS PELABUHAN')->first();
+        $this->assertNotNull($nonPenumpang);
+        $this->assertFalse($nonPenumpang->sks);
+        $this->assertSame('30 Tahun', $nonPenumpang->usia);
     }
 }
