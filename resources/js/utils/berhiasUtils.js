@@ -91,6 +91,7 @@ export function createDefaultChecklist() {
     indikator: item.indikator,
     skor: '2',
     catatan: '',
+    fotos: [],
   }));
 }
 

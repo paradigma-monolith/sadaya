@@ -159,7 +159,16 @@
                 <td><strong>{{ $row['aspek'] ?? '-' }}</strong></td>
                 <td>{{ $row['indikator'] ?? '-' }}</td>
                 <td class="center"><span class="badge {{ $badgeClass }}">{{ $skor }}</span></td>
-                <td>{{ !empty($row['catatan']) ? $row['catatan'] : '-' }}</td>
+                <td>
+                    <div>{{ !empty($row['catatan']) ? $row['catatan'] : '-' }}</div>
+                    @if(!empty($checklistPhotoMap[(int) ($row['no'] ?? 0)]))
+                        <div class="photo-grid" style="margin-top: 4px;">
+                            @foreach($checklistPhotoMap[(int) ($row['no'] ?? 0)] as $img)
+                                <img src="{{ $img['src'] }}" alt="{{ $img['name'] }}" style="max-height: 46px; max-width: 68px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 3px;">
+                            @endforeach
+                        </div>
+                    @endif
+                </td>
             </tr>
         @endforeach
     </tbody>

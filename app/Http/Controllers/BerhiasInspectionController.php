@@ -241,6 +241,12 @@ class BerhiasInspectionController extends Controller
 
         $newPhotos = $this->processPhotoUploads($request);
         $mergedPhotos = array_values(array_merge($existingPhotos, $newPhotos));
+        $checklistWithPhotos = $this->attachChecklistPhotos(
+            $request,
+            $evaluated['checklist'],
+            is_array($inspection->checklist) ? $inspection->checklist : []
+        );
+        $hasAnyChecklistPhotos = $this->hasChecklistPhotos($checklistWithPhotos);
 
         $inspection->update([
             'nama_instansi' => $validated['nama_instansi'],
@@ -251,7 +257,7 @@ class BerhiasInspectionController extends Controller
             'jabatan_pemeriksa' => $validated['jabatan_pemeriksa'] ?? null,
             'periode_triwulan' => $validated['periode_triwulan'],
             'pemeriksaan_ke' => (int) ($validated['pemeriksaan_ke'] ?? 1),
-            'checklist' => $evaluated['checklist'],
+            'checklist' => $checklistWithPhotos,
             'kriteria_berlaku' => $evaluated['summary']['kriteria_berlaku'],
             'skor_diperoleh' => $evaluated['summary']['skor_diperoleh'],
             'skor_maksimum' => $evaluated['summary']['skor_maksimum'],
@@ -259,7 +265,7 @@ class BerhiasInspectionController extends Controller
             'target_tercapai' => $evaluated['summary']['target_tercapai'],
             'follow_ups' => $followUps,
             'catatan_pemeriksa' => $validated['catatan_pemeriksa'] ?? null,
-            'dokumentasi_terlampir' => ! empty($mergedPhotos)
+            'dokumentasi_terlampir' => (! empty($mergedPhotos) || $hasAnyChecklistPhotos)
                 ? 'Ya'
                 : ($validated['dokumentasi_terlampir'] ?? 'Tidak'),
             'temuan_keselamatan' => $validated['temuan_keselamatan'] ?? 'Tidak ada',
@@ -350,8 +356,10 @@ class BerhiasInspectionController extends Controller
         $this->validateChecklistRules($rawChecklist);
 
         $evaluated = BerhiasInspection::evaluateChecklist($rawChecklist);
+        $checklistWithPhotos = $this->attachChecklistPhotos($request, $evaluated['checklist']);
         $followUps = $this->normalizeFollowUps($this->decodeJsonArray($request->input('follow_ups')));
         $photos = $this->processPhotoUploads($request);
+        $hasAnyChecklistPhotos = $this->hasChecklistPhotos($checklistWithPhotos);
 
         return BerhiasInspection::create([
             'nama_instansi' => $validated['nama_instansi'],
@@ -362,7 +370,7 @@ class BerhiasInspectionController extends Controller
             'jabatan_pemeriksa' => $validated['jabatan_pemeriksa'] ?? null,
             'periode_triwulan' => $validated['periode_triwulan'],
             'pemeriksaan_ke' => (int) ($validated['pemeriksaan_ke'] ?? 1),
-            'checklist' => $evaluated['checklist'],
+            'checklist' => $checklistWithPhotos,
             'kriteria_berlaku' => $evaluated['summary']['kriteria_berlaku'],
             'skor_diperoleh' => $evaluated['summary']['skor_diperoleh'],
             'skor_maksimum' => $evaluated['summary']['skor_maksimum'],
@@ -370,7 +378,7 @@ class BerhiasInspectionController extends Controller
             'target_tercapai' => $evaluated['summary']['target_tercapai'],
             'follow_ups' => $followUps,
             'catatan_pemeriksa' => $validated['catatan_pemeriksa'] ?? null,
-            'dokumentasi_terlampir' => ! empty($photos)
+            'dokumentasi_terlampir' => (! empty($photos) || $hasAnyChecklistPhotos)
                 ? 'Ya'
                 : ($validated['dokumentasi_terlampir'] ?? 'Tidak'),
             'temuan_keselamatan' => $validated['temuan_keselamatan'] ?? 'Tidak ada',
@@ -395,22 +403,30 @@ class BerhiasInspectionController extends Controller
     protected function streamInspectionPdf(BerhiasInspection $inspection)
     {
         $photoImages = [];
-
         foreach ($inspection->foto_dokumentasi ?? [] as $photo) {
-            $path = $photo['path'] ?? null;
-            if ($path && Storage::disk('public')->exists($path)) {
-                $fullPath = Storage::disk('public')->path($path);
-                $mime = @mime_content_type($fullPath) ?: 'image/jpeg';
-                $photoImages[] = [
-                    'name' => $photo['original_name'] ?? basename($path),
-                    'src' => 'data:'.$mime.';base64,'.base64_encode(file_get_contents($fullPath)),
-                ];
+            if ($encoded = $this->encodeStoragePhoto($photo)) {
+                $photoImages[] = $encoded;
+            }
+        }
+
+        $checklistPhotoMap = [];
+        foreach ($inspection->checklist ?? [] as $row) {
+            $no = (int) ($row['no'] ?? 0);
+            $encodedList = [];
+            foreach ($row['fotos'] ?? [] as $photo) {
+                if ($encoded = $this->encodeStoragePhoto($photo)) {
+                    $encodedList[] = $encoded;
+                }
+            }
+            if (! empty($encodedList)) {
+                $checklistPhotoMap[$no] = $encodedList;
             }
         }
 
         $pdf = Pdf::loadView('pdf.berhias-inspection-pdf', [
             'inspection' => $inspection,
             'photoImages' => $photoImages,
+            'checklistPhotoMap' => $checklistPhotoMap,
         ])
             ->setPaper('a4', 'portrait')
             ->setOption(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true]);
@@ -418,6 +434,21 @@ class BerhiasInspectionController extends Controller
         $filename = 'BERHIAS_'.str_replace('-', '_', $inspection->registration_no).'.pdf';
 
         return $pdf->stream($filename);
+    }
+
+    protected function encodeStoragePhoto(mixed $photo): ?array
+    {
+        $path = is_array($photo) ? ($photo['path'] ?? null) : null;
+        if (! $path || ! Storage::disk('public')->exists($path)) {
+            return null;
+        }
+        $fullPath = Storage::disk('public')->path($path);
+        $mime = @mime_content_type($fullPath) ?: 'image/jpeg';
+
+        return [
+            'name' => $photo['original_name'] ?? basename($path),
+            'src' => 'data:'.$mime.';base64,'.base64_encode(file_get_contents($fullPath)),
+        ];
     }
 
     /**
@@ -483,6 +514,9 @@ class BerhiasInspectionController extends Controller
             'ttd_atasan_data' => ['nullable', 'string'],
             'foto_dokumentasi' => ['nullable', 'array'],
             'foto_dokumentasi.*' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:12288'],
+            'checklist_photos' => ['nullable', 'array'],
+            'checklist_photos.*' => ['nullable', 'array'],
+            'checklist_photos.*.*' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:12288'],
         ]);
     }
 
@@ -553,21 +587,84 @@ class BerhiasInspectionController extends Controller
 
         $uploaded = [];
         foreach ($request->file('foto_dokumentasi') as $file) {
-            if (! $file || ! $file->isValid()) {
-                continue;
+            if ($stored = $this->storeUploadedPhoto($file, 'berhias')) {
+                $uploaded[] = $stored;
             }
-            $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
-            $cleanName = 'berhias_'.date('Ymd_His').'_'.Str::random(8).'.'.$ext;
-            $path = $file->storeAs('berhias_inspections', $cleanName, 'public');
-
-            $uploaded[] = [
-                'path' => $path,
-                'url' => Storage::url($path),
-                'original_name' => $file->getClientOriginalName(),
-                'uploaded_at' => now()->toIso8601String(),
-            ];
         }
 
         return $uploaded;
+    }
+
+    /**
+     * Merge retained existing photos with newly uploaded files per BERHIAS criterion.
+     */
+    protected function attachChecklistPhotos(Request $request, array $evaluatedChecklist, array $existingChecklist = []): array
+    {
+        $allowedByNo = [];
+        foreach ($existingChecklist as $row) {
+            $no = (int) ($row['no'] ?? 0);
+            foreach ($row['fotos'] ?? [] as $photo) {
+                if (! empty($photo['path'])) {
+                    $allowedByNo[$no][$photo['path']] = $photo;
+                }
+            }
+        }
+
+        $uploadedFiles = $request->file('checklist_photos', []);
+
+        return collect($evaluatedChecklist)->map(function (array $row) use ($allowedByNo, $uploadedFiles) {
+            $no = (int) ($row['no'] ?? 0);
+            $retained = [];
+            foreach ($row['fotos'] ?? [] as $candidate) {
+                $path = $candidate['path'] ?? null;
+                if ($path && isset($allowedByNo[$no][$path])) {
+                    $retained[] = $allowedByNo[$no][$path];
+                }
+            }
+
+            $filesForNo = $uploadedFiles[$no] ?? [];
+            if (! is_array($filesForNo)) {
+                $filesForNo = $filesForNo ? [$filesForNo] : [];
+            }
+
+            foreach ($filesForNo as $file) {
+                if ($stored = $this->storeUploadedPhoto($file, "berhias_k{$no}")) {
+                    $retained[] = $stored;
+                }
+            }
+
+            $row['fotos'] = array_values($retained);
+
+            return $row;
+        })->values()->all();
+    }
+
+    protected function hasChecklistPhotos(array $checklist): bool
+    {
+        foreach ($checklist as $row) {
+            if (! empty($row['fotos'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    protected function storeUploadedPhoto(mixed $file, string $prefix = 'berhias'): ?array
+    {
+        if (! $file || ! $file->isValid()) {
+            return null;
+        }
+
+        $ext = strtolower($file->getClientOriginalExtension() ?: 'jpg');
+        $cleanName = $prefix.'_'.date('Ymd_His').'_'.Str::random(8).'.'.$ext;
+        $path = $file->storeAs('berhias_inspections', $cleanName, 'public');
+
+        return [
+            'path' => $path,
+            'url' => Storage::url($path),
+            'original_name' => $file->getClientOriginalName(),
+            'uploaded_at' => now()->toIso8601String(),
+        ];
     }
 }

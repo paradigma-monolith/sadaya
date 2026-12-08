@@ -202,12 +202,18 @@ class BerhiasInspection extends Model
                 $scoreSum += (int) $skor;
             }
 
+            $fotos = collect(is_array($row['fotos'] ?? null) ? $row['fotos'] : [])
+                ->filter(fn ($p) => is_array($p) && ! empty($p['path']))
+                ->values()
+                ->all();
+
             $normalized[] = [
                 'no' => $no,
                 'aspek' => $meta['aspek'],
                 'indikator' => $meta['indikator'],
                 'skor' => $skor,
                 'catatan' => $catatan,
+                'fotos' => $fotos,
             ];
         }
 

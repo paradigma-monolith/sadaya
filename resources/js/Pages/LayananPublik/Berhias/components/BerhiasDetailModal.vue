@@ -123,7 +123,21 @@ const getScoreBadgeClass = (skor) => {
                     {{ row.skor }}
                   </span>
                 </td>
-                <td class="px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300">{{ row.catatan || '-' }}</td>
+                <td class="px-3 py-2 text-[11px] text-slate-600 dark:text-slate-300 space-y-1.5">
+                  <div>{{ row.catatan || '-' }}</div>
+                  <div v-if="(row.fotos || []).length > 0" class="flex flex-wrap gap-1.5">
+                    <a
+                      v-for="(photo, pIdx) in row.fotos"
+                      :key="pIdx"
+                      :href="photo.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="block w-14 h-11 rounded overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-[#00A99D]"
+                    >
+                      <img :src="photo.url" :alt="photo.original_name || `Foto #${row.no}`" class="w-full h-full object-cover" />
+                    </a>
+                  </div>
+                </td>
               </tr>
             </tbody>
           </table>

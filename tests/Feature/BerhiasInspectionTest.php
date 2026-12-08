@@ -327,4 +327,69 @@ class BerhiasInspectionTest extends TestCase
 
         $this->assertSame(0, BerhiasInspection::count());
     }
+
+    public function test_checklist_row_photos_upload_retain_and_render_in_pdf(): void
+    {
+        Storage::fake('public');
+        $user = User::factory()->create();
+
+        $checklist = collect(range(1, 10))->map(fn (int $no) => [
+            'no' => $no,
+            'skor' => $no === 1 ? '1' : '2',
+            'catatan' => $no === 1 ? 'Lantai dekat pintu masuk basah' : '',
+            'fotos' => [],
+        ])->all();
+
+        $this->actingAs($user)
+            ->post('/layanan-publik/berhias', [
+                'nama_instansi' => 'BKK Kelas I Bandung',
+                'gedung_area' => 'Lobi Utama',
+                'tanggal_pemeriksaan' => '2026-12-08',
+                'nama_pemeriksa' => 'Petugas BERHIAS',
+                'periode_triwulan' => 'Triwulan IV 2026',
+                'pemeriksaan_ke' => 1,
+                'checklist' => json_encode($checklist),
+                'checklist_photos' => [
+                    1 => [UploadedFile::fake()->image('lantai-k1.jpg', 640, 480)],
+                    7 => [UploadedFile::fake()->image('toilet-k7.png', 640, 480)],
+                ],
+            ])
+            ->assertRedirect('/layanan-publik/berhias');
+
+        $record = BerhiasInspection::first();
+        $this->assertNotNull($record);
+        $this->assertSame('Ya', $record->dokumentasi_terlampir);
+        $this->assertCount(1, $record->checklist[0]['fotos']);
+        $this->assertCount(1, $record->checklist[6]['fotos']);
+        Storage::disk('public')->assertExists($record->checklist[0]['fotos'][0]['path']);
+        Storage::disk('public')->assertExists($record->checklist[6]['fotos'][0]['path']);
+
+        // Update retaining criterion 1 photo, dropping criterion 7 photo, and adding one on criterion 9
+        $updatedChecklist = $record->checklist;
+        $updatedChecklist[6]['fotos'] = [];
+        $this->actingAs($user)
+            ->put("/layanan-publik/berhias/{$record->id}", [
+                'nama_instansi' => 'BKK Kelas I Bandung',
+                'gedung_area' => 'Lobi Utama',
+                'tanggal_pemeriksaan' => '2026-12-08',
+                'nama_pemeriksa' => 'Petugas BERHIAS',
+                'periode_triwulan' => 'Triwulan IV 2026',
+                'pemeriksaan_ke' => 1,
+                'checklist' => json_encode($updatedChecklist),
+                'checklist_photos' => [
+                    9 => [UploadedFile::fake()->image('peralatan-k9.webp', 640, 480)],
+                ],
+            ])
+            ->assertRedirect('/layanan-publik/berhias');
+
+        $record->refresh();
+        $this->assertCount(1, $record->checklist[0]['fotos']);
+        $this->assertCount(0, $record->checklist[6]['fotos']);
+        $this->assertCount(1, $record->checklist[8]['fotos']);
+        Storage::disk('public')->assertExists($record->checklist[8]['fotos'][0]['path']);
+
+        $pdfRes = $this->actingAs($user)->get("/layanan-publik/berhias/{$record->id}/pdf");
+        $pdfRes->assertStatus(200);
+        $this->assertStringStartsWith('%PDF', $pdfRes->getContent());
+    }
 }

@@ -242,6 +242,18 @@ const handleKopError = (event) => {
                 <div v-if="row.catatan" class="text-[11px] text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-[#111820] rounded-lg px-2.5 py-1.5 border border-slate-200/80 dark:border-slate-700">
                   Catatan: {{ row.catatan }}
                 </div>
+                <div v-if="(row.fotos || []).length > 0" class="flex flex-wrap gap-1.5 pt-0.5">
+                  <a
+                    v-for="(photo, pIdx) in row.fotos"
+                    :key="pIdx"
+                    :href="photo.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="block w-16 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-[#00A99D]"
+                  >
+                    <img :src="photo.url" :alt="photo.original_name || `Foto #${row.no}`" class="w-full h-full object-cover" />
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -270,7 +282,21 @@ const handleKopError = (event) => {
                         {{ scoreBadge(row.skor).label }}
                       </span>
                     </td>
-                    <td class="px-3 py-2 text-slate-700 dark:text-slate-300">{{ row.catatan || '-' }}</td>
+                    <td class="px-3 py-2 text-slate-700 dark:text-slate-300 space-y-1.5">
+                      <div>{{ row.catatan || '-' }}</div>
+                      <div v-if="(row.fotos || []).length > 0" class="flex flex-wrap gap-1.5">
+                        <a
+                          v-for="(photo, pIdx) in row.fotos"
+                          :key="pIdx"
+                          :href="photo.url"
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          class="block w-16 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-[#00A99D]"
+                        >
+                          <img :src="photo.url" :alt="photo.original_name || `Foto #${row.no}`" class="w-full h-full object-cover" />
+                        </a>
+                      </div>
+                    </td>
                   </tr>
                 </tbody>
               </table>
