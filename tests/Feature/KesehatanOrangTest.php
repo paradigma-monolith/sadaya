@@ -291,4 +291,23 @@ class KesehatanOrangTest extends TestCase
         $this->assertFalse($nonPenumpang->sks);
         $this->assertSame('30 Tahun', $nonPenumpang->usia);
     }
+
+    public function test_icd10_search_endpoint_queries_full_who_catalog(): void
+    {
+        $this->get('/kesehatan-orang/icd10-search?q=A01')->assertRedirect('/login');
+
+        $user = User::factory()->create();
+
+        $res = $this->actingAs($user)
+            ->getJson('/kesehatan-orang/icd10-search?q=A01.0');
+
+        $res->assertStatus(200)
+            ->assertJsonFragment(['code' => 'A01.0']);
+
+        $textRes = $this->actingAs($user)
+            ->getJson('/kesehatan-orang/icd10-search?q=kolera');
+
+        $textRes->assertStatus(200)
+            ->assertJsonFragment(['code' => 'A00.0']);
+    }
 }

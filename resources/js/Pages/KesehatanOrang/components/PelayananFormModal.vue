@@ -701,11 +701,12 @@ const submit = () => {
               <SearchableSelect
                 v-model="form.icd_10"
                 :options="ICD10_OPTIONS"
+                remoteUrl="/kesehatan-orang/icd10-search"
                 valueKey="code"
                 labelKey="label"
                 :searchKeys="['code', 'diagnosis', 'label']"
                 :uppercaseValue="true"
-                placeholder="Cari kode ICD-10 atau diagnosis..."
+                placeholder="Cari 10.400+ kode ICD-10 / diagnosis..."
                 @select="onIcd10Select"
               />
             </div>

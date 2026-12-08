@@ -309,6 +309,7 @@ Route::middleware('auth')->group(function () {
     // Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang
     Route::inertia('/kesehatan-orang/stok-vaksin', 'KesehatanOrang/StokVaksin')->name('kesehatan-orang.stok-vaksin');
     Route::get('/kesehatan-orang/pelatuk', [\App\Http\Controllers\KesehatanOrangController::class, 'pelatuk'])->name('kesehatan-orang.pelatuk');
+    Route::get('/kesehatan-orang/icd10-search', [\App\Http\Controllers\KesehatanOrangController::class, 'searchIcd10'])->name('kesehatan-orang.icd10-search');
 
     foreach (\App\Models\KesehatanOrangRecord::CATEGORY_CONFIGS as $kategoriKey => $kategoriCfg) {
         $slug = $kategoriCfg['slug'];

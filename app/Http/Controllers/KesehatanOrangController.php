@@ -8,6 +8,7 @@ use App\Models\KesehatanOrangRecord;
 use App\Services\KesehatanOrangExcelImporter;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Schema;
@@ -35,6 +36,71 @@ class KesehatanOrangController extends Controller
         $kategori = KesehatanOrangRecord::slugToKategori($tab) ?? KesehatanOrangRecord::KATEGORI_ABK;
 
         return $this->index($request, $kategori);
+    }
+
+    /**
+     * Search the complete WHO + Indonesian ICD-10 catalog (10,470+ codes).
+     */
+    public function searchIcd10(Request $request): JsonResponse
+    {
+        $q = trim((string) $request->query('q', ''));
+        $limit = min(80, max(10, (int) $request->query('limit', 60)));
+
+        $path = resource_path('data/icd10_master.json');
+        if (! is_file($path)) {
+            return response()->json(['results' => []]);
+        }
+
+        static $catalog = null;
+        if ($catalog === null) {
+            $decoded = json_decode((string) file_get_contents($path), true);
+            $catalog = is_array($decoded) ? $decoded : [];
+        }
+
+        if ($q === '') {
+            $slice = array_slice($catalog, 0, $limit);
+
+            return response()->json([
+                'results' => array_map(fn ($r) => [
+                    'code' => $r['code'],
+                    'diagnosis' => $r['diagnosis'],
+                    'label' => $r['code'].' — '.$r['diagnosis'],
+                ], $slice),
+            ]);
+        }
+
+        $prefixMatches = [];
+        $codeMatches = [];
+        $textMatches = [];
+        $needle = mb_strtolower($q);
+
+        foreach ($catalog as $row) {
+            $code = (string) ($row['code'] ?? '');
+            $diagnosis = (string) ($row['diagnosis'] ?? '');
+            $codeLower = mb_strtolower($code);
+
+            if (str_starts_with($codeLower, $needle)) {
+                $prefixMatches[] = $row;
+            } elseif (str_contains($codeLower, $needle)) {
+                $codeMatches[] = $row;
+            } elseif (str_contains(mb_strtolower($diagnosis), $needle)) {
+                $textMatches[] = $row;
+            }
+
+            if (count($prefixMatches) >= $limit) {
+                break;
+            }
+        }
+
+        $merged = array_slice(array_merge($prefixMatches, $codeMatches, $textMatches), 0, $limit);
+
+        return response()->json([
+            'results' => array_map(fn ($r) => [
+                'code' => $r['code'],
+                'diagnosis' => $r['diagnosis'],
+                'label' => $r['code'].' — '.$r['diagnosis'],
+            ], $merged),
+        ]);
     }
 
     /**
