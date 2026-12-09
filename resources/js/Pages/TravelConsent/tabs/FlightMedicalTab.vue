@@ -325,7 +325,7 @@ const countUsed = (items) => {
         <button
           type="button"
           class="clinical-btn-secondary"
-          :title="`Bagikan Link & Cetak QR Code Form Publik ${cfg.value.itemNoun}`"
+          :title="`Bagikan Link & Cetak QR Code Form Publik ${cfg.itemNoun}`"
           @click="openShareFormModal"
         >
           <QrCode class="w-3.5 h-3.5 text-[#005851]" />
