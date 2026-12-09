@@ -245,136 +245,158 @@ const wilkerChartOption = computed(() => {
 </script>
 
 <template>
-  <Head title="PELATUK • Komorbid Vaksinasi" />
+  <Head title="PELATUK • Komorbid Vaksinasi • Kesehatan Orang • BKK Bandung" />
 
-  <HybridNavbar current-route="kesehatan-orang.komorbid">
-    <div class="p-4 sm:p-6 max-w-[1600px] mx-auto space-y-5">
-      <!-- ==================== HEADER ==================== -->
-      <div class="rounded-2xl bg-gradient-to-r from-[#004640] via-[#005851] to-[#006A60] text-white p-5 sm:p-6 shadow-md border border-[#00A99D]/30">
-        <div class="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div class="flex items-start gap-3.5">
-            <div class="w-11 h-11 rounded-xl bg-white/15 border border-white/20 flex items-center justify-center shrink-0">
-              <HeartPulse class="w-6 h-6 text-[#99DFD6]" />
-            </div>
-            <div>
-              <div class="flex flex-wrap items-center gap-2">
-                <h1 class="text-lg sm:text-xl font-bold tracking-tight">PELATUK &bull; Rekap Komorbid Vaksinasi</h1>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-semibold bg-white/15 border border-white/25 text-emerald-100">
-                  Poliklinik Induk &amp; Seluruh Wilker
-                </span>
-              </div>
-              <p class="text-xs sm:text-sm text-emerald-100/85 mt-1">
-                Pemantauan faktor komorbid calon peserta vaksinasi (Meningitis, IPV, Yellow Fever, Influenza) serta form link pengisian publik tanpa login.
-              </p>
-            </div>
+  <HybridNavbar mode="inertia" currentRoute="kesehatan-orang.komorbid">
+    <main class="clinical-main space-y-4">
+      <!-- ==================== ENTERPRISE HEADER BAR ==================== -->
+      <div class="clinical-header flex flex-col xl:flex-row xl:items-center justify-between gap-3">
+        <div class="flex items-start sm:items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-xl bg-[#002B27] border border-[#00A99D]/40 text-[#99CC33] flex items-center justify-center shrink-0 shadow-xs">
+            <HeartPulse class="w-5 h-5" />
           </div>
-
-          <div class="flex flex-wrap items-center gap-2 shrink-0">
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-emerald-300/40 bg-emerald-950/50 hover:bg-emerald-950/75 text-emerald-100 text-xs font-semibold transition-colors cursor-pointer"
-              @click="showShareModal = true"
-            >
-              <Link2 class="w-3.5 h-3.5" />
-              <span>Link Publik</span>
-            </button>
-            <a
-              :href="publicFormPath"
-              target="_blank"
-              rel="noopener noreferrer"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
-            >
-              <ExternalLink class="w-3.5 h-3.5" />
-              <span>Buka Form Publik</span>
-            </a>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
-              @click="showCharts = !showCharts"
-            >
-              <BarChart3 class="w-3.5 h-3.5" />
-              <span>{{ showCharts ? 'Tutup Grafik' : 'Grafik' }}</span>
-            </button>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors cursor-pointer"
-              @click="showImportModal = true"
-            >
-              <Upload class="w-3.5 h-3.5" />
-              <span>Import Excel</span>
-            </button>
-            <a
-              :href="exportUrl"
-              class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-white/20 bg-white/10 hover:bg-white/20 text-white text-xs font-semibold transition-colors"
-            >
-              <Download class="w-3.5 h-3.5" />
-              <span>Export Excel</span>
-            </a>
-            <button
-              type="button"
-              class="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-[#00A99D] hover:bg-[#009186] text-white text-xs font-bold shadow-xs transition-colors cursor-pointer"
-              @click="openCreate"
-            >
-              <Plus class="w-4 h-4" />
-              <span>Tambah Komorbid</span>
-            </button>
+          <div class="min-w-0">
+            <div class="flex flex-wrap items-center gap-2">
+              <span class="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-bold tracking-wider uppercase bg-[#99CC33] text-[#00332E]">
+                PELATUK
+              </span>
+              <h1 class="text-sm sm:text-base font-bold text-white tracking-tight">
+                Rekap Komorbid Vaksinasi
+              </h1>
+              <span class="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-mono font-semibold bg-[#002B27]/90 text-[#99DFD6] border border-[#00A99D]/35">
+                <Activity class="w-3 h-3 text-[#99CC33]" />
+                <span>Poliklinik Induk &amp; Seluruh Wilker</span>
+              </span>
+            </div>
+            <p class="text-[11px] text-slate-200/85 truncate mt-0.5">
+              Pemantauan faktor komorbid calon peserta vaksinasi (Meningitis, IPV, Yellow Fever, Influenza) serta form link pengisian publik tanpa login
+            </p>
           </div>
         </div>
 
-        <!-- 6-TAB PELATUK SWITCHER -->
-        <div class="mt-4 pt-4 border-t border-white/15 flex flex-wrap gap-2">
-          <Link
-            v-for="tab in SUB_MENUS"
-            :key="tab.slug"
-            :href="`/kesehatan-orang/pelatuk?tab=${tab.slug}`"
-            class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-all"
-            :class="tab.slug === 'komorbid'
-              ? 'bg-white text-[#004640] shadow-xs'
-              : 'bg-white/10 text-emerald-100 hover:bg-white/20'"
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300/40 bg-emerald-950/50 hover:bg-emerald-950/75 text-emerald-100 text-xs font-semibold transition cursor-pointer"
+            @click="showShareModal = true"
           >
-            <component :is="tab.icon" class="w-3.5 h-3.5" />
-            <span>{{ tab.label }}</span>
-          </Link>
+            <Link2 class="w-3.5 h-3.5" />
+            <span>Link Publik</span>
+          </button>
+          <a
+            :href="publicFormPath"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition"
+          >
+            <ExternalLink class="w-3.5 h-3.5" />
+            <span>Buka Form Publik</span>
+          </a>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer"
+            @click="showCharts = !showCharts"
+          >
+            <BarChart3 class="w-3.5 h-3.5 text-[#99CC33]" />
+            <span>{{ showCharts ? 'Sembunyikan Grafik' : 'Grafik' }}</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer"
+            @click="showImportModal = true"
+          >
+            <Upload class="w-3.5 h-3.5 text-sky-300" />
+            <span>Import Excel</span>
+          </button>
+          <a
+            :href="exportUrl"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition"
+          >
+            <Download class="w-3.5 h-3.5 text-[#99CC33]" />
+            <span>Export Excel</span>
+          </a>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#00A99D] hover:bg-[#009388] text-white text-xs font-semibold transition cursor-pointer shadow-xs"
+            @click="openCreate"
+          >
+            <Plus class="w-3.5 h-3.5" />
+            <span>Tambah Komorbid</span>
+          </button>
         </div>
       </div>
 
+      <!-- ==================== QUICK SUB-MENU TABS ==================== -->
+      <div class="flex flex-wrap items-center gap-1.5 bg-white dark:bg-slate-900 p-1.5 rounded-xl border border-slate-200 dark:border-slate-800 shadow-xs">
+        <Link
+          v-for="tab in SUB_MENUS"
+          :key="tab.slug"
+          :href="`/kesehatan-orang/pelatuk?tab=${tab.slug}`"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition"
+          :class="
+            tab.slug === 'komorbid'
+              ? 'bg-[#005851] text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800'
+          "
+        >
+          <component :is="tab.icon" class="w-3.5 h-3.5" />
+          <span>{{ tab.label }}</span>
+        </Link>
+      </div>
+
       <!-- ==================== KPI SUMMARY ==================== -->
-      <div class="grid grid-cols-2 md:grid-cols-5 gap-3">
-        <div class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#111820] p-4 shadow-2xs">
-          <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500">Total Tersaring</span>
-          <div class="text-2xl font-bold text-slate-900 dark:text-white mt-1">{{ summary.filtered_count ?? 0 }}</div>
-          <span class="text-[11px] text-slate-500">Total keseluruhan: {{ summary.total_records ?? 0 }}</span>
-        </div>
-        <div class="rounded-xl border border-emerald-200 dark:border-emerald-800/70 bg-emerald-50/50 dark:bg-emerald-950/20 p-4">
+      <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3">
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-emerald-700 dark:text-emerald-400">Laik Vaksin</span>
-            <CheckCircle2 class="w-4 h-4 text-emerald-600" />
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Total Tersaring</span>
+            <div class="w-7 h-7 rounded-lg bg-[#E6F7F5] dark:bg-[#00A99D]/15 text-[#005851] dark:text-[#4fd1c5] flex items-center justify-center">
+              <HeartPulse class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-bold text-emerald-800 dark:text-emerald-300 mt-1">{{ summary.laik_count ?? 0 }}</div>
+          <div class="text-2xl font-bold text-slate-900 dark:text-slate-100 clinical-num">{{ summary.filtered_count ?? 0 }}</div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Total keseluruhan: {{ summary.total_records ?? 0 }}</span>
         </div>
-        <div class="rounded-xl border border-amber-200 dark:border-amber-800/70 bg-amber-50/50 dark:bg-amber-950/20 p-4">
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-amber-700 dark:text-amber-400">Tunda / Tidak Laik</span>
-            <AlertTriangle class="w-4 h-4 text-amber-600" />
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Laik Vaksin</span>
+            <div class="w-7 h-7 rounded-lg bg-emerald-50 dark:bg-emerald-950/50 text-emerald-600 dark:text-emerald-400 flex items-center justify-center">
+              <CheckCircle2 class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-bold text-amber-800 dark:text-amber-300 mt-1">
+          <div class="text-2xl font-bold text-emerald-700 dark:text-emerald-400 clinical-num">{{ summary.laik_count ?? 0 }}</div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Memenuhi syarat vaksinasi</span>
+        </div>
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
+          <div class="flex items-center justify-between">
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Tunda / Tidak Laik</span>
+            <div class="w-7 h-7 rounded-lg bg-amber-50 dark:bg-amber-950/50 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+              <AlertTriangle class="w-3.5 h-3.5" />
+            </div>
+          </div>
+          <div class="text-2xl font-bold text-amber-700 dark:text-amber-400 clinical-num">
             {{ (summary.tunda_count ?? 0) + (summary.tidak_laik_count ?? 0) }}
           </div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Perlu evaluasi / tunda vaksin</span>
         </div>
-        <div class="rounded-xl border border-sky-200 dark:border-sky-800/70 bg-sky-50/50 dark:bg-sky-950/20 p-4">
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-sky-700 dark:text-sky-400">Input Publik / Menunggu</span>
-            <Clock class="w-4 h-4 text-sky-600" />
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Input Publik / Menunggu</span>
+            <div class="w-7 h-7 rounded-lg bg-sky-50 dark:bg-sky-950/50 text-sky-600 dark:text-sky-400 flex items-center justify-center">
+              <Clock class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-bold text-sky-800 dark:text-sky-300 mt-1">{{ summary.menunggu_count ?? 0 }}</div>
-          <span class="text-[11px] text-sky-700/80 dark:text-sky-400/80">Total via Link Publik: {{ summary.public_count ?? 0 }}</span>
+          <div class="text-2xl font-bold text-sky-700 dark:text-sky-400 clinical-num">{{ summary.menunggu_count ?? 0 }}</div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Total via Link Publik: {{ summary.public_count ?? 0 }}</span>
         </div>
-        <div class="rounded-xl border border-rose-200 dark:border-rose-800/70 bg-rose-50/50 dark:bg-rose-950/20 p-4">
+        <div class="clinical-kpi flex flex-col justify-between gap-1.5">
           <div class="flex items-center justify-between">
-            <span class="text-[11px] font-semibold uppercase tracking-wider text-rose-700 dark:text-rose-400">Dirujuk</span>
-            <Activity class="w-4 h-4 text-rose-600" />
+            <span class="text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">Dirujuk</span>
+            <div class="w-7 h-7 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 flex items-center justify-center">
+              <Activity class="w-3.5 h-3.5" />
+            </div>
           </div>
-          <div class="text-2xl font-bold text-rose-800 dark:text-rose-300 mt-1">{{ summary.rujukan_count ?? 0 }}</div>
+          <div class="text-2xl font-bold text-rose-600 dark:text-rose-400 clinical-num">{{ summary.rujukan_count ?? 0 }}</div>
+          <span class="text-[11px] text-slate-500 dark:text-slate-400">Peserta dirujuk ke faskes</span>
         </div>
       </div>
 
@@ -486,6 +508,23 @@ const wilkerChartOption = computed(() => {
             class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0D1419] text-xs text-slate-800 dark:text-slate-100"
             @change="applyFilters"
           />
+        </div>
+
+        <div class="w-24">
+          <label for="f-kmb-per-page" class="block text-[10px] font-semibold uppercase tracking-wider text-slate-500 mb-1">
+            Tampil
+          </label>
+          <select
+            id="f-kmb-per-page"
+            v-model.number="filters.per_page"
+            class="w-full px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0D1419] text-xs text-slate-800 dark:text-slate-100"
+            @change="applyFilters"
+          >
+            <option :value="15">15</option>
+            <option :value="25">25</option>
+            <option :value="50">50</option>
+            <option :value="100">100</option>
+          </select>
         </div>
 
         <div class="flex items-center gap-1.5">
@@ -641,17 +680,9 @@ const wilkerChartOption = computed(() => {
           </table>
         </div>
 
-        <PaginationBar
-          v-if="records.total > 0"
-          :links="records.links"
-          :from="records.from"
-          :to="records.to"
-          :total="records.total"
-          :per-page="filters.per_page"
-          @update:per-page="(n) => { filters.per_page = n; applyFilters(); }"
-        />
+        <PaginationBar :meta="records" noun="peserta" />
       </div>
-    </div>
+    </main>
 
     <!-- MODALS -->
     <KomorbidFormModal
