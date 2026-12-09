@@ -155,11 +155,11 @@ watch(
     clearErrors();
     revokeNewPreviews();
     selectedPhysicalOption.value = '';
+
+    const r = props.record;
     sinkarkesFile.value = null;
     existingSinkarkesDoc.value = r?.sinkarkes_dokumen || null;
     removeSinkarkesDoc.value = false;
-
-    const r = props.record;
     const defaultWilker =
       r?.wilker ||
       props.wilkerOptions?.[0]?.nama ||
