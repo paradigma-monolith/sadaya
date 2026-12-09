@@ -71,6 +71,17 @@ Route::redirect('/quarantine/english', '/ship-surveillance/assessment/internatio
 Route::redirect('/selfassessment', '/ship-surveillance/portal');
 Route::redirect('/tangkap', '/ship-surveillance/portal');
 
+// --- Public Komorbid Vaksinasi Routes (PELATUK • Komorbid) ---
+Route::controller(\App\Http\Controllers\PelatukKomorbidController::class)->group(function () {
+    Route::get('/komorbid', 'publicForm')->name('komorbid.public');
+    Route::redirect('/public_komorbid', '/komorbid');
+    Route::post('/komorbid/submit', 'publicStore')
+        ->middleware('throttle:public-submit')
+        ->name('komorbid.public.submit');
+    Route::get('/komorbid/receipt/{registration_no}', 'publicReceipt')->name('komorbid.public.receipt');
+    Route::get('/komorbid/pdf/{registration_no}', 'publicPdf')->name('komorbid.public.pdf');
+});
+
 // --- Public Ship Health Quarantine Assessment Routes (TANGKAP - Native Sadaya) ---
 Route::prefix('ship-surveillance')->name('ship-surveillance.')->group(function () {
     Route::get('/portal', [ShipHealthSurveillanceController::class, 'publicPortal'])->name('portal');
@@ -317,6 +328,19 @@ Route::middleware('auth')->group(function () {
         ->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/export', 'export')->name('export');
+            Route::get('/{record}/pdf', 'pdf')->name('pdf');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{record}', 'update')->name('update');
+            Route::delete('/{record}', 'destroy')->name('destroy');
+        });
+
+    Route::prefix('/kesehatan-orang/komorbid')
+        ->name('kesehatan-orang.komorbid.')
+        ->controller(\App\Http\Controllers\PelatukKomorbidController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
+            Route::post('/import', 'import')->name('import');
             Route::get('/{record}/pdf', 'pdf')->name('pdf');
             Route::post('/', 'store')->name('store');
             Route::put('/{record}', 'update')->name('update');

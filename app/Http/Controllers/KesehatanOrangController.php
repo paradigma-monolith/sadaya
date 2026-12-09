@@ -38,6 +38,9 @@ class KesehatanOrangController extends Controller
         if ($tab === 'form-rujukan') {
             return app(PelatukRujukanController::class)->index($request);
         }
+        if ($tab === 'komorbid') {
+            return app(PelatukKomorbidController::class)->index($request);
+        }
 
         $kategori = KesehatanOrangRecord::slugToKategori($tab) ?? KesehatanOrangRecord::KATEGORI_ABK;
 

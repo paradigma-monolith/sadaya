@@ -9,6 +9,7 @@ import RujukanDetailModal from './components/RujukanDetailModal.vue';
 import { useConfirm } from '../../composables/useConfirm';
 import { toast } from 'vue-sonner';
 import {
+  Activity,
   BarChart3,
   Download,
   Edit3,
@@ -54,6 +55,7 @@ const SUB_MENUS = [
   { slug: 'berobat-non-penumpang', label: 'Berobat Non Penumpang', icon: UserCheck },
   { slug: 'sks-sklt-siaos', label: 'SKS SKLT SIAOS', icon: FileCheck2 },
   { slug: 'form-rujukan', label: 'Form Rujukan', icon: FileOutput },
+  { slug: 'komorbid', label: 'Komorbid', icon: Activity },
 ];
 
 const filters = reactive({
