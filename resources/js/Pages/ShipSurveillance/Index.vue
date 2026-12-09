@@ -8,7 +8,9 @@ import LaporanKinerjaTab from './tabs/LaporanKinerjaTab.vue';
 import ZonaMerahTab from './tabs/ZonaMerahTab.vue';
 import SurveillanceModals from './components/SurveillanceModals.vue';
 import BoardingInspectionModal from './components/BoardingInspectionModal.vue';
+import SharePublicModal from '../TravelConsent/components/SharePublicModal.vue';
 import { formatNumber } from './utils/formatters';
+import { buildPublicUrl } from '../../utils/qrPoster';
 import {
   Ship,
   Anchor,
@@ -22,6 +24,7 @@ import {
   Flag,
   ClipboardCheck,
   Plus,
+  QrCode,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -208,6 +211,28 @@ const closeBoardingModal = () => {
 // Portal Pelayanan TANGKAP Dropdown State
 const showPortalDropdown = ref(false);
 const portalDropdownRef = ref(null);
+const showQrShareModal = ref(false);
+const qrShareData = ref({
+  title: 'Portal Self-Assessment Karantina Kapal (TANGKAP)',
+  subtitle: 'Bagikan atau cetak QR Code ini agar agen kapal / nakhoda dapat mengisi formulir TANGKAP tanpa login.',
+  path: '/ship-surveillance/portal',
+  formName: 'Portal Utama TANGKAP',
+});
+
+const qrShareUrl = computed(() => buildPublicUrl(qrShareData.value.path));
+const qrShareMetaRows = computed(() => [
+  {
+    label: 'Layanan Publik',
+    value: qrShareData.value.formName,
+    valueClass: 'font-semibold text-teal-600 dark:text-teal-400',
+  },
+]);
+
+const openTangkapQr = (item) => {
+  qrShareData.value = item;
+  showPortalDropdown.value = false;
+  showQrShareModal.value = true;
+};
 
 const handleDocumentClick = (e) => {
   if (portalDropdownRef.value && !portalDropdownRef.value.contains(e.target)) {
@@ -275,6 +300,22 @@ onUnmounted(() => {
             <span>Export CSV</span>
           </a>
 
+          <!-- QR Portal TANGKAP -->
+          <button
+            type="button"
+            @click="openTangkapQr({
+              title: 'Portal Utama TANGKAP (Karantina Kapal)',
+              subtitle: 'Bagikan atau cetak QR Code ini agar agen kapal atau nakhoda dapat mengakses portal TANGKAP tanpa login.',
+              path: '/ship-surveillance/portal',
+              formName: 'Portal Pilihan Formulir Kedatangan Kapal',
+            })"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300/40 bg-emerald-950/50 hover:bg-emerald-950/75 text-emerald-100 text-xs font-semibold transition-colors cursor-pointer"
+            title="Tampilkan & Cetak QR Code Portal TANGKAP"
+          >
+            <QrCode class="w-3.5 h-3.5" />
+            <span>QR TANGKAP</span>
+          </button>
+
           <!-- Portal Pelayanan Dropdown (TANGKAP) -->
           <div ref="portalDropdownRef" class="relative inline-flex items-center">
             <a
@@ -304,62 +345,110 @@ onUnmounted(() => {
                 Portal Karantina Kesehatan (TANGKAP)
               </div>
 
-              <a
-                href="/ship-surveillance/portal"
-                target="_blank"
-                @click="showPortalDropdown = false"
-                class="flex items-start gap-2 p-2 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200 transition-colors group"
-              >
-                <div class="w-6 h-6 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Globe class="w-3.5 h-3.5" />
-                </div>
-                <div class="min-w-0">
-                  <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#00A99D] transition-colors">
-                    Portal Utama TANGKAP ↗
+              <div class="flex items-center gap-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors pr-1">
+                <a
+                  href="/ship-surveillance/portal"
+                  target="_blank"
+                  @click="showPortalDropdown = false"
+                  class="flex-1 min-w-0 flex items-start gap-2 p-2 text-xs text-slate-700 dark:text-slate-200 group"
+                >
+                  <div class="w-6 h-6 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Globe class="w-3.5 h-3.5" />
                   </div>
-                  <div class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                    Pilihan formulir kedatangan kapal
+                  <div class="min-w-0">
+                    <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#00A99D] transition-colors">
+                      Portal Utama TANGKAP ↗
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                      Pilihan formulir kedatangan kapal
+                    </div>
                   </div>
-                </div>
-              </a>
+                </a>
+                <button
+                  type="button"
+                  title="Cetak QR Code Portal Utama TANGKAP"
+                  aria-label="Cetak QR Code Portal Utama TANGKAP"
+                  class="p-1.5 rounded-md text-slate-400 hover:text-[#005851] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer shrink-0"
+                  @click.stop="openTangkapQr({
+                    title: 'Portal Utama TANGKAP (Karantina Kapal)',
+                    subtitle: 'Bagikan atau cetak QR Code ini agar agen kapal atau nakhoda dapat memilih formulir TANGKAP tanpa login.',
+                    path: '/ship-surveillance/portal',
+                    formName: 'Portal Utama TANGKAP',
+                  })"
+                >
+                  <QrCode class="w-4 h-4" />
+                </button>
+              </div>
 
-              <a
-                href="/ship-surveillance/assessment/domestic"
-                target="_blank"
-                @click="showPortalDropdown = false"
-                class="flex items-start gap-2 p-2 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200 transition-colors group"
-              >
-                <div class="w-6 h-6 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Flag class="w-3.5 h-3.5" />
-                </div>
-                <div class="min-w-0">
-                  <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#00A99D] transition-colors">
-                    Kapal Dari Dalam Negeri ↗
+              <div class="flex items-center gap-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors pr-1">
+                <a
+                  href="/ship-surveillance/assessment/domestic"
+                  target="_blank"
+                  @click="showPortalDropdown = false"
+                  class="flex-1 min-w-0 flex items-start gap-2 p-2 text-xs text-slate-700 dark:text-slate-200 group"
+                >
+                  <div class="w-6 h-6 rounded-md bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Flag class="w-3.5 h-3.5" />
                   </div>
-                  <div class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                    Formulir self-assessment rute domestik
+                  <div class="min-w-0">
+                    <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#00A99D] transition-colors">
+                      Kapal Dari Dalam Negeri ↗
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                      Formulir self-assessment rute domestik
+                    </div>
                   </div>
-                </div>
-              </a>
+                </a>
+                <button
+                  type="button"
+                  title="Cetak QR Code Form Kapal Dalam Negeri"
+                  aria-label="Cetak QR Code Form Kapal Dalam Negeri"
+                  class="p-1.5 rounded-md text-slate-400 hover:text-[#005851] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer shrink-0"
+                  @click.stop="openTangkapQr({
+                    title: 'Self-Assessment Kapal Dalam Negeri (TANGKAP)',
+                    subtitle: 'Scan QR Code ini untuk mengisi Formulir Kedatangan Kapal Rute Domestik tanpa login.',
+                    path: '/ship-surveillance/assessment/domestic',
+                    formName: 'Form Domestik TANGKAP',
+                  })"
+                >
+                  <QrCode class="w-4 h-4" />
+                </button>
+              </div>
 
-              <a
-                href="/ship-surveillance/assessment/international"
-                target="_blank"
-                @click="showPortalDropdown = false"
-                class="flex items-start gap-2 p-2 rounded-lg text-xs hover:bg-slate-50 dark:hover:bg-slate-800/70 text-slate-700 dark:text-slate-200 transition-colors group"
-              >
-                <div class="w-6 h-6 rounded-md bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">
-                  <Ship class="w-3.5 h-3.5" />
-                </div>
-                <div class="min-w-0">
-                  <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#00A99D] transition-colors">
-                    Ship Arriving from Abroad ↗
+              <div class="flex items-center gap-1 rounded-lg hover:bg-slate-50 dark:hover:bg-slate-800/70 transition-colors pr-1">
+                <a
+                  href="/ship-surveillance/assessment/international"
+                  target="_blank"
+                  @click="showPortalDropdown = false"
+                  class="flex-1 min-w-0 flex items-start gap-2 p-2 text-xs text-slate-700 dark:text-slate-200 group"
+                >
+                  <div class="w-6 h-6 rounded-md bg-cyan-50 dark:bg-cyan-950/60 text-cyan-600 dark:text-cyan-400 flex items-center justify-center shrink-0 mt-0.5">
+                    <Ship class="w-3.5 h-3.5" />
                   </div>
-                  <div class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
-                    Form English kapal luar negeri (TANGKAP)
+                  <div class="min-w-0">
+                    <div class="font-semibold text-slate-900 dark:text-slate-100 group-hover:text-[#00A99D] transition-colors">
+                      Ship Arriving from Abroad ↗
+                    </div>
+                    <div class="text-[10px] text-slate-500 dark:text-slate-400 line-clamp-1">
+                      Form English kapal luar negeri (TANGKAP)
+                    </div>
                   </div>
-                </div>
-              </a>
+                </a>
+                <button
+                  type="button"
+                  title="Cetak QR Code Ship Arriving from Abroad"
+                  aria-label="Cetak QR Code Ship Arriving from Abroad"
+                  class="p-1.5 rounded-md text-slate-400 hover:text-[#005851] hover:bg-emerald-50 dark:hover:bg-emerald-950/50 cursor-pointer shrink-0"
+                  @click.stop="openTangkapQr({
+                    title: 'Ship Arriving from Abroad (TANGKAP)',
+                    subtitle: 'Scan this QR Code to submit International Ship Quarantine Self-Assessment without login.',
+                    path: '/ship-surveillance/assessment/international',
+                    formName: 'International Form (English)',
+                  })"
+                >
+                  <QrCode class="w-4 h-4" />
+                </button>
+              </div>
             </div>
           </div>
         </div>
@@ -445,6 +534,16 @@ onUnmounted(() => {
       :arrival-options="boarding_data.arrival_options"
       :ports="ports"
       @close="closeBoardingModal"
+    />
+
+    <SharePublicModal
+      :show="showQrShareModal"
+      :title="qrShareData.title"
+      :subtitle="qrShareData.subtitle"
+      :url="qrShareUrl"
+      :meta-rows="qrShareMetaRows"
+      accent="teal"
+      @close="showQrShareModal = false"
     />
   </HybridNavbar>
 </template>

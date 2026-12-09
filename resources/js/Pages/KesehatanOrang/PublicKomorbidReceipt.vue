@@ -1,7 +1,8 @@
 <script setup>
 import { computed, ref } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
-import { ArrowLeft, Check, CheckCircle2, Copy, HeartPulse, Printer } from 'lucide-vue-next';
+import { ArrowLeft, Check, CheckCircle2, Copy, HeartPulse, Printer, QrCode } from 'lucide-vue-next';
+import { printQrPoster } from '../../utils/qrPoster';
 
 const props = defineProps({
   record: { type: Object, required: true },
@@ -26,6 +27,18 @@ const copyLink = async () => {
   } catch {
     copied.value = false;
   }
+};
+
+const printReceiptQr = () => {
+  printQrPoster({
+    title: `Bukti Skrining Komorbid • ${props.record.registration_no}`,
+    subtitle: 'Scan QR Code ini untuk membuka kembali bukti skrining komorbid vaksinasi peserta.',
+    url: currentUrl.value,
+    metaRows: [
+      { label: 'Nama Peserta', value: props.record.nama },
+      { label: 'Poliklinik / Wilker', value: props.record.wilker },
+    ],
+  });
 };
 
 const statusBadge = computed(() => {
@@ -75,6 +88,14 @@ const handleKopError = (event) => {
             <Check v-if="copied" class="w-3.5 h-3.5 text-emerald-500" />
             <Copy v-else class="w-3.5 h-3.5" />
             <span>{{ copied ? 'Tersalin' : 'Salin Link Bukti' }}</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 text-xs font-semibold hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+            @click="printReceiptQr"
+          >
+            <QrCode class="w-3.5 h-3.5 text-[#005851]" />
+            <span>Cetak QR</span>
           </button>
           <a
             :href="pdf_url"

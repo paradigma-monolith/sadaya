@@ -3,9 +3,11 @@ import { ref, computed, watch, onMounted, onUnmounted } from 'vue';
 import { Head, router } from '@inertiajs/vue3';
 import HybridNavbar from '../../Components/HybridNavbar.vue';
 import ClinicalSkeleton from '../../Components/ClinicalSkeleton.vue';
+import SharePublicModal from './components/SharePublicModal.vue';
 import AircraftTab from './tabs/AircraftTab.vue';
 import ShipTab from './tabs/ShipTab.vue';
 import FlightMedicalTab from './tabs/FlightMedicalTab.vue';
+import { buildPublicUrl } from '../../utils/qrPoster';
 import {
   FileCheck,
   Globe,
@@ -14,6 +16,7 @@ import {
   BriefcaseMedical,
   Pill,
   ExternalLink,
+  QrCode,
   Ship,
 } from 'lucide-vue-next';
 
@@ -47,6 +50,8 @@ const props = defineProps({
 const VALID_TABS = ['aircraft', 'ship', 'alat', 'obat'];
 const currentTab = ref(VALID_TABS.includes(props.active_tab) ? props.active_tab : 'aircraft');
 const isLoading = ref(false);
+const showPortalQrModal = ref(false);
+const portalQrUrl = computed(() => buildPublicUrl('/travelconsent/home'));
 let unbindStart = null;
 let unbindFinish = null;
 
@@ -144,6 +149,14 @@ const tabs = computed(() => [
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="showPortalQrModal = true"
+            class="px-3 py-1.5 rounded-lg border border-emerald-300/40 bg-emerald-950/50 hover:bg-emerald-950/75 text-xs font-semibold text-emerald-100 transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <QrCode class="w-3.5 h-3.5" />
+            <span>QR Portal Publik</span>
+          </button>
           <a
             href="/travelconsent/home"
             target="_blank"
@@ -221,6 +234,18 @@ const tabs = computed(() => [
       />
 
     </main>
+
+    <SharePublicModal
+      :show="showPortalQrModal"
+      title="Portal Layanan Publik Travel Consent"
+      subtitle="Bagikan atau cetak QR Code ini agar maskapai, agen kapal, dan pengguna jasa dapat memilih formulir layanan publik tanpa login."
+      :url="portalQrUrl"
+      :meta-rows="[
+        { label: 'Portal Tujuan', value: 'Hub Form Publik Travel Consent & Sanitasi', valueClass: 'font-semibold text-teal-600 dark:text-teal-400' },
+      ]"
+      accent="teal"
+      @close="showPortalQrModal = false"
+    />
   </HybridNavbar>
 </template>
 

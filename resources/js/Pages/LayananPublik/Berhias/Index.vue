@@ -8,6 +8,7 @@ import BerhiasFormModal from './components/BerhiasFormModal.vue';
 import BerhiasDetailModal from './components/BerhiasDetailModal.vue';
 import SharePublicModal from '../../TravelConsent/components/SharePublicModal.vue';
 import { BERHIAS_FOLLOWUP_STATUSES } from '../../../utils/berhiasUtils';
+import { buildPublicUrl } from '../../../utils/qrPoster';
 import { useConfirm } from '../../../composables/useConfirm';
 import {
   Award,
@@ -22,6 +23,7 @@ import {
   ListChecks,
   Plus,
   Printer,
+  QrCode,
   RotateCcw,
   Search,
   Sparkles,
@@ -48,14 +50,38 @@ const detailItem = ref(null);
 const publicFormPath = '/travelconsent/public_berhias';
 const showShareModal = ref(false);
 const shareTarget = ref(null);
+const shareFormMode = ref(false);
 
 const shareUrl = computed(() => {
+  if (shareFormMode.value) {
+    return buildPublicUrl(publicFormPath);
+  }
   if (!shareTarget.value) return '';
-  const path = `/travelconsent/receipt_berhias/${shareTarget.value.registration_no}`;
-  return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  return buildPublicUrl(`/travelconsent/receipt_berhias/${shareTarget.value.registration_no}`);
 });
 
+const shareTitle = computed(() =>
+  shareFormMode.value
+    ? 'Link & QR Form Publik Pemeriksaan BERHIAS'
+    : 'Link Publik Bukti Pemeriksaan BERHIAS'
+);
+
+const shareSubtitle = computed(() =>
+  shareFormMode.value
+    ? 'Bagikan tautan atau cetak QR Code ini agar petugas dapat mengisi checklist BERHIAS (10 Kriteria) tanpa login.'
+    : 'Dapat diakses publik tanpa login untuk melihat ringkasan & mencetak PDF A4 resmi.'
+);
+
 const shareMetaRows = computed(() => {
+  if (shareFormMode.value) {
+    return [
+      {
+        label: 'Form Tujuan',
+        value: 'Pemeriksaan Kebersihan & Kerapian Kantor (BERHIAS)',
+        valueClass: 'font-semibold text-teal-600 dark:text-teal-400',
+      },
+    ];
+  }
   if (!shareTarget.value) return [];
   const item = shareTarget.value;
   return [
@@ -72,7 +98,14 @@ const shareMetaRows = computed(() => {
   ];
 });
 
+const openShareFormModal = () => {
+  shareTarget.value = null;
+  shareFormMode.value = true;
+  showShareModal.value = true;
+};
+
 const openShareReceiptModal = (item) => {
+  shareFormMode.value = false;
   shareTarget.value = item;
   showShareModal.value = true;
 };
@@ -232,6 +265,14 @@ const areaChartOption = computed(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-emerald-300/40 bg-emerald-950/50 hover:bg-emerald-950/75 text-emerald-100 text-xs font-semibold transition-colors cursor-pointer"
+            @click="openShareFormModal"
+          >
+            <QrCode class="w-3.5 h-3.5" />
+            <span>QR Form Publik</span>
+          </button>
           <a
             :href="publicFormPath"
             target="_blank"
@@ -618,9 +659,9 @@ const areaChartOption = computed(() => {
     />
 
     <SharePublicModal
-      :show="showShareModal && Boolean(shareTarget)"
-      title="Link Publik Bukti Pemeriksaan BERHIAS"
-      subtitle="Dapat diakses publik tanpa login untuk melihat ringkasan & mencetak PDF A4 resmi."
+      :show="showShareModal && (shareFormMode || Boolean(shareTarget))"
+      :title="shareTitle"
+      :subtitle="shareSubtitle"
       :url="shareUrl"
       :meta-rows="shareMetaRows"
       accent="teal"

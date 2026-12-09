@@ -8,6 +8,7 @@ import { useDebouncedFn } from '@/composables/useDebouncedFn';
 import SharePublicModal from '../components/SharePublicModal.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import ClinicalModal from '@/Components/ClinicalModal.vue';
+import { buildPublicUrl } from '../../../utils/qrPoster';
 import {
   ClipboardCheck,
   ShieldCheck,
@@ -25,6 +26,7 @@ import {
   Camera,
   MapPin,
   Link2,
+  QrCode,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -129,14 +131,38 @@ const showDetailModal = ref(false);
 const selectedPhotoModal = ref(null);
 const showShareModal = ref(false);
 const shareTarget = ref(null);
+const shareFormMode = ref(false);
 
 const shareUrl = computed(() => {
+  if (shareFormMode.value) {
+    return buildPublicUrl('/travelconsent/public_jenazah');
+  }
   if (!shareTarget.value) return '';
-  const path = `/travelconsent/pdf_jenazah/${shareTarget.value.registration_no}`;
-  return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  return buildPublicUrl(`/travelconsent/pdf_jenazah/${shareTarget.value.registration_no}`);
 });
 
+const shareTitle = computed(() =>
+  shareFormMode.value
+    ? 'Link & QR Form Publik Izin Angkut Jenazah'
+    : 'Link Publik Checklist PDF Resmi'
+);
+
+const shareSubtitle = computed(() =>
+  shareFormMode.value
+    ? 'Bagikan atau cetak QR Code ini agar keluarga / pengelola pengiriman jenazah dapat mengisi Form Izin Angkut Jenazah tanpa login.'
+    : 'Dapat diakses publik tanpa login untuk melihat & mengunduh lembar checklist A4 resmi.'
+);
+
 const shareMetaRows = computed(() => {
+  if (shareFormMode.value) {
+    return [
+      {
+        label: 'Form Tujuan',
+        value: 'Checklist Izin Angkut Jenazah / Abu / Kerangka',
+        valueClass: 'font-semibold text-emerald-600 dark:text-emerald-400',
+      },
+    ];
+  }
   if (!shareTarget.value) return [];
   return [
     {
@@ -152,7 +178,14 @@ const shareMetaRows = computed(() => {
   ];
 });
 
+const openShareFormModal = () => {
+  shareTarget.value = null;
+  shareFormMode.value = true;
+  showShareModal.value = true;
+};
+
 const openShareModal = (item) => {
+  shareFormMode.value = false;
   shareTarget.value = item;
   showShareModal.value = true;
 };
@@ -237,6 +270,16 @@ const deleteInspection = async (id, regNo) => {
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          class="clinical-btn-secondary"
+          title="Bagikan Link & Cetak QR Code Form Publik Jenazah"
+          @click="openShareFormModal"
+        >
+          <QrCode class="w-3.5 h-3.5 text-[#005851]" />
+          <span>QR Form Publik</span>
+        </button>
+
         <a
           href="/travelconsent/public_jenazah"
           target="_blank"
@@ -925,9 +968,9 @@ const deleteInspection = async (id, regNo) => {
     </ClinicalModal>
 
     <SharePublicModal
-      :show="showShareModal && Boolean(shareTarget)"
-      title="Link Publik Checklist PDF Resmi"
-      subtitle="Dapat diakses publik tanpa login untuk melihat & mengunduh lembar checklist A4 resmi."
+      :show="showShareModal && (shareFormMode || Boolean(shareTarget))"
+      :title="shareTitle"
+      :subtitle="shareSubtitle"
       :url="shareUrl"
       :meta-rows="shareMetaRows"
       accent="emerald"

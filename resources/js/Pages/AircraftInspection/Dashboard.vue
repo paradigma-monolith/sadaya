@@ -1,9 +1,11 @@
 <script setup>
-import { computed } from 'vue';
+import { computed, ref } from 'vue';
 import { Head, Link } from '@inertiajs/vue3';
 import HybridNavbar from '../../Components/HybridNavbar.vue';
 import BaseChart from '../../Components/BaseChart.vue';
+import SharePublicModal from '../TravelConsent/components/SharePublicModal.vue';
 import { useDate } from '../../composables/useDate';
+import { buildPublicUrl } from '../../utils/qrPoster';
 import {
   Plane,
   AlertTriangle,
@@ -12,7 +14,8 @@ import {
   ArrowRight,
   Download,
   ListOrdered,
-  Activity
+  Activity,
+  QrCode,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -31,6 +34,8 @@ const props = defineProps({
 });
 
 const { formatDate } = useDate();
+const showPublicQrModal = ref(false);
+const publicFormUrl = computed(() => buildPublicUrl('/travelconsent/public_aircraft'));
 
 // 1. Trend Line & Bar Area Chart (14 Days)
 const trendOption = computed(() => {
@@ -263,6 +268,15 @@ const actionsOption = computed(() => {
             <span>Kelola Data</span>
             <ArrowRight class="w-3 h-3" />
           </Link>
+
+          <button
+            type="button"
+            @click="showPublicQrModal = true"
+            class="px-3 py-1.5 rounded-lg font-semibold text-xs text-emerald-100 bg-emerald-950/50 hover:bg-emerald-950/75 border border-emerald-300/40 transition-colors flex items-center gap-1.5 cursor-pointer"
+          >
+            <QrCode class="w-3.5 h-3.5" />
+            <span>QR Form Publik</span>
+          </button>
 
           <a
             href="/travelconsent/public_aircraft"
@@ -526,5 +540,17 @@ const actionsOption = computed(() => {
       </div>
 
     </main>
+
+    <SharePublicModal
+      :show="showPublicQrModal"
+      title="Link Pengisian Publik Inspeksi Pesawat"
+      subtitle="Bagikan atau cetak QR Code ini agar petugas maskapai / inspeksi dapat mengisi Form Kelaikan Sanitasi Pesawat tanpa login."
+      :url="publicFormUrl"
+      :meta-rows="[
+        { label: 'Form Tujuan', value: 'Inspeksi Sanitasi Pesawat (Public Form)', valueClass: 'font-semibold text-emerald-600 dark:text-emerald-400' },
+      ]"
+      accent="emerald"
+      @close="showPublicQrModal = false"
+    />
   </HybridNavbar>
 </template>

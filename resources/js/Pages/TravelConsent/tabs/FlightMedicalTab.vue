@@ -8,6 +8,7 @@ import { useDebouncedFn } from '@/composables/useDebouncedFn';
 import SharePublicModal from '../components/SharePublicModal.vue';
 import FlightMedicalDetailModal from '../components/FlightMedicalDetailModal.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
+import { buildPublicUrl } from '../../../utils/qrPoster';
 import {
   Activity,
   Briefcase,
@@ -25,6 +26,7 @@ import {
   Plane,
   Link2,
   Camera,
+  QrCode,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -182,14 +184,38 @@ const activeItem = ref(null);
 const showDetailModal = ref(false);
 const showShareModal = ref(false);
 const shareTarget = ref(null);
+const shareFormMode = ref(false);
 
 const shareUrl = computed(() => {
+  if (shareFormMode.value) {
+    return buildPublicUrl(cfg.value.formUrl);
+  }
   if (!shareTarget.value) return '';
-  const path = `${cfg.value.receiptPrefix}${shareTarget.value.registration_no}`;
-  return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  return buildPublicUrl(`${cfg.value.receiptPrefix}${shareTarget.value.registration_no}`);
 });
 
+const shareTitle = computed(() =>
+  shareFormMode.value
+    ? `Link & QR Form Publik ${cfg.value.heading}`
+    : cfg.value.shareTitle
+);
+
+const shareSubtitle = computed(() =>
+  shareFormMode.value
+    ? `Bagikan atau cetak QR Code ini agar awak kabin / petugas bandara dapat mengisi formulir pemakaian ${cfg.value.nounLower} tanpa login.`
+    : 'Dapat diakses publik tanpa login untuk melihat & membagikan tanda terima.'
+);
+
 const shareMetaRows = computed(() => {
+  if (shareFormMode.value) {
+    return [
+      {
+        label: 'Form Tujuan',
+        value: cfg.value.heading,
+        valueClass: `font-semibold ${cfg.value.regTextClass}`,
+      },
+    ];
+  }
   if (!shareTarget.value) return [];
   return [
     {
@@ -210,7 +236,14 @@ const shareMetaRows = computed(() => {
   ];
 });
 
+const openShareFormModal = () => {
+  shareTarget.value = null;
+  shareFormMode.value = true;
+  showShareModal.value = true;
+};
+
 const openShareModal = (item) => {
+  shareFormMode.value = false;
   shareTarget.value = item;
   showShareModal.value = true;
 };
@@ -289,6 +322,16 @@ const countUsed = (items) => {
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          class="clinical-btn-secondary"
+          :title="`Bagikan Link & Cetak QR Code Form Publik ${cfg.value.itemNoun}`"
+          @click="openShareFormModal"
+        >
+          <QrCode class="w-3.5 h-3.5 text-[#005851]" />
+          <span>QR Form Publik</span>
+        </button>
+
         <a
           :href="cfg.formUrl"
           target="_blank"
@@ -661,9 +704,9 @@ const countUsed = (items) => {
     />
 
     <SharePublicModal
-      :show="showShareModal && !!shareTarget"
-      :title="cfg.shareTitle"
-      subtitle="Dapat diakses publik tanpa login untuk melihat & membagikan tanda terima."
+      :show="showShareModal && (shareFormMode || Boolean(shareTarget))"
+      :title="shareTitle"
+      :subtitle="shareSubtitle"
       :url="shareUrl"
       :meta-rows="shareMetaRows"
       :accent="cfg.accent"

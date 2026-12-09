@@ -1,8 +1,9 @@
 <script setup>
-import { ref, watch } from 'vue';
-import { Link2, X, Check, Copy, ExternalLink } from 'lucide-vue-next';
+import { computed, ref, watch } from 'vue';
+import { Link2, X, Check, Copy, ExternalLink, Printer, Download, QrCode } from 'lucide-vue-next';
 import { toast } from 'vue-sonner';
 import ClinicalModal from '@/Components/ClinicalModal.vue';
+import { downloadQrPng, generateQrDataUrl, printQrPoster } from '@/utils/qrPoster';
 
 const props = defineProps({
   show: {
@@ -33,14 +34,57 @@ const props = defineProps({
 
 const emit = defineEmits(['close']);
 const copied = ref(false);
+const qrDataUrl = ref('');
 
-watch(() => props.url, () => {
-  copied.value = false;
+const refreshQrCode = async () => {
+  if (!props.show || !props.url) {
+    qrDataUrl.value = '';
+    return;
+  }
+  try {
+    qrDataUrl.value = await generateQrDataUrl(props.url, 480);
+  } catch {
+    qrDataUrl.value = '';
+  }
+};
+
+watch(
+  () => [props.show, props.url],
+  ([isShown]) => {
+    if (!isShown) {
+      copied.value = false;
+      return;
+    }
+    copied.value = false;
+    refreshQrCode();
+  },
+  { immediate: true }
+);
+
+const qrDownloadFilename = computed(() => {
+  const slug = String(props.title || 'qr-layanan-publik')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/(^-|-$)/g, '');
+  return `qr-${slug || 'layanan-publik'}.png`;
 });
 
-watch(() => props.show, (val) => {
-  if (!val) copied.value = false;
-});
+const handlePrintQr = async () => {
+  await printQrPoster({
+    title: props.title,
+    subtitle: props.subtitle,
+    url: props.url,
+    metaRows: props.metaRows,
+  });
+};
+
+const handleDownloadQr = async () => {
+  await downloadQrPng({
+    url: props.url,
+    filename: qrDownloadFilename.value,
+  });
+  toast.success('Gambar QR Code berhasil diunduh.');
+};
 
 const ACCENT_CLASSES = {
   emerald: {
@@ -128,7 +172,7 @@ const copyUrl = async () => {
         </div>
       </div>
 
-      <div class="space-y-1.5 mb-4">
+      <div class="space-y-1.5 mb-3.5">
         <label class="block text-xs font-semibold text-slate-700 dark:text-slate-200">
           Tautan Dokumen Publik:
         </label>
@@ -149,6 +193,48 @@ const copyUrl = async () => {
             <component :is="copied ? Check : Copy" class="w-3.5 h-3.5" />
             <span>{{ copied ? 'Tersalin!' : 'Salin Link' }}</span>
           </button>
+        </div>
+      </div>
+
+      <!-- QR Code Scan & Print Box -->
+      <div class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-slate-50/70 dark:bg-[#16202a] p-3.5 mb-4 flex flex-col sm:flex-row items-center gap-4">
+        <div class="w-32 h-32 rounded-xl bg-white p-1.5 border border-slate-200 shadow-2xs shrink-0 flex items-center justify-center">
+          <img
+            v-if="qrDataUrl"
+            :src="qrDataUrl"
+            :alt="`QR Code ${title}`"
+            class="w-full h-full object-contain"
+          />
+          <QrCode v-else class="w-10 h-10 text-slate-300" />
+        </div>
+        <div class="flex-1 min-w-0 text-center sm:text-left space-y-2">
+          <div>
+            <div class="text-xs font-bold text-slate-900 dark:text-white flex items-center justify-center sm:justify-start gap-1.5">
+              <QrCode class="w-3.5 h-3.5 text-[#00A99D]" />
+              <span>QR Code Siap Scan &amp; Cetak</span>
+            </div>
+            <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5 leading-relaxed">
+              Cetak poster QR Code ini agar pengguna jasa dapat langsung memindai dengan kamera ponsel untuk membuka tautan.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center justify-center sm:justify-start gap-2">
+            <button
+              type="button"
+              @click="handlePrintQr"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#005851] hover:bg-[#004640] text-white text-xs font-semibold transition cursor-pointer shadow-xs"
+            >
+              <Printer class="w-3.5 h-3.5" />
+              <span>Cetak QR Code</span>
+            </button>
+            <button
+              type="button"
+              @click="handleDownloadQr"
+              class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-800 hover:bg-slate-100 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 text-xs font-semibold transition cursor-pointer"
+            >
+              <Download class="w-3.5 h-3.5" />
+              <span>Unduh PNG</span>
+            </button>
+          </div>
         </div>
       </div>
 

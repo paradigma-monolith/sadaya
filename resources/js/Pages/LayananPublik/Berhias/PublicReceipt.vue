@@ -10,7 +10,9 @@ import {
   Copy,
   FilePlus2,
   Printer,
+  QrCode,
 } from 'lucide-vue-next';
+import { printQrPoster } from '../../../utils/qrPoster';
 
 const props = defineProps({
   inspection: {
@@ -73,6 +75,18 @@ const handleKopError = (event) => {
     event.target.src = '/images/Kop_BKK_bandung.png';
   }
 };
+
+const printReceiptQr = () => {
+  printQrPoster({
+    title: `Bukti Pemeriksaan BERHIAS • ${props.inspection.registration_no}`,
+    subtitle: 'Scan QR Code ini untuk membuka ringkasan & PDF A4 resmi Pemeriksaan BERHIAS.',
+    url: currentUrl.value,
+    metaRows: [
+      { label: 'Gedung / Area', value: props.inspection.gedung_area || '-' },
+      { label: 'Nilai', value: `${Number(props.inspection.nilai_persen || 0).toFixed(2)}%` },
+    ],
+  });
+};
 </script>
 
 <template>
@@ -120,6 +134,15 @@ const handleKopError = (event) => {
               <span>{{ copied ? 'Tersalin' : 'Salin' }}</span>
             </button>
           </div>
+
+          <button
+            type="button"
+            class="w-full sm:w-auto inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-slate-300 dark:border-slate-600 text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 text-xs font-semibold cursor-pointer"
+            @click="printReceiptQr"
+          >
+            <QrCode class="w-3.5 h-3.5 text-[#005851]" />
+            <span>Cetak QR</span>
+          </button>
 
           <a
             :href="pdf_url"

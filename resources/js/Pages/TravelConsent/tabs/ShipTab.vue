@@ -28,8 +28,10 @@ import {
   Info,
   Link2,
   Camera,
+  QrCode,
 } from 'lucide-vue-next';
 import { resolveTravelConsentPhotoUrl } from '../utils/photoUrl';
+import { buildPublicUrl } from '../../../utils/qrPoster';
 
 const props = defineProps({
   inspections: {
@@ -105,15 +107,39 @@ const showDetailModal = ref(false);
 const selectedPhotoUrl = ref(null);
 const showShareModal = ref(false);
 const shareTarget = ref(null);
+const shareFormMode = ref(false);
 const activeModalTab = ref('overview'); // 'overview' | 'checklist' | 'verify'
 
 const shareUrl = computed(() => {
+  if (shareFormMode.value) {
+    return buildPublicUrl('/travelconsent/public_sanitasi');
+  }
   if (!shareTarget.value) return '';
-  const path = `/travelconsent/receipt_sanitasi/${shareTarget.value.registration_no}`;
-  return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  return buildPublicUrl(`/travelconsent/receipt_sanitasi/${shareTarget.value.registration_no}`);
 });
 
+const shareTitle = computed(() =>
+  shareFormMode.value
+    ? 'Link & QR Form Publik Sanitasi Kapal'
+    : 'Link Publik Hasil Dokumen Sanitasi Kapal'
+);
+
+const shareSubtitle = computed(() =>
+  shareFormMode.value
+    ? 'Bagikan atau cetak QR Code ini agar nakhoda, agen kapal, atau petugas dapat mengisi Form Inspeksi Sanitasi Kapal tanpa login.'
+    : 'Dapat diakses publik tanpa login untuk melihat & membagikan sertifikat.'
+);
+
 const shareMetaRows = computed(() => {
+  if (shareFormMode.value) {
+    return [
+      {
+        label: 'Form Tujuan',
+        value: 'Inspeksi Sanitasi Kapal (SSCC / SSCEC)',
+        valueClass: 'font-semibold text-teal-600 dark:text-teal-400',
+      },
+    ];
+  }
   if (!shareTarget.value) return [];
   return [
     {
@@ -134,7 +160,14 @@ const shareMetaRows = computed(() => {
   ];
 });
 
+const openShareFormModal = () => {
+  shareTarget.value = null;
+  shareFormMode.value = true;
+  showShareModal.value = true;
+};
+
 const openShareModal = (item) => {
+  shareFormMode.value = false;
   shareTarget.value = item;
   showShareModal.value = true;
 };
@@ -243,6 +276,16 @@ const deleteInspection = async (id, regNo, shipName) => {
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          class="clinical-btn-secondary"
+          title="Bagikan Link & Cetak QR Code Form Publik Sanitasi Kapal"
+          @click="openShareFormModal"
+        >
+          <QrCode class="w-3.5 h-3.5 text-[#005851]" />
+          <span>QR Form Publik</span>
+        </button>
+
         <a
           href="/travelconsent/public_sanitasi"
           target="_blank"
@@ -1000,9 +1043,9 @@ const deleteInspection = async (id, regNo, shipName) => {
     </ClinicalModal>
 
     <SharePublicModal
-      :show="showShareModal && !!shareTarget"
-      title="Link Publik Hasil Dokumen Sanitasi Kapal"
-      subtitle="Dapat diakses publik tanpa login untuk melihat & membagikan sertifikat."
+      :show="showShareModal && (shareFormMode || Boolean(shareTarget))"
+      :title="shareTitle"
+      :subtitle="shareSubtitle"
       :url="shareUrl"
       :meta-rows="shareMetaRows"
       accent="teal"

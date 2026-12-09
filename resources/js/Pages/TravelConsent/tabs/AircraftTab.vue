@@ -9,6 +9,7 @@ import SharePublicModal from '../components/SharePublicModal.vue';
 import PaginationBar from '@/Components/PaginationBar.vue';
 import ClinicalModal from '@/Components/ClinicalModal.vue';
 import { resolveTravelConsentPhotoUrl } from '../utils/photoUrl';
+import { buildPublicUrl } from '../../../utils/qrPoster';
 import {
   Plane,
   ShieldCheck,
@@ -26,6 +27,7 @@ import {
   Camera,
   MapPin,
   Link2,
+  QrCode,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -94,14 +96,38 @@ const showDetailModal = ref(false);
 const selectedPhotoModal = ref(null);
 const showShareModal = ref(false);
 const shareTarget = ref(null);
+const shareFormMode = ref(false);
 
 const shareUrl = computed(() => {
+  if (shareFormMode.value) {
+    return buildPublicUrl('/travelconsent/public_aircraft');
+  }
   if (!shareTarget.value) return '';
-  const path = `/travelconsent/pdf/${shareTarget.value.registration_no}`;
-  return typeof window === 'undefined' ? path : `${window.location.origin}${path}`;
+  return buildPublicUrl(`/travelconsent/pdf/${shareTarget.value.registration_no}`);
 });
 
+const shareTitle = computed(() =>
+  shareFormMode.value
+    ? 'Link & QR Form Publik Inspeksi Pesawat'
+    : 'Link Publik Hasil Dokumen'
+);
+
+const shareSubtitle = computed(() =>
+  shareFormMode.value
+    ? 'Bagikan atau cetak QR Code ini agar petugas maskapai / inspeksi dapat mengisi Form Kelaikan Sanitasi Pesawat tanpa login.'
+    : 'Dapat diakses publik tanpa login untuk melihat & membagikan dokumen.'
+);
+
 const shareMetaRows = computed(() => {
+  if (shareFormMode.value) {
+    return [
+      {
+        label: 'Form Tujuan',
+        value: 'Inspeksi Sanitasi Pesawat (Travel Consent)',
+        valueClass: 'font-semibold text-emerald-600 dark:text-emerald-400',
+      },
+    ];
+  }
   if (!shareTarget.value) return [];
   return [
     {
@@ -117,7 +143,14 @@ const shareMetaRows = computed(() => {
   ];
 });
 
+const openShareFormModal = () => {
+  shareTarget.value = null;
+  shareFormMode.value = true;
+  showShareModal.value = true;
+};
+
 const openShareModal = (item) => {
+  shareFormMode.value = false;
   shareTarget.value = item;
   showShareModal.value = true;
 };
@@ -220,6 +253,16 @@ const deleteInspection = async (id, regNo) => {
       </div>
 
       <div class="flex flex-wrap items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          class="clinical-btn-secondary"
+          title="Bagikan Link & Cetak QR Code Form Publik Pesawat"
+          @click="openShareFormModal"
+        >
+          <QrCode class="w-3.5 h-3.5 text-[#005851]" />
+          <span>QR Form Publik</span>
+        </button>
+
         <a
           href="/travelconsent/public_aircraft"
           target="_blank"
@@ -861,9 +904,9 @@ const deleteInspection = async (id, regNo) => {
     </ClinicalModal>
 
     <SharePublicModal
-      :show="showShareModal && !!shareTarget"
-      title="Link Publik Hasil Dokumen"
-      subtitle="Dapat diakses publik tanpa login untuk melihat & membagikan dokumen."
+      :show="showShareModal && (shareFormMode || Boolean(shareTarget))"
+      :title="shareTitle"
+      :subtitle="shareSubtitle"
       :url="shareUrl"
       :meta-rows="shareMetaRows"
       accent="emerald"
