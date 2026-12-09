@@ -18,6 +18,7 @@ import {
   Edit3,
   Eye,
   FileCheck2,
+  FileOutput,
   FileSpreadsheet,
   Filter,
   HeartPulse,
@@ -59,6 +60,7 @@ const SUB_MENUS = [
   { slug: 'berobat-penumpang', label: 'Berobat Penumpang', icon: Stethoscope },
   { slug: 'berobat-non-penumpang', label: 'Berobat Non Penumpang', icon: UserCheck },
   { slug: 'sks-sklt-siaos', label: 'SKS SKLT SIAOS', icon: FileCheck2 },
+  { slug: 'form-rujukan', label: 'Form Rujukan', icon: FileOutput },
 ];
 
 const filters = reactive({

@@ -311,6 +311,18 @@ Route::middleware('auth')->group(function () {
     Route::get('/kesehatan-orang/pelatuk', [\App\Http\Controllers\KesehatanOrangController::class, 'pelatuk'])->name('kesehatan-orang.pelatuk');
     Route::get('/kesehatan-orang/icd10-search', [\App\Http\Controllers\KesehatanOrangController::class, 'searchIcd10'])->name('kesehatan-orang.icd10-search');
 
+    Route::prefix('/kesehatan-orang/form-rujukan')
+        ->name('kesehatan-orang.form-rujukan.')
+        ->controller(\App\Http\Controllers\PelatukRujukanController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
+            Route::get('/{record}/pdf', 'pdf')->name('pdf');
+            Route::post('/', 'store')->name('store');
+            Route::put('/{record}', 'update')->name('update');
+            Route::delete('/{record}', 'destroy')->name('destroy');
+        });
+
     Route::prefix('/kesehatan-orang/skrining-terintegrasi')
         ->name('kesehatan-orang.skrining-terintegrasi.')
         ->controller(\App\Http\Controllers\SkriningTerintegrasiController::class)

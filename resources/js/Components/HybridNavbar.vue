@@ -66,6 +66,7 @@ const activeNav = computed(() => {
   if (p.includes('/sanitasi-lingkungan/sab') || p.includes('/prl/sab')) return 'sanitasi-sab';
   if (p.includes('/sanitasi-lingkungan/hsbu') || p.includes('/prl/hsbu')) return 'sanitasi-hsbu';
   if (p.includes('/sanitasi-lingkungan') || p.includes('/prl')) return 'sanitasi';
+  if (p.includes('/kesehatan-orang/form-rujukan')) return 'kesehatan-orang-form-rujukan';
   if (p.includes('/kesehatan-orang/skrining-terintegrasi')) return 'kesehatan-orang-skrining-terintegrasi';
   if (p.includes('/kesehatan-orang/stok-vaksin')) return 'kesehatan-orang-stok-vaksin';
   if (p.includes('/layanan-publik/skm')) return 'layanan-publik-skm';
@@ -108,6 +109,7 @@ const breadcrumbLabel = computed(() => {
     'sanitasi-hsbu': 'Sanitasi HSBU',
     sanitasi: 'Sanitasi Lingkungan',
     sivera: 'SIVERA',
+    'kesehatan-orang-form-rujukan': 'PELATUK • Form Rujukan',
     'kesehatan-orang-skrining-terintegrasi': 'Kesehatan Orang • Skrining Terintegrasi',
     'kesehatan-orang-stok-vaksin': 'Kesehatan Orang • Stok Vaksin',
     'layanan-publik-skm': 'Layanan Publik & ZI • SKM',

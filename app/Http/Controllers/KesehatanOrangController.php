@@ -35,6 +35,10 @@ class KesehatanOrangController extends Controller
     public function pelatuk(Request $request): Response
     {
         $tab = trim((string) $request->query('tab', KesehatanOrangRecord::KATEGORI_ABK));
+        if ($tab === 'form-rujukan') {
+            return app(PelatukRujukanController::class)->index($request);
+        }
+
         $kategori = KesehatanOrangRecord::slugToKategori($tab) ?? KesehatanOrangRecord::KATEGORI_ABK;
 
         return $this->index($request, $kategori);

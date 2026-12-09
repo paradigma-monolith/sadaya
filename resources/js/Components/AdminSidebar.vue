@@ -367,7 +367,8 @@ const navSections = computed(() => {
             currentPath.includes('/kesehatan-orang/pelatuk') ||
             currentPath.includes('/kesehatan-orang/abk') ||
             currentPath.includes('/kesehatan-orang/berobat-') ||
-            currentPath.includes('/kesehatan-orang/sks-sklt-siaos'),
+            currentPath.includes('/kesehatan-orang/sks-sklt-siaos') ||
+            currentPath.includes('/kesehatan-orang/form-rujukan'),
         },
         {
           name: 'Skrining Terintegrasi',
