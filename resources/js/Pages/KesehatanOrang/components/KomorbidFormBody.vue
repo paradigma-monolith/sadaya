@@ -211,13 +211,6 @@ const toggleVaccine = (vaksin) => {
 const isVaccineSelected = (vaksin) =>
   selectedVaccines.value.some((item) => item.toUpperCase() === vaksin.toUpperCase());
 
-const dokterSelectOptions = computed(() =>
-  (props.dokterOptions || []).map((d) => ({
-    value: d.nama,
-    label: d.nip ? `${d.nama} (${d.nip})` : d.nama,
-  }))
-);
-
 const activeFlagCount = computed(() =>
   Object.keys(props.komorbidFlags || {}).filter((k) => Boolean(form[k])).length
 );
@@ -742,11 +735,16 @@ const submit = () => {
                 Dokter Penanggung Jawab
               </span>
               <SearchableSelect
-                v-if="dokterSelectOptions.length > 0"
+                v-if="(dokterOptions || []).length > 0"
                 v-model="form.dokter_penanggung_jawab"
-                :options="dokterSelectOptions"
-                placeholder="Pilih Dokter..."
-                allow-custom
+                :options="dokterOptions"
+                valueKey="nama"
+                labelKey="nama"
+                subtitleKey="jabatan"
+                :searchKeys="['nama', 'jabatan', 'nip']"
+                :allowCustom="true"
+                :dropUp="true"
+                placeholder="Cari nama atau jabatan Dokter..."
               />
               <input
                 v-else
