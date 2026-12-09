@@ -29,9 +29,10 @@ const props = defineProps({
   submitLabel: { type: String, default: 'Simpan Data Komorbid' },
   showCancel: { type: Boolean, default: true },
   scrollable: { type: Boolean, default: true },
+  showManageMedicines: { type: Boolean, default: false },
 });
 
-const emit = defineEmits(['cancel', 'saved']);
+const emit = defineEmits(['cancel', 'saved', 'manage-medicines']);
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 
@@ -213,6 +214,14 @@ const isVaccineSelected = (vaksin) =>
 
 const activeFlagCount = computed(() =>
   Object.keys(props.komorbidFlags || {}).filter((k) => Boolean(form[k])).length
+);
+
+const medicineSelectOptions = computed(() =>
+  (props.pemberianObatSuggestions || []).map((item) =>
+    typeof item === 'string'
+      ? { nama: item, kategori: '' }
+      : { nama: item?.nama || '', kategori: item?.kategori || '' }
+  )
 );
 
 const scrollToTop = () => {
@@ -661,22 +670,33 @@ const submit = () => {
             />
           </div>
 
-          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5 items-start">
             <div>
-              <label for="komorbid-pemberian-obat" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                Pemberian Obat / Penatalaksanaan
-              </label>
-              <input
-                id="komorbid-pemberian-obat"
+              <div class="flex items-center justify-between gap-2 mb-1">
+                <span class="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+                  Pemberian Obat / Penatalaksanaan
+                </span>
+                <button
+                  v-if="!isPublic && showManageMedicines"
+                  type="button"
+                  class="text-[11px] font-semibold text-[#005851] dark:text-[#66D1C6] hover:underline cursor-pointer"
+                  @click="emit('manage-medicines')"
+                >
+                  Kelola Obat
+                </button>
+              </div>
+              <SearchableSelect
                 v-model="form.pemberian_obat"
-                type="text"
-                list="komorbid-obat-list"
-                placeholder="Contoh: AMLODIPIN 10 MG, CAPTOPRIL 25 MG"
-                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#111820] text-sm text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-[#00A99D] outline-none uppercase"
+                :options="medicineSelectOptions"
+                valueKey="nama"
+                labelKey="nama"
+                subtitleKey="kategori"
+                :searchKeys="['nama', 'kategori']"
+                :allowCustom="true"
+                :uppercaseValue="true"
+                :dropUp="true"
+                placeholder="Cari / pilih obat sering dipakai..."
               />
-              <datalist id="komorbid-obat-list">
-                <option v-for="o in pemberianObatSuggestions" :key="o" :value="o" />
-              </datalist>
             </div>
             <div>
               <label for="komorbid-ket-lainnya" class="block text-xs font-semibold text-slate-700 dark:text-slate-200 mb-1">

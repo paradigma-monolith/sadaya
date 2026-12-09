@@ -341,6 +341,9 @@ Route::middleware('auth')->group(function () {
             Route::get('/', 'index')->name('index');
             Route::get('/export', 'export')->name('export');
             Route::post('/import', 'import')->name('import');
+            Route::post('/medicines', 'storeMedicine')->name('medicines.store');
+            Route::put('/medicines/{medicine}', 'updateMedicine')->name('medicines.update');
+            Route::delete('/medicines/{medicine}', 'destroyMedicine')->name('medicines.destroy');
             Route::get('/{record}/pdf', 'pdf')->name('pdf');
             Route::post('/', 'store')->name('store');
             Route::put('/{record}', 'update')->name('update');

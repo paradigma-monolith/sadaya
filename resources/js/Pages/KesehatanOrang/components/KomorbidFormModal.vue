@@ -16,7 +16,7 @@ const props = defineProps({
   pemberianObatSuggestions: { type: Array, default: () => [] },
 });
 
-const emit = defineEmits(['close']);
+const emit = defineEmits(['close', 'manage-medicines']);
 const bodyRef = ref(null);
 
 watch(
@@ -73,8 +73,10 @@ watch(
         :tujuan-negara-suggestions="tujuanNegaraSuggestions"
         :pemberian-obat-suggestions="pemberianObatSuggestions"
         :submit-label="record ? 'Simpan Perubahan' : 'Simpan Data Komorbid'"
+        :show-manage-medicines="true"
         @cancel="emit('close')"
         @saved="emit('close')"
+        @manage-medicines="emit('manage-medicines')"
       />
     </div>
   </ClinicalModal>

@@ -8,6 +8,7 @@ import SharePublicModal from '../TravelConsent/components/SharePublicModal.vue';
 import KomorbidFormModal from './components/KomorbidFormModal.vue';
 import KomorbidDetailModal from './components/KomorbidDetailModal.vue';
 import KomorbidImportModal from './components/KomorbidImportModal.vue';
+import KomorbidMedicineModal from './components/KomorbidMedicineModal.vue';
 import { useConfirm } from '../../composables/useConfirm';
 import { toast } from 'vue-sonner';
 import {
@@ -25,6 +26,7 @@ import {
   Filter,
   HeartPulse,
   Link2,
+  Pill,
   Plus,
   Printer,
   RotateCcw,
@@ -47,6 +49,8 @@ const props = defineProps({
   jenisVaksinSuggestions: { type: Array, default: () => [] },
   tujuanNegaraSuggestions: { type: Array, default: () => [] },
   pemberianObatSuggestions: { type: Array, default: () => [] },
+  medicineOptions: { type: Array, default: () => [] },
+  medicineKategoriOptions: { type: Array, default: () => [] },
   publicFormPath: { type: String, default: '/komorbid' },
 });
 
@@ -57,6 +61,7 @@ const editingRecord = ref(null);
 const showDetailModal = ref(false);
 const detailRecord = ref(null);
 const showImportModal = ref(false);
+const showMedicineModal = ref(false);
 const showShareModal = ref(false);
 const showCharts = ref(false);
 
@@ -299,6 +304,14 @@ const wilkerChartOption = computed(() => {
           >
             <BarChart3 class="w-3.5 h-3.5 text-[#99CC33]" />
             <span>{{ showCharts ? 'Sembunyikan Grafik' : 'Grafik' }}</span>
+          </button>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition cursor-pointer"
+            @click="showMedicineModal = true"
+          >
+            <Pill class="w-3.5 h-3.5 text-amber-300" />
+            <span>Manajemen Obat</span>
           </button>
           <button
             type="button"
@@ -696,6 +709,14 @@ const wilkerChartOption = computed(() => {
       :tujuan-negara-suggestions="tujuanNegaraSuggestions"
       :pemberian-obat-suggestions="pemberianObatSuggestions"
       @close="showFormModal = false"
+      @manage-medicines="showMedicineModal = true"
+    />
+
+    <KomorbidMedicineModal
+      :open="showMedicineModal"
+      :medicines="medicineOptions"
+      :kategori-options="medicineKategoriOptions"
+      @close="showMedicineModal = false"
     />
 
     <KomorbidDetailModal

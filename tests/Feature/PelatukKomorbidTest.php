@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\PelatukKomorbid;
+use App\Models\PelatukKomorbidMedicine;
 use App\Models\User;
 use App\Services\PrlDukService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -250,5 +251,62 @@ class PelatukKomorbidTest extends TestCase
         } finally {
             @unlink($tmpPath);
         }
+    }
+
+    public function test_medicine_master_crud_and_dropdown_filtering(): void
+    {
+        $user = User::factory()->create();
+
+        // Default seeded medicines present on migration
+        $this->assertGreaterThan(0, PelatukKomorbidMedicine::count());
+
+        $this->actingAs($user)
+            ->post('/kesehatan-orang/komorbid/medicines', [
+                'nama' => 'nifedipine 10 mg',
+                'kategori' => 'Antihipertensi',
+                'sort_order' => 5,
+            ])
+            ->assertRedirect('/kesehatan-orang/komorbid');
+
+        $med = PelatukKomorbidMedicine::where('nama', 'NIFEDIPINE 10 MG')->first();
+        $this->assertNotNull($med);
+        $this->assertTrue($med->is_active);
+
+        // Appears in both admin suggestions and public form suggestions
+        $this->actingAs($user)
+            ->get('/kesehatan-orang/komorbid')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('pemberianObatSuggestions.0.nama', 'NIFEDIPINE 10 MG')
+                ->where('medicineOptions.0.nama', 'NIFEDIPINE 10 MG')
+            );
+
+        // Deactivate medicine and confirm it drops out of active suggestions while staying in medicineOptions
+        $this->actingAs($user)
+            ->put('/kesehatan-orang/komorbid/medicines/'.$med->id, [
+                'nama' => 'NIFEDIPINE 20 MG',
+                'kategori' => 'Antihipertensi',
+                'sort_order' => 5,
+                'is_active' => false,
+            ])
+            ->assertRedirect('/kesehatan-orang/komorbid');
+
+        $med->refresh();
+        $this->assertSame('NIFEDIPINE 20 MG', $med->nama);
+        $this->assertFalse($med->is_active);
+
+        $this->actingAs($user)
+            ->get('/kesehatan-orang/komorbid')
+            ->assertInertia(fn (Assert $page) => $page
+                ->where('medicineOptions.0.nama', 'NIFEDIPINE 20 MG')
+                ->where('medicineOptions.0.is_active', false)
+                ->where('pemberianObatSuggestions', fn ($items) => collect($items)->doesntContain('nama', 'NIFEDIPINE 20 MG'))
+            );
+
+        // Delete medicine
+        $this->actingAs($user)
+            ->delete('/kesehatan-orang/komorbid/medicines/'.$med->id)
+            ->assertRedirect('/kesehatan-orang/komorbid');
+
+        $this->assertDatabaseMissing('pelatuk_komorbid_medicines', ['id' => $med->id]);
     }
 }

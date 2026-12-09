@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Exports\PelatukKomorbidExport;
 use App\Models\KantorWilker;
 use App\Models\PelatukKomorbid;
+use App\Models\PelatukKomorbidMedicine;
 use App\Services\PelatukKomorbidExcelImporter;
 use App\Services\PrlDukService;
 use Barryvdh\DomPDF\Facade\Pdf;
@@ -85,7 +86,9 @@ class PelatukKomorbidController extends Controller
             'statusVaksinOptions' => PelatukKomorbid::STATUS_VAKSIN_OPTIONS,
             'jenisVaksinSuggestions' => PelatukKomorbid::JENIS_VAKSIN_SUGGESTIONS,
             'tujuanNegaraSuggestions' => PelatukKomorbid::TUJUAN_NEGARA_SUGGESTIONS,
-            'pemberianObatSuggestions' => PelatukKomorbid::PEMBERIAN_OBAT_SUGGESTIONS,
+            'pemberianObatSuggestions' => $this->resolveMedicineOptions(true),
+            'medicineOptions' => $this->resolveMedicineOptions(false),
+            'medicineKategoriOptions' => PelatukKomorbidMedicine::KATEGORI_OPTIONS,
             'publicFormPath' => '/komorbid',
         ]);
     }
@@ -146,6 +149,72 @@ class PelatukKomorbidController extends Controller
             ->with('success', "Import Excel komorbid selesai: {$result['imported']} baris berhasil diimpor ({$result['skipped']} baris kosong/header dilewati).");
     }
 
+    public function storeMedicine(Request $request): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama' => ['required', 'string', 'max:180'],
+            'kategori' => ['nullable', 'string', 'max:100'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $nama = mb_strtoupper(trim((string) $validated['nama']));
+        if (PelatukKomorbidMedicine::where('nama', $nama)->exists()) {
+            return back()->withErrors([
+                'nama' => 'Nama obat atau penatalaksanaan ini sudah terdaftar.',
+            ]);
+        }
+
+        PelatukKomorbidMedicine::create([
+            'nama' => $nama,
+            'kategori' => ! empty($validated['kategori']) ? trim((string) $validated['kategori']) : null,
+            'sort_order' => isset($validated['sort_order']) ? (int) $validated['sort_order'] : 100,
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : true,
+            'created_by' => $request->user()?->id,
+            'updated_by' => $request->user()?->id,
+        ]);
+
+        return redirect('/kesehatan-orang/komorbid')
+            ->with('success', "Obat \"{$nama}\" berhasil ditambahkan ke daftar master.");
+    }
+
+    public function updateMedicine(Request $request, PelatukKomorbidMedicine $medicine): RedirectResponse
+    {
+        $validated = $request->validate([
+            'nama' => ['required', 'string', 'max:180'],
+            'kategori' => ['nullable', 'string', 'max:100'],
+            'sort_order' => ['nullable', 'integer', 'min:0', 'max:9999'],
+            'is_active' => ['nullable', 'boolean'],
+        ]);
+
+        $nama = mb_strtoupper(trim((string) $validated['nama']));
+        if (PelatukKomorbidMedicine::where('nama', $nama)->where('id', '!=', $medicine->id)->exists()) {
+            return back()->withErrors([
+                'nama' => 'Nama obat atau penatalaksanaan ini sudah digunakan entri lain.',
+            ]);
+        }
+
+        $medicine->update([
+            'nama' => $nama,
+            'kategori' => ! empty($validated['kategori']) ? trim((string) $validated['kategori']) : null,
+            'sort_order' => isset($validated['sort_order']) ? (int) $validated['sort_order'] : $medicine->sort_order,
+            'is_active' => array_key_exists('is_active', $validated) ? (bool) $validated['is_active'] : $medicine->is_active,
+            'updated_by' => $request->user()?->id,
+        ]);
+
+        return redirect('/kesehatan-orang/komorbid')
+            ->with('success', "Master obat \"{$nama}\" berhasil diperbarui.");
+    }
+
+    public function destroyMedicine(PelatukKomorbidMedicine $medicine): RedirectResponse
+    {
+        $nama = $medicine->nama;
+        $medicine->delete();
+
+        return redirect('/kesehatan-orang/komorbid')
+            ->with('success', "Obat \"{$nama}\" berhasil dihapus dari daftar master.");
+    }
+
     public function export(Request $request): StreamedResponse
     {
         $wilker = trim((string) $request->query('wilker', ''));
@@ -187,7 +256,7 @@ class PelatukKomorbidController extends Controller
             'statusVaksinOptions' => PelatukKomorbid::STATUS_VAKSIN_OPTIONS,
             'jenisVaksinSuggestions' => PelatukKomorbid::JENIS_VAKSIN_SUGGESTIONS,
             'tujuanNegaraSuggestions' => PelatukKomorbid::TUJUAN_NEGARA_SUGGESTIONS,
-            'pemberianObatSuggestions' => PelatukKomorbid::PEMBERIAN_OBAT_SUGGESTIONS,
+            'pemberianObatSuggestions' => $this->resolveMedicineOptions(true),
             'initialWilker' => trim((string) $request->query('wilker', '')),
             'submitUrl' => '/komorbid/submit',
         ]);
@@ -415,6 +484,37 @@ class PelatukKomorbidController extends Controller
                 'nama' => $w['nama'],
                 'nama_pendek' => $w['nama_pendek'],
                 'moda' => $w['moda'],
+            ])
+            ->values()
+            ->all();
+    }
+
+    protected function resolveMedicineOptions(bool $activeOnly = false): array
+    {
+        if (Schema::hasTable('pelatuk_komorbid_medicines')) {
+            $query = PelatukKomorbidMedicine::query()->ordered();
+            if ($activeOnly) {
+                $query->active();
+            }
+
+            return $query->get(['id', 'nama', 'kategori', 'is_active', 'sort_order'])
+                ->map(fn (PelatukKomorbidMedicine $m) => [
+                    'id' => $m->id,
+                    'nama' => $m->nama,
+                    'kategori' => $m->kategori,
+                    'is_active' => (bool) $m->is_active,
+                    'sort_order' => (int) $m->sort_order,
+                ])
+                ->all();
+        }
+
+        return collect(PelatukKomorbidMedicine::DEFAULT_MEDICINES)
+            ->map(fn ($m, $idx) => [
+                'id' => $idx + 1,
+                'nama' => $m['nama'],
+                'kategori' => $m['kategori'],
+                'is_active' => true,
+                'sort_order' => $m['sort_order'],
             ])
             ->values()
             ->all();
