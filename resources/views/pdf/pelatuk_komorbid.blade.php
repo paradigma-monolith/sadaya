@@ -8,11 +8,11 @@
     * { box-sizing: border-box; }
     body { font-family: 'DejaVu Sans', sans-serif; color: #0f172a; font-size: 10pt; line-height: 1.4; margin: 0; }
     .kop { width: 100%; margin-bottom: 10px; border-bottom: 2px solid #005851; padding-bottom: 6px; text-align: center; }
-    .kop img { max-width: 100%; max-height: 92px; }
+    .kop img { width: 100%; height: auto; display: block; margin: 0 auto; }
     .header-box { background: #f0fdfa; border: 1px solid #99f6e4; border-radius: 6px; padding: 10px 14px; margin-bottom: 12px; }
     .header-box h1 { margin: 0; font-size: 13pt; color: #004640; letter-spacing: 0.3px; }
     .header-meta { margin-top: 4px; font-size: 9pt; color: #475569; }
-    .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 8.5pt; font-weight: bold; }
+    .badge { display: inline-block; padding: 3px 10px; border-radius: 99px; font-size: 8.5pt; font-weight: bold; white-space: nowrap; }
     .badge-laik { background: #dcfce7; color: #166534; border: 1px solid #86efac; }
     .badge-tunda { background: #fef3c7; color: #92400e; border: 1px solid #fcd34d; }
     .badge-tidak { background: #fee2e2; color: #991b1b; border: 1px solid #fca5a5; }
