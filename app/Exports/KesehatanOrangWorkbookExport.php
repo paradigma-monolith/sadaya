@@ -88,7 +88,7 @@ class KesehatanOrangWorkbookExport
             $cols[] = ['group' => 'JENIS PASIEN', 'label' => 'Maskapai', 'key' => 'maskapai', 'type' => 'text', 'width' => 18];
         }
         if ($f['sinkarkes_url']) {
-            $cols[] = ['group' => 'JENIS PASIEN', 'label' => 'Tautan SINKARKES', 'key' => 'sinkarkes_url', 'type' => 'text', 'width' => 28];
+            $cols[] = ['group' => 'JENIS PASIEN', 'label' => 'Dokumen SINKARKES', 'key' => 'sinkarkes_url', 'type' => 'text', 'width' => 28];
         }
 
         foreach ([
@@ -128,6 +128,7 @@ class KesehatanOrangWorkbookExport
             'edukasi' => ['label' => 'Edukasi / Penyuluhan', 'type' => 'flag', 'width' => 16],
             'vaksin_yf' => ['label' => 'Vaksin YF', 'type' => 'flag', 'width' => 12],
             'vaksin_mm' => ['label' => 'Vaksin MM', 'type' => 'flag', 'width' => 12],
+            'jenis_vaksin' => ['label' => 'Jenis Vaksin', 'type' => 'text', 'width' => 24],
             'rujuk' => ['label' => 'Rujuk', 'type' => 'text', 'width' => 18],
             'sks' => ['label' => 'SKS', 'type' => 'flag', 'width' => 10],
             'sklt' => ['label' => 'SKLT', 'type' => 'flag', 'width' => 10],

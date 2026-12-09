@@ -72,6 +72,15 @@ class SkriningTerintegrasiTest extends TestCase
         Storage::fake('public');
         $user = User::factory()->create();
 
+        // Missing no_ktp (NIK) must fail validation
+        $this->actingAs($user)
+            ->post('/kesehatan-orang/skrining-terintegrasi', [
+                'tempat' => 'Bandara Husein Sastranegara',
+                'tanggal_periksa' => '2026-12-08',
+                'nama_lengkap' => 'TANPA NIK',
+            ])
+            ->assertSessionHasErrors('no_ktp');
+
         $this->actingAs($user)
             ->post('/kesehatan-orang/skrining-terintegrasi', [
                 'wilker' => 'POS Bandara Husen Sastranegara',
@@ -153,6 +162,7 @@ class SkriningTerintegrasiTest extends TestCase
             ->put('/kesehatan-orang/skrining-terintegrasi/'.$record->id, [
                 'tempat' => 'Kantor Induk BKK Bandung',
                 'tanggal_periksa' => '2026-12-08',
+                'no_ktp' => '3273010101900001',
                 'nama_lengkap' => 'BUDI SANTOSO',
                 'is_penjamah_makanan' => false,
                 'skrining_hiv' => json_encode([

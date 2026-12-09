@@ -40,6 +40,31 @@ class KesehatanOrangRecord extends Model
     ];
 
     /**
+     * Official vaccine type options matching SINKARKES vaccine catalog.
+     */
+    public const JENIS_VAKSIN_OPTIONS = [
+        'Dengue',
+        'Difteria (DT/td)',
+        'Hepatitis A',
+        'Hepatitis B',
+        'Herpes Zoster',
+        'Influenza',
+        'Japanese Ecephalitis',
+        'Kolera Oral',
+        'Measles, Mumps, Rubella (MMR)',
+        'Meningitis Conjugate',
+        'Meningitis Polysakarida',
+        'Pneumokokus',
+        'Polio Injeksi (IPV)',
+        'Rabies (VAR)',
+        'Rotavirus',
+        'Tetanus',
+        'Tifoid',
+        'Varisela',
+        'Yellow Fever',
+    ];
+
+    /**
      * All 13 standardized risk factor definitions matching PELATUK "LIst menu".
      */
     public const FAKTOR_RESIKO_DEFINITIONS = [
@@ -77,7 +102,7 @@ class KesehatanOrangRecord extends Model
                 'maskapai' => false,
                 'jenis_pasien' => false,
                 'jenis_pasien_options' => [],
-                'sinkarkes_url' => false,
+                'sinkarkes_url' => true,
                 'pemeriksaan_fisik' => true,
                 'icd_10_searchable' => true,
                 'risk_factors' => [
@@ -96,6 +121,7 @@ class KesehatanOrangRecord extends Model
                     'edukasi' => true,
                     'vaksin_yf' => true,
                     'vaksin_mm' => true,
+                    'jenis_vaksin' => true,
                     'rujuk' => true,
                     'sks' => false,
                     'sklt' => false,
@@ -120,7 +146,7 @@ class KesehatanOrangRecord extends Model
                 'penumpang_rute' => true,
                 'maskapai' => false,
                 'jenis_pasien' => true,
-                'jenis_pasien_options' => ['Penumpang', 'Pegawai Bandara/Pelabuhan', 'Umum'],
+                'jenis_pasien_options' => ['Penumpang'],
                 'sinkarkes_url' => true,
                 'pemeriksaan_fisik' => false,
                 'icd_10_searchable' => true,
@@ -130,6 +156,7 @@ class KesehatanOrangRecord extends Model
                     'edukasi' => true,
                     'vaksin_yf' => false,
                     'vaksin_mm' => false,
+                    'jenis_vaksin' => false,
                     'rujuk' => true,
                     'sks' => false,
                     'sklt' => false,
@@ -155,7 +182,7 @@ class KesehatanOrangRecord extends Model
                 'maskapai' => false,
                 'jenis_pasien' => true,
                 'jenis_pasien_options' => ['Pegawai Bandara/Pelabuhan', 'Umum'],
-                'sinkarkes_url' => false,
+                'sinkarkes_url' => true,
                 'pemeriksaan_fisik' => false,
                 'icd_10_searchable' => true,
                 'risk_factors' => [],
@@ -164,6 +191,7 @@ class KesehatanOrangRecord extends Model
                     'edukasi' => true,
                     'vaksin_yf' => false,
                     'vaksin_mm' => false,
+                    'jenis_vaksin' => false,
                     'rujuk' => true,
                     'sks' => false,
                     'sklt' => false,
@@ -208,6 +236,7 @@ class KesehatanOrangRecord extends Model
                     'edukasi' => true,
                     'vaksin_yf' => false,
                     'vaksin_mm' => false,
+                    'jenis_vaksin' => false,
                     'rujuk' => true,
                     'sks' => false,
                     'sklt' => true,
@@ -235,6 +264,7 @@ class KesehatanOrangRecord extends Model
         'penumpang_rute',
         'maskapai',
         'sinkarkes_url',
+        'sinkarkes_dokumen',
         'td',
         'nadi',
         'rr',
@@ -249,6 +279,7 @@ class KesehatanOrangRecord extends Model
         'edukasi',
         'vaksin_yf',
         'vaksin_mm',
+        'jenis_vaksin',
         'rujuk',
         'sks',
         'sklt',
@@ -281,6 +312,7 @@ class KesehatanOrangRecord extends Model
         'ambulans' => 'boolean',
         'latitude' => 'float',
         'longitude' => 'float',
+        'sinkarkes_dokumen' => 'array',
         'foto_dokumentasi' => 'array',
     ];
 

@@ -243,9 +243,15 @@ class KesehatanOrangTest extends TestCase
         $this->assertNotContains('hamil_14_32', $abkConfig['fields']['risk_factors']);
         $this->assertNotContains('hamil_gt_32', $abkConfig['fields']['risk_factors']);
         $this->assertNotContains('hb_lt_8_5', $abkConfig['fields']['risk_factors']);
+        $this->assertTrue($abkConfig['fields']['pengendalian']['jenis_vaksin']);
+        $this->assertCount(19, KesehatanOrangRecord::JENIS_VAKSIN_OPTIONS);
+
+        $bpConfig = KesehatanOrangRecord::getCategoryConfig(KesehatanOrangRecord::KATEGORI_BEROBAT_PENUMPANG);
+        $this->assertSame(['Penumpang'], $bpConfig['fields']['jenis_pasien_options']);
 
         foreach (KesehatanOrangRecord::CATEGORY_CONFIGS as $cfg) {
             $this->assertFalse($cfg['fields']['pengendalian']['sks']);
+            $this->assertTrue($cfg['fields']['sinkarkes_url']);
         }
 
         $this->actingAs($user)
@@ -257,10 +263,12 @@ class KesehatanOrangTest extends TestCase
                 'tanggal_lahir' => '1991-12-08',
                 'icd_10' => 'A27.9',
                 'diagnosis' => 'Leptospirosis, tidak spesifik',
+                'jenis_vaksin' => 'Yellow Fever',
                 'pemeriksaan_fisik' => json_encode(['Ikterik', 'Nyeri otot betis']),
                 'latitude' => -6.7320,
                 'longitude' => 108.5523,
                 'lokasi_geotag' => 'Dermaga Muara Jati Cirebon',
+                'sinkarkes_dokumen' => UploadedFile::fake()->create('sinkarkes-abk.pdf', 120, 'application/pdf'),
                 'foto_dokumentasi' => [
                     UploadedFile::fake()->image('abk-lapangan.jpg', 800, 600),
                 ],
@@ -270,10 +278,13 @@ class KesehatanOrangTest extends TestCase
         $abk = KesehatanOrangRecord::where('nama', 'RAHMAT HIDAYAT')->first();
         $this->assertNotNull($abk);
         $this->assertSame('35 Tahun', $abk->usia);
+        $this->assertSame('Yellow Fever', $abk->jenis_vaksin);
         $this->assertSame(['Ikterik', 'Nyeri otot betis'], $abk->pemeriksaan_fisik);
         $this->assertEquals(-6.732, $abk->latitude);
         $this->assertEquals(108.5523, $abk->longitude);
         $this->assertSame('Dermaga Muara Jati Cirebon', $abk->lokasi_geotag);
+        $this->assertNotNull($abk->sinkarkes_dokumen);
+        Storage::disk('public')->assertExists($abk->sinkarkes_dokumen['path']);
         $this->assertCount(1, $abk->foto_dokumentasi);
         Storage::disk('public')->assertExists($abk->foto_dokumentasi[0]['path']);
 

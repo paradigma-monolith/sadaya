@@ -1,7 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import ClinicalModal from '../../../Components/ClinicalModal.vue';
-import { Camera, ExternalLink, HeartPulse, MapPin, X } from 'lucide-vue-next';
+import { ExternalLink, FileText, HeartPulse, MapPin, X } from 'lucide-vue-next';
 
 const props = defineProps({
   open: { type: Boolean, default: false },
@@ -35,8 +35,15 @@ const activeControls = computed(() => {
   for (const [k, label] of map) {
     if (props.record[k]) items.push(label);
   }
+  if (props.record.jenis_vaksin) {
+    items.push(`Jenis Vaksin: ${props.record.jenis_vaksin}`);
+  }
   return items;
 });
+
+const sinkarkesDocumentUrl = computed(
+  () => props.record?.sinkarkes_dokumen?.url || props.record?.sinkarkes_url || ''
+);
 
 const mapsUrl = computed(() => {
   if (props.record?.latitude == null || props.record?.longitude == null) return '';
@@ -236,14 +243,15 @@ const mapsUrl = computed(() => {
             <span>Perawat: <strong>{{ record.perawat || '-' }}</strong></span>
           </div>
           <a
-            v-if="record.sinkarkes_url"
-            :href="record.sinkarkes_url"
+            v-if="sinkarkesDocumentUrl"
+            :href="sinkarkesDocumentUrl"
             target="_blank"
             rel="noopener noreferrer"
             class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-sky-50 text-sky-700 hover:bg-sky-100 border border-sky-200 font-semibold"
           >
-            <ExternalLink class="w-3.5 h-3.5" />
-            <span>Buka Tautan SINKARKES</span>
+            <FileText class="w-3.5 h-3.5" />
+            <span>{{ record.sinkarkes_dokumen?.original_name ? `Dokumen SINKARKES (${record.sinkarkes_dokumen.original_name})` : 'Buka Dokumen SINKARKES' }}</span>
+            <ExternalLink class="w-3 h-3" />
           </a>
         </div>
       </div>

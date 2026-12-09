@@ -15,11 +15,14 @@ import {
   Activity,
   AlertTriangle,
   ClipboardList,
+  ExternalLink,
+  FileText,
   HeartPulse,
   Plus,
   Save,
   ShieldCheck,
   Stethoscope,
+  Upload,
   X,
 } from 'lucide-vue-next';
 
@@ -29,6 +32,7 @@ const props = defineProps({
   config: { type: Object, required: true },
   riskFactorDefinitions: { type: Object, required: true },
   pemeriksaanFisikOptions: { type: Array, default: () => [] },
+  jenisVaksinOptions: { type: Array, default: () => [] },
   wilkerOptions: { type: Array, default: () => [] },
   petugasOptions: { type: Object, default: () => ({ dokter: [], perawat: [] }) },
 });
@@ -99,6 +103,7 @@ const form = reactive({
   edukasi: false,
   vaksin_yf: false,
   vaksin_mm: false,
+  jenis_vaksin: '',
   rujuk: '',
   sks: false,
   sklt: false,
@@ -122,6 +127,9 @@ const selectedPhysicalOption = ref('');
 const formScrollRef = ref(null);
 const existingPhotos = ref([]);
 const newPhotos = ref([]);
+const sinkarkesFile = ref(null);
+const existingSinkarkesDoc = ref(null);
+const removeSinkarkesDoc = ref(false);
 const errors = reactive({});
 const processing = reactive({ value: false });
 
@@ -147,6 +155,9 @@ watch(
     clearErrors();
     revokeNewPreviews();
     selectedPhysicalOption.value = '';
+    sinkarkesFile.value = null;
+    existingSinkarkesDoc.value = r?.sinkarkes_dokumen || null;
+    removeSinkarkesDoc.value = false;
 
     const r = props.record;
     const defaultWilker =
@@ -186,6 +197,7 @@ watch(
       edukasi: Boolean(r?.edukasi),
       vaksin_yf: Boolean(r?.vaksin_yf),
       vaksin_mm: Boolean(r?.vaksin_mm),
+      jenis_vaksin: r?.jenis_vaksin || '',
       rujuk: r?.rujuk || '',
       sks: Boolean(r?.sks),
       sklt: Boolean(r?.sklt),
@@ -237,6 +249,47 @@ const activePengendalian = computed(() => activeFields.value?.pengendalian || {}
 const hasRiskFactors = computed(
   () => (activeFields.value?.risk_factors || []).length > 0
 );
+
+const jenisPasienDropdownOptions = computed(() => {
+  const opts = [...(activeFields.value?.jenis_pasien_options || [])];
+  if (form.jenis_pasien && !opts.includes(form.jenis_pasien)) {
+    opts.push(form.jenis_pasien);
+  }
+  return opts;
+});
+
+const jenisVaksinDropdownOptions = computed(() =>
+  (props.jenisVaksinOptions || []).map((name) => ({
+    value: name,
+    label: name,
+  }))
+);
+
+const handleSinkarkesFileSelect = (e) => {
+  const file = e.target?.files?.[0] || null;
+  if (file) {
+    if (file.size > 10 * 1024 * 1024) {
+      toast.error('Ukuran Dokumen SINKARKES maksimal 10MB.');
+      e.target.value = '';
+      return;
+    }
+    sinkarkesFile.value = file;
+    removeSinkarkesDoc.value = false;
+  }
+  if (e.target) {
+    e.target.value = '';
+  }
+};
+
+const clearSinkarkesSelection = () => {
+  if (sinkarkesFile.value) {
+    sinkarkesFile.value = null;
+  } else {
+    existingSinkarkesDoc.value = null;
+    form.sinkarkes_url = '';
+    removeSinkarkesDoc.value = true;
+  }
+};
 
 const onIcd10Select = (opt) => {
   if (opt?.diagnosis) {
@@ -319,6 +372,7 @@ const submit = () => {
     'diagnosis',
     'icd_10',
     'terapi',
+    'jenis_vaksin',
     'rujuk',
     'keterangan',
     'dokter',
@@ -356,6 +410,12 @@ const submit = () => {
     if (item?.file) {
       fd.append('foto_dokumentasi[]', item.file);
     }
+  }
+
+  if (sinkarkesFile.value) {
+    fd.append('sinkarkes_dokumen', sinkarkesFile.value);
+  } else if (removeSinkarkesDoc.value) {
+    fd.append('remove_sinkarkes_dokumen', '1');
   }
 
   router.post(url, fd, {
@@ -520,8 +580,8 @@ const submit = () => {
                 v-model="form.jenis_pasien"
                 class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100"
               >
-                <option value="">-- Pilih Kategori --</option>
-                <option v-for="opt in activeFields.jenis_pasien_options" :key="opt" :value="opt">
+                <option value="" v-if="jenisPasienDropdownOptions.length > 1">-- Pilih Kategori --</option>
+                <option v-for="opt in jenisPasienDropdownOptions" :key="opt" :value="opt">
                   {{ opt }}
                 </option>
               </select>
@@ -583,16 +643,66 @@ const submit = () => {
               />
             </div>
 
-            <div v-if="activeFields.sinkarkes_url" class="sm:col-span-2 lg:col-span-3">
-              <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
-                Tautan Dokumen SINKARKES (Opsional)
+            <div v-if="activeFields.sinkarkes_url" class="sm:col-span-2 lg:col-span-3 space-y-2">
+              <label class="block font-semibold text-slate-700 dark:text-slate-200">
+                Upload Dokumen SINKARKES (Opsional)
               </label>
-              <input
-                v-model="form.sinkarkes_url"
-                type="text"
-                placeholder="https://sinkarkes.kemkes.go.id/sert_kekarantinaan_kesehatan/..."
-                class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-100 font-mono"
-              />
+
+              <div class="flex flex-wrap items-center gap-2.5">
+                <label class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg border border-dashed border-[#00A99D]/60 bg-[#E6F7F5]/60 dark:bg-[#00A99D]/10 hover:bg-[#d3f2ee] dark:hover:bg-[#00A99D]/20 text-[#005851] dark:text-[#4fd1c5] text-xs font-semibold cursor-pointer transition">
+                  <Upload class="w-4 h-4" />
+                  <span>{{ sinkarkesFile ? 'Ganti File Dokumen' : existingSinkarkesDoc || form.sinkarkes_url ? 'Unggah Pengganti Dokumen' : 'Pilih Dokumen (PDF/JPG/PNG/WebP, Maks 10MB)' }}</span>
+                  <input
+                    type="file"
+                    accept=".pdf,application/pdf,image/jpeg,image/png,image/jpg,image/webp"
+                    class="hidden"
+                    @change="handleSinkarkesFileSelect"
+                  />
+                </label>
+
+                <div
+                  v-if="sinkarkesFile"
+                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-sky-50 dark:bg-sky-950/40 border border-sky-200 dark:border-sky-800 text-sky-700 dark:text-sky-300 text-[11px] font-semibold"
+                >
+                  <FileText class="w-3.5 h-3.5 shrink-0" />
+                  <span class="max-w-[260px] truncate">{{ sinkarkesFile.name }}</span>
+                  <button
+                    type="button"
+                    @click="clearSinkarkesSelection"
+                    aria-label="Batalkan dokumen SINKARKES"
+                    title="Batalkan dokumen"
+                    class="text-rose-500 hover:text-rose-700 cursor-pointer"
+                  >
+                    <X class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+
+                <div
+                  v-else-if="existingSinkarkesDoc || form.sinkarkes_url"
+                  class="inline-flex items-center gap-2 px-3 py-1.5 rounded-lg bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 text-[11px] font-semibold"
+                >
+                  <FileText class="w-3.5 h-3.5 shrink-0" />
+                  <a
+                    :href="existingSinkarkesDoc?.url || form.sinkarkes_url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="inline-flex items-center gap-1 hover:underline max-w-[260px] truncate"
+                  >
+                    <span class="truncate">{{ existingSinkarkesDoc?.original_name || 'Lihat Dokumen SINKARKES Tersimpan' }}</span>
+                    <ExternalLink class="w-3 h-3 shrink-0" />
+                  </a>
+                  <button
+                    type="button"
+                    @click="clearSinkarkesSelection"
+                    aria-label="Hapus dokumen SINKARKES"
+                    title="Hapus dokumen"
+                    class="text-rose-500 hover:text-rose-700 cursor-pointer"
+                  >
+                    <X class="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+              <p v-if="errors.sinkarkes_dokumen" class="text-[11px] text-rose-500">{{ errors.sinkarkes_dokumen }}</p>
             </div>
           </div>
         </div>
@@ -801,6 +911,23 @@ const submit = () => {
               <input v-model="form.ambulans" type="checkbox" class="rounded text-[#005851]" />
               <span class="font-medium">Ambulans</span>
             </label>
+          </div>
+
+          <div v-if="activePengendalian.jenis_vaksin" class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                Jenis Vaksin yang Diberikan (Opsional)
+              </label>
+              <SearchableSelect
+                v-model="form.jenis_vaksin"
+                :options="jenisVaksinDropdownOptions"
+                valueKey="value"
+                labelKey="label"
+                :searchKeys="['label']"
+                :allowCustom="true"
+                placeholder="Pilih atau cari jenis vaksin (cth: Yellow Fever, Meningitis)..."
+              />
+            </div>
           </div>
 
           <div v-if="activePengendalian.keterangan">

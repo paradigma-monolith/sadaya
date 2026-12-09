@@ -529,14 +529,18 @@ const submit = () => {
 
           <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
             <div>
-              <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1">1. No. KTP (NIK)</label>
+              <label class="block font-semibold text-slate-700 dark:text-slate-200 mb-1">
+                1. No. KTP (NIK) <span class="text-rose-500">*</span>
+              </label>
               <input
                 v-model="form.no_ktp"
                 type="text"
+                required
                 maxlength="32"
                 placeholder="16 digit NIK sesuai KTP"
                 class="w-full px-3 py-2 rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-slate-900 font-mono"
               />
+              <p v-if="errors.no_ktp" class="text-[11px] text-rose-500 mt-1">{{ errors.no_ktp }}</p>
             </div>
 
             <div>

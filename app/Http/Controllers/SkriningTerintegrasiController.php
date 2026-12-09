@@ -306,7 +306,7 @@ class SkriningTerintegrasiController extends Controller
             'wilker' => ['nullable', 'string', 'max:120'],
             'tempat' => ['required', 'string', 'max:255'],
             'tanggal_periksa' => ['required', 'date'],
-            'no_ktp' => ['nullable', 'string', 'max:32'],
+            'no_ktp' => ['required', 'string', 'max:32'],
             'nama_lengkap' => ['required', 'string', 'max:255'],
             'tanggal_lahir' => ['nullable', 'date'],
             'usia' => ['nullable', 'string', 'max:40'],

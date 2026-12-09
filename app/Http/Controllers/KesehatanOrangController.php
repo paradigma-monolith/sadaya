@@ -152,6 +152,7 @@ class KesehatanOrangController extends Controller
             'config' => $cfg,
             'riskFactorDefinitions' => KesehatanOrangRecord::FAKTOR_RESIKO_DEFINITIONS,
             'pemeriksaanFisikOptions' => KesehatanOrangRecord::PEMERIKSAAN_FISIK_OPTIONS,
+            'jenisVaksinOptions' => KesehatanOrangRecord::JENIS_VAKSIN_OPTIONS,
             'wilkerOptions' => $this->resolveWilkerOptions($cfg['default_wilker_scope'] ?? 'all'),
             'petugasOptions' => $this->dukService->getMedicalStaffOptions(),
             'filters' => [
@@ -175,6 +176,7 @@ class KesehatanOrangController extends Controller
         $attrs = $this->extractWritableAttributes($validated, $kategori);
         $attrs = $this->applyGpsFallback($attrs, $exifCoords);
         $attrs['foto_dokumentasi'] = $photos;
+        $attrs = array_merge($attrs, $this->resolveSinkarkesDokumenAttributes($request, null, $attrs));
 
         $record = KesehatanOrangRecord::create(array_merge($attrs, [
             'registration_no' => KesehatanOrangRecord::generateRegistrationNo($kategori),
@@ -209,6 +211,7 @@ class KesehatanOrangController extends Controller
         $attrs = $this->extractWritableAttributes($validated, $kategori);
         $attrs = $this->applyGpsFallback($attrs, $exifCoords);
         $attrs['foto_dokumentasi'] = $mergedPhotos;
+        $attrs = array_merge($attrs, $this->resolveSinkarkesDokumenAttributes($request, $item, $attrs));
 
         $item->update(array_merge($attrs, [
             'updated_by' => $request->user()?->id,
@@ -380,6 +383,8 @@ class KesehatanOrangController extends Controller
             'penumpang_rute' => ['nullable', 'string', 'max:120'],
             'maskapai' => ['nullable', 'string', 'max:120'],
             'sinkarkes_url' => ['nullable', 'string', 'max:500'],
+            'sinkarkes_dokumen' => ['nullable', 'file', 'mimes:pdf,jpeg,png,jpg,webp', 'max:10240'],
+            'remove_sinkarkes_dokumen' => ['nullable', 'boolean'],
             'td' => ['nullable', 'string', 'max:32'],
             'nadi' => ['nullable', 'string', 'max:32'],
             'rr' => ['nullable', 'string', 'max:32'],
@@ -395,6 +400,7 @@ class KesehatanOrangController extends Controller
             'edukasi' => ['nullable', 'boolean'],
             'vaksin_yf' => ['nullable', 'boolean'],
             'vaksin_mm' => ['nullable', 'boolean'],
+            'jenis_vaksin' => ['nullable', 'string', 'max:120'],
             'rujuk' => ['nullable', 'string', 'max:255'],
             'sks' => ['nullable', 'boolean'],
             'sklt' => ['nullable', 'boolean'],
@@ -478,6 +484,7 @@ class KesehatanOrangController extends Controller
             'edukasi' => ! empty($pengendalian['edukasi']) && (bool) ($validated['edukasi'] ?? false),
             'vaksin_yf' => ! empty($pengendalian['vaksin_yf']) && (bool) ($validated['vaksin_yf'] ?? false),
             'vaksin_mm' => ! empty($pengendalian['vaksin_mm']) && (bool) ($validated['vaksin_mm'] ?? false),
+            'jenis_vaksin' => ! empty($pengendalian['jenis_vaksin']) ? ($validated['jenis_vaksin'] ?? null) : null,
             'rujuk' => ! empty($pengendalian['rujuk']) ? ($validated['rujuk'] ?? null) : null,
             'sks' => ! empty($pengendalian['sks']) && (bool) ($validated['sks'] ?? false),
             'sklt' => ! empty($pengendalian['sklt']) && (bool) ($validated['sklt'] ?? false),
@@ -541,6 +548,55 @@ class KesehatanOrangController extends Controller
         }
 
         return $attrs;
+    }
+
+    /**
+     * Resolve uploaded or retained SINKARKES document attributes cleanly.
+     *
+     * @return array<string, mixed>
+     */
+    protected function resolveSinkarkesDokumenAttributes(
+        Request $request,
+        ?KesehatanOrangRecord $existing,
+        array $currentAttrs
+    ): array {
+        if ($request->hasFile('sinkarkes_dokumen')) {
+            $file = $request->file('sinkarkes_dokumen');
+            if ($file && $file->isValid()) {
+                $ext = strtolower($file->getClientOriginalExtension() ?: 'pdf');
+                $cleanName = 'sinkarkes_'.date('Ymd_His').'_'.Str::random(8).'.'.$ext;
+                $path = $file->storeAs('kesehatan_orang_sinkarkes', $cleanName, 'public');
+                $url = Storage::url($path);
+
+                return [
+                    'sinkarkes_dokumen' => [
+                        'path' => $path,
+                        'url' => $url,
+                        'original_name' => $file->getClientOriginalName(),
+                        'uploaded_at' => now()->toIso8601String(),
+                    ],
+                    'sinkarkes_url' => $url,
+                ];
+            }
+        }
+
+        if ($request->boolean('remove_sinkarkes_dokumen')) {
+            return [
+                'sinkarkes_dokumen' => null,
+                'sinkarkes_url' => null,
+            ];
+        }
+
+        if ($existing) {
+            return [
+                'sinkarkes_dokumen' => $existing->sinkarkes_dokumen,
+                'sinkarkes_url' => $currentAttrs['sinkarkes_url'] ?: $existing->sinkarkes_url,
+            ];
+        }
+
+        return [
+            'sinkarkes_dokumen' => null,
+        ];
     }
 
     protected function readPhotoExifGps(?string $realPath): ?array

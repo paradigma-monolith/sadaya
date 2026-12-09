@@ -37,6 +37,7 @@ const props = defineProps({
   config: { type: Object, required: true },
   riskFactorDefinitions: { type: Object, required: true },
   pemeriksaanFisikOptions: { type: Array, default: () => [] },
+  jenisVaksinOptions: { type: Array, default: () => [] },
   wilkerOptions: { type: Array, default: () => [] },
   petugasOptions: { type: Object, default: () => ({ dokter: [], perawat: [] }) },
   filters: { type: Object, default: () => ({}) },
@@ -158,6 +159,7 @@ const getActiveControlBadges = (item) => {
   if (item.ambulans) badges.push({ label: 'Ambulans', cls: 'bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950/40 dark:text-amber-300' });
   if (item.vaksin_yf) badges.push({ label: 'Vaksin YF', cls: 'bg-lime-50 text-lime-700 border-lime-200 dark:bg-lime-950/40 dark:text-lime-300' });
   if (item.vaksin_mm) badges.push({ label: 'Vaksin MM', cls: 'bg-teal-50 text-teal-700 border-teal-200 dark:bg-teal-950/40 dark:text-teal-300' });
+  if (item.jenis_vaksin) badges.push({ label: `Vaksin: ${item.jenis_vaksin}`, cls: 'bg-cyan-50 text-cyan-700 border-cyan-200 dark:bg-cyan-950/40 dark:text-cyan-300' });
   if (item.edukasi) badges.push({ label: 'Edukasi', cls: 'bg-slate-100 text-slate-700 border-slate-200 dark:bg-slate-800 dark:text-slate-300' });
   return badges;
 };
@@ -651,6 +653,7 @@ const headerIconComponent = computed(() => {
       :config="config"
       :riskFactorDefinitions="riskFactorDefinitions"
       :pemeriksaanFisikOptions="pemeriksaanFisikOptions"
+      :jenisVaksinOptions="jenisVaksinOptions"
       :wilkerOptions="wilkerOptions"
       :petugasOptions="petugasOptions"
       @close="showFormModal = false"
