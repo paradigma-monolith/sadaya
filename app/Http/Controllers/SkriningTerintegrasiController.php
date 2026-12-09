@@ -78,6 +78,7 @@ class SkriningTerintegrasiController extends Controller
             'formSchema' => SkriningTerintegrasi::formSchema(),
             'wilkerOptions' => $this->resolveWilkerOptions(),
             'dokterOptions' => $medicalStaff['dokter'] ?? [],
+            'publicFormPath' => '/skrining-terintegrasi',
         ]);
     }
 
@@ -168,6 +169,62 @@ class SkriningTerintegrasiController extends Controller
     }
 
     public function pdf(SkriningTerintegrasi $record)
+    {
+        return $this->streamRecordPdf($record);
+    }
+
+    // ==================== PUBLIC FORM & RECEIPT ENDPOINTS ====================
+
+    public function publicForm(Request $request): Response
+    {
+        $medicalStaff = $this->dukService->getMedicalStaffOptions();
+
+        return Inertia::render('KesehatanOrang/PublicSkriningForm', [
+            'formSchema' => SkriningTerintegrasi::formSchema(),
+            'wilkerOptions' => $this->resolveWilkerOptions(),
+            'dokterOptions' => $medicalStaff['dokter'] ?? [],
+            'initialWilker' => trim((string) $request->query('wilker', '')),
+            'submitUrl' => '/skrining-terintegrasi/submit',
+        ]);
+    }
+
+    public function publicStore(Request $request): RedirectResponse
+    {
+        $this->normalizeMultipartInputs($request);
+        $validated = $this->validatePayload($request);
+        [$uploadedPhotos, $exifCoords] = $this->processUploadedPhotos($request);
+
+        $attrs = $this->extractWritableAttributes($validated, $exifCoords);
+        $attrs['registration_no'] = SkriningTerintegrasi::generateRegistrationNo($validated['tanggal_periksa']);
+        $attrs['foto_dokumentasi'] = $uploadedPhotos;
+
+        $record = SkriningTerintegrasi::create($attrs);
+
+        return redirect()
+            ->route('skrining-terintegrasi.public.receipt', $record->registration_no)
+            ->with('success', "Data Skrining Terintegrasi {$record->registration_no} berhasil dikirim.");
+    }
+
+    public function publicReceipt(string $registrationNo): Response
+    {
+        $record = SkriningTerintegrasi::where('registration_no', $registrationNo)->firstOrFail();
+
+        return Inertia::render('KesehatanOrang/PublicSkriningReceipt', [
+            'record' => $record,
+            'formSchema' => SkriningTerintegrasi::formSchema(),
+            'public_form_url' => route('skrining-terintegrasi.public', absolute: false),
+            'pdf_url' => route('skrining-terintegrasi.public.pdf', $record->registration_no, absolute: false),
+        ]);
+    }
+
+    public function publicPdf(string $registrationNo)
+    {
+        $record = SkriningTerintegrasi::where('registration_no', $registrationNo)->firstOrFail();
+
+        return $this->streamRecordPdf($record);
+    }
+
+    protected function streamRecordPdf(SkriningTerintegrasi $record)
     {
         $photoImages = [];
         foreach ($record->foto_dokumentasi ?? [] as $photo) {

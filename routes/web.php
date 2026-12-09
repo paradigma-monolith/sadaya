@@ -82,6 +82,18 @@ Route::controller(\App\Http\Controllers\PelatukKomorbidController::class)->group
     Route::get('/komorbid/pdf/{registration_no}', 'publicPdf')->name('komorbid.public.pdf');
 });
 
+// --- Public Skrining Terintegrasi Routes ---
+Route::controller(\App\Http\Controllers\SkriningTerintegrasiController::class)->group(function () {
+    Route::get('/skrining-terintegrasi', 'publicForm')->name('skrining-terintegrasi.public');
+    Route::redirect('/public_skrining_terintegrasi', '/skrining-terintegrasi');
+    Route::redirect('/public_skrining', '/skrining-terintegrasi');
+    Route::post('/skrining-terintegrasi/submit', 'publicStore')
+        ->middleware('throttle:public-submit')
+        ->name('skrining-terintegrasi.public.submit');
+    Route::get('/skrining-terintegrasi/receipt/{registration_no}', 'publicReceipt')->name('skrining-terintegrasi.public.receipt');
+    Route::get('/skrining-terintegrasi/pdf/{registration_no}', 'publicPdf')->name('skrining-terintegrasi.public.pdf');
+});
+
 // --- Public Ship Health Quarantine Assessment Routes (TANGKAP - Native Sadaya) ---
 Route::prefix('ship-surveillance')->name('ship-surveillance.')->group(function () {
     Route::get('/portal', [ShipHealthSurveillanceController::class, 'publicPortal'])->name('portal');

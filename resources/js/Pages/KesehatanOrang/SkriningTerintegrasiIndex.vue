@@ -4,6 +4,7 @@ import { Head, router } from '@inertiajs/vue3';
 import HybridNavbar from '../../Components/HybridNavbar.vue';
 import BaseChart from '../../Components/BaseChart.vue';
 import PaginationBar from '../../Components/PaginationBar.vue';
+import SharePublicModal from '../TravelConsent/components/SharePublicModal.vue';
 import SkriningFormModal from './components/SkriningFormModal.vue';
 import SkriningDetailModal from './components/SkriningDetailModal.vue';
 import { useConfirm } from '../../composables/useConfirm';
@@ -16,8 +17,10 @@ import {
   ClipboardCheck,
   Download,
   Edit3,
+  ExternalLink,
   Eye,
   Filter,
+  Link2,
   Plus,
   Printer,
   RotateCcw,
@@ -33,6 +36,7 @@ const props = defineProps({
   formSchema: { type: Object, required: true },
   wilkerOptions: { type: Array, default: () => [] },
   dokterOptions: { type: Array, default: () => [] },
+  publicFormPath: { type: String, default: '/skrining-terintegrasi' },
 });
 
 const { confirm: confirmDialog } = useConfirm();
@@ -41,6 +45,7 @@ const showFormModal = ref(false);
 const editingRecord = ref(null);
 const showDetailModal = ref(false);
 const detailRecord = ref(null);
+const showShareModal = ref(false);
 const showCharts = ref(false);
 
 const filters = reactive({
@@ -94,6 +99,30 @@ const exportUrl = computed(() => {
   const qs = params.toString();
   return `/kesehatan-orang/skrining-terintegrasi/export${qs ? `?${qs}` : ''}`;
 });
+
+const publicShareUrl = computed(() => {
+  const basePath = filters.wilker
+    ? `${props.publicFormPath}?wilker=${encodeURIComponent(filters.wilker)}`
+    : props.publicFormPath;
+  return typeof window === 'undefined' ? basePath : `${window.location.origin}${basePath}`;
+});
+
+const shareMetaRows = computed(() => [
+  {
+    label: 'Form Tujuan',
+    value: 'Skrining Kesehatan Terintegrasi (Tanpa Login)',
+    valueClass: 'font-semibold text-teal-600 dark:text-teal-400',
+  },
+  ...(filters.wilker
+    ? [
+        {
+          label: 'Wilker Terpilih',
+          value: filters.wilker,
+          valueClass: 'font-semibold text-slate-800 dark:text-slate-200',
+        },
+      ]
+    : []),
+]);
 
 const openCreate = () => {
   editingRecord.value = null;
@@ -219,6 +248,25 @@ const monthChartOption = computed(() => {
         </div>
 
         <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            @click="showShareModal = true"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-emerald-300/40 bg-emerald-950/50 hover:bg-emerald-950/75 text-xs font-semibold text-emerald-100 transition cursor-pointer"
+          >
+            <Link2 class="w-3.5 h-3.5" />
+            <span>Link Publik</span>
+          </button>
+
+          <a
+            :href="publicFormPath"
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border border-white/15 bg-white/10 hover:bg-white/20 text-xs font-semibold text-white transition"
+          >
+            <ExternalLink class="w-3.5 h-3.5" />
+            <span>Buka Form Publik</span>
+          </a>
+
           <button
             type="button"
             @click="showCharts = !showCharts"
@@ -570,6 +618,16 @@ const monthChartOption = computed(() => {
       :record="detailRecord"
       :formSchema="formSchema"
       @close="showDetailModal = false"
+    />
+
+    <SharePublicModal
+      :show="showShareModal"
+      title="Link Pengisian Publik Skrining Terintegrasi"
+      subtitle="Bagikan tautan ini ke petugas Wilker atau peserta pemeriksaan untuk mengisi Formulir Pemeriksaan Kesehatan Terintegrasi tanpa login."
+      :url="publicShareUrl"
+      :meta-rows="shareMetaRows"
+      accent="teal"
+      @close="showShareModal = false"
     />
   </HybridNavbar>
 </template>

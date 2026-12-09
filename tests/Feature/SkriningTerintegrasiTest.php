@@ -205,4 +205,53 @@ class SkriningTerintegrasiTest extends TestCase
 
         $this->assertSoftDeleted('skrining_terintegrasis', ['id' => $record->id]);
     }
+
+    public function test_public_skrining_terintegrasi_submission_receipt_and_pdf_work_without_login(): void
+    {
+        $this->get('/public_skrining')->assertRedirect('/skrining-terintegrasi');
+        $this->get('/public_skrining_terintegrasi')->assertRedirect('/skrining-terintegrasi');
+
+        $this->get('/skrining-terintegrasi?wilker=Wilayah%20Kerja%20Cirebon')
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('KesehatanOrang/PublicSkriningForm')
+                ->where('initialWilker', 'Wilayah Kerja Cirebon')
+                ->where('submitUrl', '/skrining-terintegrasi/submit')
+                ->has('formSchema.skrining_tb', 7)
+            );
+
+        $response = $this->post('/skrining-terintegrasi/submit', [
+            'wilker' => 'Wilayah Kerja Cirebon',
+            'tempat' => 'Pelabuhan Cirebon',
+            'tanggal_periksa' => '2026-12-09',
+            'no_ktp' => '3209010101850002',
+            'nama_lengkap' => 'SITI AMINAH',
+            'tanggal_lahir' => '1985-05-01',
+            'jenis_kelamin' => 'Perempuan',
+            'pekerjaan' => 'Penjamah Makanan Katering',
+            'is_penjamah_makanan' => true,
+            'skrining_tb' => json_encode([
+                'q1' => ['jawaban' => 'Tidak', 'ket' => ''],
+            ]),
+        ]);
+
+        $record = SkriningTerintegrasi::where('no_ktp', '3209010101850002')->first();
+        $this->assertNotNull($record);
+        $this->assertStringStartsWith('KO-SKR-20261209-', $record->registration_no);
+        $this->assertNull($record->kesimpulan);
+        $this->assertTrue($record->is_penjamah_makanan);
+
+        $response->assertRedirect('/skrining-terintegrasi/receipt/'.$record->registration_no);
+
+        $this->get('/skrining-terintegrasi/receipt/'.$record->registration_no)
+            ->assertStatus(200)
+            ->assertInertia(fn (Assert $page) => $page
+                ->component('KesehatanOrang/PublicSkriningReceipt')
+                ->where('record.registration_no', $record->registration_no)
+            );
+
+        $this->get('/skrining-terintegrasi/pdf/'.$record->registration_no)
+            ->assertStatus(200)
+            ->assertHeader('content-type', 'application/pdf');
+    }
 }
