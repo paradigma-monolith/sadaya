@@ -199,14 +199,22 @@ const updateFollowUpStatus = (fuItem, newStatus) => {
   );
 };
 
+const areaChartHeight = computed(() => {
+  const count = (props.berhias?.area_summary || []).length;
+  return `${Math.max(220, count * 36 + 56)}px`;
+});
+
 const areaChartOption = computed(() => {
   const items = props.berhias?.area_summary || [];
   const labels = items.map((i) => i.gedung_area);
   const values = items.map((i) => Number(i.avg_nilai || 0));
 
   return {
-    tooltip: { trigger: 'axis' },
-    grid: { left: 16, right: 20, top: 24, bottom: 28, containLabel: true },
+    tooltip: {
+      trigger: 'axis',
+      axisPointer: { type: 'shadow' },
+    },
+    grid: { left: 12, right: 48, top: 12, bottom: 20, containLabel: true },
     xAxis: {
       type: 'value',
       min: 0,
@@ -215,8 +223,9 @@ const areaChartOption = computed(() => {
     },
     yAxis: {
       type: 'category',
+      inverse: true,
       data: labels,
-      axisLabel: { width: 170, overflow: 'truncate' },
+      axisLabel: { width: 210, overflow: 'truncate', fontSize: 11 },
     },
     series: [
       {
@@ -453,9 +462,7 @@ const areaChartOption = computed(() => {
         <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-2">
           Capaian Rata-rata Nilai BERHIAS per Gedung / Area
         </h2>
-        <div class="h-56">
-          <BaseChart :option="areaChartOption" />
-        </div>
+        <BaseChart :option="areaChartOption" :height="areaChartHeight" />
       </div>
 
       <!-- ==================== TABS ==================== -->
