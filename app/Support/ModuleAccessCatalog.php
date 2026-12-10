@@ -357,10 +357,10 @@ class ModuleAccessCatalog
             'Tim Kerja Dukungan Manajemen' => [
                 'label' => 'Tim Kerja Dukungan Manajemen',
                 'tim_kerja' => 'Tim Kerja Dukungan Manajemen',
-                'description' => 'Akses modul Dashboard, BERHIAS, SKM, IPAK, Jejak Audit Sistem, dan Pusat Import Database.',
+                'description' => 'Akses modul Dashboard, Jejak Audit Sistem, dan Pusat Import Database.',
                 'is_system' => true,
-                'modules_view' => ['dashboard', 'berhias', 'skm', 'ipak', 'audit-logs', 'database-import'],
-                'modules_manage' => ['dashboard', 'berhias', 'skm', 'ipak', 'audit-logs', 'database-import'],
+                'modules_view' => ['dashboard', 'audit-logs', 'database-import'],
+                'modules_manage' => ['dashboard', 'audit-logs', 'database-import'],
                 'legacy_permissions' => ['export data', 'view audit logs', 'send chat'],
             ],
             'Staff' => [
@@ -526,20 +526,61 @@ class ModuleAccessCatalog
     }
 
     /**
-     * Sync employees from DUK 2026 JSON roster into users & assign Tim Kerja roles.
+     * List of authoritative NIPs from DUK Desember 2026.
      *
-     * @return array{total: int, created: int, updated: int, roles_assigned: int}
+     * @return list<string>
      */
-    public static function syncFromDukJson(?string $customPath = null, bool $overwriteExistingRoles = false): array
+    public static function dukNips(?string $customPath = null): array
     {
         $path = $customPath ?: database_path('seeders/data/duk_pegawai_2026.json');
         if (!is_file($path)) {
-            return ['total' => 0, 'created' => 0, 'updated' => 0, 'roles_assigned' => 0];
+            return [];
         }
 
         $rows = json_decode((string) file_get_contents($path), true);
         if (!is_array($rows)) {
-            return ['total' => 0, 'created' => 0, 'updated' => 0, 'roles_assigned' => 0];
+            return [];
+        }
+
+        $nips = [];
+        foreach ($rows as $row) {
+            $nip = preg_replace('/\D+/', '', (string) ($row['nip'] ?? ''));
+            if ($nip !== '') {
+                $nips[] = $nip;
+            }
+        }
+
+        return array_values(array_unique($nips));
+    }
+
+    public static function isDukRegistered(?string $identifier): bool
+    {
+        $clean = preg_replace('/\D+/', '', trim((string) $identifier));
+        if ($clean === '') {
+            return false;
+        }
+
+        return in_array($clean, self::dukNips(), true);
+    }
+
+    /**
+     * Sync employees from DUK 2026 JSON roster into users & assign Tim Kerja roles.
+     *
+     * @return array{total: int, created: int, updated: int, roles_assigned: int, pruned: int}
+     */
+    public static function syncFromDukJson(
+        ?string $customPath = null,
+        bool $overwriteExistingRoles = false,
+        bool $pruneNonDuk = true
+    ): array {
+        $path = $customPath ?: database_path('seeders/data/duk_pegawai_2026.json');
+        if (!is_file($path)) {
+            return ['total' => 0, 'created' => 0, 'updated' => 0, 'roles_assigned' => 0, 'pruned' => 0];
+        }
+
+        $rows = json_decode((string) file_get_contents($path), true);
+        if (!is_array($rows)) {
+            return ['total' => 0, 'created' => 0, 'updated' => 0, 'roles_assigned' => 0, 'pruned' => 0];
         }
 
         self::syncRolesAndPermissions(false);
@@ -548,6 +589,7 @@ class ModuleAccessCatalog
         $created = 0;
         $updated = 0;
         $rolesAssigned = 0;
+        $syncedUserIds = [];
 
         foreach ($rows as $row) {
             $nip = preg_replace('/\D+/', '', (string) ($row['nip'] ?? ''));
@@ -601,6 +643,7 @@ class ModuleAccessCatalog
             }
 
             $user->save();
+            $syncedUserIds[] = $user->id;
             $isNew ? $created++ : $updated++;
 
             // Designated Super Admin always retains Super Admin role
@@ -627,7 +670,19 @@ class ModuleAccessCatalog
             }
         }
 
-        self::ensureDesignatedSuperAdmins();
+        $fazhry = self::ensureDesignatedSuperAdmins();
+        $syncedUserIds[] = $fazhry->id;
+        $syncedUserIds = array_values(array_unique($syncedUserIds));
+
+        $pruned = 0;
+        if ($pruneNonDuk && !empty($syncedUserIds)) {
+            $nonDukUsers = User::whereNotIn('id', $syncedUserIds)->get();
+            foreach ($nonDukUsers as $oldUser) {
+                $oldUser->delete();
+                $pruned++;
+            }
+        }
+
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
         return [
@@ -635,6 +690,7 @@ class ModuleAccessCatalog
             'created' => $created,
             'updated' => $updated,
             'roles_assigned' => $rolesAssigned,
+            'pruned' => $pruned,
         ];
     }
 

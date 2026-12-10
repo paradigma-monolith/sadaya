@@ -9,7 +9,8 @@ const props = defineProps({
 const emit = defineEmits(['close']);
 
 const form = useForm({
-  overwrite_existing_roles: false,
+  overwrite_existing_roles: true,
+  prune_non_duk: true,
   duk_file: null,
 });
 
@@ -76,7 +77,17 @@ const submit = () => {
             <div>
               <div class="font-bold text-slate-800 dark:text-slate-100">Timpa role existing menjadi role Tim Kerja DUK</div>
               <p class="text-[11px] text-slate-500 dark:text-slate-400">
-                Jika dicentang, seluruh akun non-Super Admin akan diselaraskan ke role Tim Kerja sesuai kolom Tim Kerja pada DUK.
+                Selaraskan seluruh akun non-Super Admin ke role Tim Kerja sesuai kolom Tim Kerja pada DUK.
+              </p>
+            </div>
+          </label>
+
+          <label class="flex items-start gap-2.5 p-3 rounded-lg bg-rose-50/60 dark:bg-rose-950/20 border border-rose-200 dark:border-rose-900/50 text-xs cursor-pointer">
+            <input v-model="form.prune_non_duk" type="checkbox" class="mt-0.5 rounded border-slate-300 text-rose-600 focus:ring-rose-500" />
+            <div>
+              <div class="font-bold text-slate-800 dark:text-slate-100">Hanya simpan user yang masuk DUK (hapus akun non-DUK)</div>
+              <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                Hapus akun lama/pensiun/generik di luar daftar DUK agar daftar pengguna hanya berisi 96 pegawai aktif DUK.
               </p>
             </div>
           </label>

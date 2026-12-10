@@ -1126,8 +1126,13 @@ class SimplyDataMigrationService
         $staffRole = Role::firstOrCreate(['name' => 'Staff', 'guard_name' => 'web']);
         $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
 
+        $dukNips = \App\Support\ModuleAccessCatalog::dukNips();
+
         foreach ($records as $item) {
-            $username = $item['username'] ?? '';
+            $username = trim((string) ($item['username'] ?? ''));
+            if (!empty($dukNips) && !\App\Support\ModuleAccessCatalog::isDukRegistered($username)) {
+                continue;
+            }
             $email = $item['email'] ?? '';
             $simplyId = $item['simply_user_id'] ?? null;
 
@@ -1146,7 +1151,7 @@ class SimplyDataMigrationService
             $user->email = $email ?: ($user->email ?: ($username ? "{$username}@bkkbandung.net" : null));
             $user->simply_user_id = $simplyId ?: $user->simply_user_id;
             $user->phone = $item['phone'] ?? $user->phone;
-            $user->status_pegawai_aktif = $item['status_pegawai_aktif'] ?? 'Aktif';
+            $user->status_pegawai_aktif = $item['status_pegawai_aktif'] ?? ($user->status_pegawai_aktif ?: 'Aktif');
             if (!empty($item['password'])) {
                 $user->password = $item['password'];
             }
@@ -1157,11 +1162,13 @@ class SimplyDataMigrationService
             if ($roleId === 21313) {
                 $role = $adminRole;
             }
-            if (in_array(strtolower($username), ['admin', 'superadmin', 'hadianzm'])) {
+            if (\App\Support\ModuleAccessCatalog::isProtectedSuperAdminIdentifier($username)) {
                 $role = $superAdminRole;
             }
 
-            $user->syncRoles([$role]);
+            if ($role->name === 'Super Admin' || $user->roles()->count() === 0) {
+                $user->syncRoles([$role]);
+            }
         }
     }
 

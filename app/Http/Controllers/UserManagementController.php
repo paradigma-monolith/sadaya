@@ -447,10 +447,14 @@ class UserManagementController extends Controller
     {
         $validated = $request->validate([
             'overwrite_existing_roles' => ['nullable', 'boolean'],
+            'prune_non_duk' => ['nullable', 'boolean'],
             'duk_file' => ['nullable', 'file', 'mimes:xlsx,xls', 'max:10240'],
         ]);
 
         $overwrite = (bool) ($validated['overwrite_existing_roles'] ?? false);
+        $pruneNonDuk = array_key_exists('prune_non_duk', $validated)
+            ? (bool) $validated['prune_non_duk']
+            : true;
 
         if ($request->hasFile('duk_file')) {
             $uploaded = $request->file('duk_file');
@@ -487,17 +491,17 @@ class UserManagementController extends Controller
             $tempJson = storage_path('app/duk_sync_' . uniqid() . '.json');
             file_put_contents($tempJson, json_encode($parsed, JSON_UNESCAPED_UNICODE));
             try {
-                $stats = ModuleAccessCatalog::syncFromDukJson($tempJson, $overwrite);
+                $stats = ModuleAccessCatalog::syncFromDukJson($tempJson, $overwrite, $pruneNonDuk);
             } finally {
                 @unlink($tempJson);
             }
         } else {
-            $stats = ModuleAccessCatalog::syncFromDukJson(null, $overwrite);
+            $stats = ModuleAccessCatalog::syncFromDukJson(null, $overwrite, $pruneNonDuk);
         }
 
         return back()->with(
             'success',
-            "Sinkronisasi DUK selesai: {$stats['total']} pegawai diproses ({$stats['created']} baru, {$stats['updated']} diperbarui, {$stats['roles_assigned']} role Tim Kerja disinkronkan)."
+            "Sinkronisasi DUK selesai: {$stats['total']} pegawai diproses ({$stats['created']} baru, {$stats['updated']} diperbarui, {$stats['roles_assigned']} role Tim Kerja diset, {$stats['pruned']} akun non-DUK dihapus)."
         );
     }
 

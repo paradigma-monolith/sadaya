@@ -61,10 +61,16 @@ class UserManagementTest extends TestCase
     {
         $response = $this->actingAs($this->superAdmin)->post('/manajemen-user/sync-duk', [
             'overwrite_existing_roles' => true,
+            'prune_non_duk' => true,
         ]);
 
         $response->assertRedirect();
         $response->assertSessionHas('success');
+
+        // Only the 96 DUK employees remain in database (non-DUK demo/legacy users removed)
+        $this->assertSame(96, User::count());
+        $this->assertDatabaseMissing('users', ['email' => 'staff@hybrid.local']);
+        $this->assertDatabaseMissing('users', ['email' => 'admin@hybrid.local']);
 
         $this->assertDatabaseHas('users', [
             'nip' => '199404082022031001',
@@ -77,14 +83,38 @@ class UserManagementTest extends TestCase
         $this->assertNotNull($kepala);
         $this->assertTrue($kepala->hasRole('Kepala BKK Bandung'));
 
-        // Tim Kerja Kesehatan Orang (dr. Amriyah)
-        $amriyah = User::where('nip', '197605202005012003')->first();
-        $this->assertNotNull($amriyah);
+        // Tim Kerja Surveilans & Penindakan -> SURVEILANS & PENINDAKAN (sinkarkes, sinkarkes-daily)
+        $rifi = User::where('nip', '198509082010121002')->firstOrFail();
+        $this->assertTrue($rifi->hasRole('Tim Kerja Surveilans dan Penindakan Pelanggaran Kekarantinaan Kesehatan'));
+        $this->assertSame(['dashboard', 'sinkarkes', 'sinkarkes-daily'], $rifi->getAllowedModules());
+
+        // Tim Kerja Alat Angkut & Barang -> ALAT ANGKUT & BARANG (travel-consent, ship-surveillance, barang)
+        $yani = User::where('nip', '197107301993032001')->firstOrFail();
+        $this->assertTrue($yani->hasRole('Tim Kerja Pengawasan Faktor Risiko Kesehatan Alat Angkut dan Barang'));
+        $this->assertSame(['dashboard', 'travel-consent', 'ship-surveillance', 'barang'], $yani->getAllowedModules());
+
+        // Tim Kerja Kesehatan Lingkungan -> KESEHATAN LINGKUNGAN (sanitasi-lingkungan, sivera)
+        $boyke = User::where('nip', '196610121988031005')->firstOrFail();
+        $this->assertTrue($boyke->hasRole('Tim Kerja Pengawasan Faktor Risiko Kesehatan Lingkungan'));
+        $this->assertSame(['dashboard', 'sanitasi-lingkungan', 'sivera'], $boyke->getAllowedModules());
+
+        // Tim Kerja Kesehatan Orang -> KESEHATAN ORANG (pelatuk, skrining-terintegrasi, stok-vaksin)
+        $amriyah = User::where('nip', '197605202005012003')->firstOrFail();
         $this->assertTrue($amriyah->hasRole('Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang'));
+        $this->assertSame(['dashboard', 'pelatuk', 'skrining-terintegrasi', 'stok-vaksin'], $amriyah->getAllowedModules());
+
+        // Tim Kerja Layanan Publik & ZI -> LAYANAN PUBLIK & ZI (berhias, skm, ipak)
+        $fitri = User::where('nip', '197111191998032001')->firstOrFail();
+        $this->assertTrue($fitri->hasRole('Tim Kerja Layanan Publik dan Zona Integritas'));
+        $this->assertSame(['dashboard', 'berhias', 'skm', 'ipak'], $fitri->getAllowedModules());
 
         // Mohamad Dahlan Fazhry remains Super Admin after overwrite sync
         $this->superAdmin->refresh();
         $this->assertTrue($this->superAdmin->hasRole('Super Admin'));
+        $this->assertSame(
+            count(ModuleAccessCatalog::moduleKeys()),
+            count($this->superAdmin->getAllowedModules())
+        );
     }
 
     public function test_tim_kerja_role_enforces_per_module_access_and_blocks_other_modules(): void

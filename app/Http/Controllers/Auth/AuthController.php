@@ -51,9 +51,17 @@ class AuthController extends Controller
             return $this->completeLogin($user, $request, $remember);
         }
 
-        // 2. Fallback: Authenticate directly against Simply database
+        // 2. Fallback: Authenticate directly against Simply database (restricted to DUK active employees)
         $simplyUser = SimplyDataMigrationService::findAndVerifySimplyUser($loginInput, $password);
         if ($simplyUser) {
+            $simplyUsername = trim((string) ($simplyUser['username'] ?? ''));
+            if (!\App\Support\ModuleAccessCatalog::isDukRegistered($simplyUsername)) {
+                return back()->withErrors([
+                    'login' => 'Akun Anda tidak tercantum pada DUK aktif BKK Kelas I Bandung. Hubungi Super Admin.',
+                    'email' => 'Akun Anda tidak tercantum pada DUK aktif BKK Kelas I Bandung. Hubungi Super Admin.',
+                ])->onlyInput('login', 'email');
+            }
+
             $syncedUser = SimplyDataMigrationService::syncUserFromSimplyData($simplyUser);
 
             return $this->completeLogin($syncedUser, $request, $remember);
