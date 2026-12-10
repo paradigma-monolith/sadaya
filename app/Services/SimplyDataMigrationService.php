@@ -1328,8 +1328,11 @@ class SimplyDataMigrationService
         $user->email = $email ?: ($user->email ?: ($username ? "{$username}@bkkbandung.net" : null));
         $user->simply_user_id = $simplyId ?: $user->simply_user_id;
         $user->phone = $simplyUser['no_telp'] ?? $user->phone;
-        $user->status_pegawai_aktif = $simplyUser['status_pegawai_aktif'] ?? 'Aktif';
+        $user->status_pegawai_aktif = $simplyUser['status_pegawai_aktif'] ?? ($user->status_pegawai_aktif ?: 'Aktif');
         $user->password = $simplyUser['password'];
+        if (\Illuminate\Support\Facades\Schema::hasColumn('users', 'nip') && !$user->nip && preg_match('/^\d{8,20}$/', $username)) {
+            $user->nip = $username;
+        }
         $user->save();
 
         $adminRole = Role::firstOrCreate(['name' => 'Admin', 'guard_name' => 'web']);
@@ -1341,11 +1344,14 @@ class SimplyDataMigrationService
         if ($roleId === 21313) {
             $role = $adminRole;
         }
-        if (in_array(strtolower($username), ['admin', 'superadmin', 'hadianzm'])) {
+        if (\App\Support\ModuleAccessCatalog::isProtectedSuperAdminIdentifier($username)) {
             $role = $superAdminRole;
         }
 
-        $user->syncRoles([$role]);
+        // Preserve any Tim Kerja / custom role already configured in Sadaya; enforce designated Super Admins
+        if ($role->name === 'Super Admin' || $user->roles()->count() === 0) {
+            $user->syncRoles([$role]);
+        }
 
         return $user;
     }

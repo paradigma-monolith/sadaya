@@ -24,6 +24,7 @@ use App\Http\Controllers\SurveyIpakController;
 use App\Http\Controllers\SurveyKepuasanMasyarakatController;
 use App\Http\Controllers\TravelConsentController;
 use App\Http\Controllers\TravelConsentHubController;
+use App\Http\Controllers\UserManagementController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -183,13 +184,32 @@ Route::middleware('auth')->group(function () {
     Route::put('/profile/password', [ProfileController::class, 'updatePassword'])->name('profile.password');
     Route::post('/profile/avatar', [ProfileController::class, 'updateAvatar'])->name('profile.avatar');
 
-    // System Activity & Audit Trail (Restricted to Admin / Super Admin)
+    // Manajemen User & Role Akses per Modul berdasarkan Tim Kerja
+    Route::prefix('manajemen-user')
+        ->middleware('module:user-management')
+        ->name('manajemen-user.')
+        ->controller(UserManagementController::class)
+        ->group(function () {
+            Route::get('/', 'index')->name('index');
+            Route::get('/export', 'export')->name('export');
+            Route::post('/users', 'store')->name('users.store');
+            Route::put('/users/{user}', 'update')->whereNumber('user')->name('users.update');
+            Route::patch('/users/{user}/toggle-status', 'toggleStatus')->whereNumber('user')->name('users.toggle-status');
+            Route::delete('/users/{user}', 'destroy')->whereNumber('user')->name('users.destroy');
+            Route::post('/roles', 'storeRole')->name('roles.store');
+            Route::put('/roles/{role}', 'updateRolePermissions')->whereNumber('role')->name('roles.update');
+            Route::post('/roles/{role}/reset-defaults', 'resetRoleDefaults')->whereNumber('role')->name('roles.reset');
+            Route::delete('/roles/{role}', 'destroyRole')->whereNumber('role')->name('roles.destroy');
+            Route::post('/sync-duk', 'syncDuk')->name('sync-duk');
+        });
+
+    // System Activity & Audit Trail
     Route::get('/audit-logs', [ActivityLogController::class, 'index'])
-        ->middleware('role:Super Admin|Admin')
+        ->middleware('module:audit-logs')
         ->name('audit.index');
 
     // Unified Travel Consent Multi-Tab Hub
-    Route::prefix('travel-consent')->name('travel-consent.')->group(function () {
+    Route::prefix('travel-consent')->middleware('module:travel-consent')->name('travel-consent.')->group(function () {
         Route::get('/', [TravelConsentHubController::class, 'index'])->name('index');
         Route::redirect('/portal', '/travel-consent')->name('portal');
         Route::get('/aircraft', [TravelConsentHubController::class, 'aircraftTab'])->name('aircraft');
@@ -200,7 +220,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // Aircraft Sanitation Inspection Management
-    Route::prefix('aircraft-inspections')->name('aircraft-inspections.')->group(function () {
+    Route::prefix('aircraft-inspections')->middleware('module:travel-consent')->name('aircraft-inspections.')->group(function () {
         Route::get('/', [AircraftInspectionController::class, 'index'])->name('index');
         Route::redirect('/dashboard', '/dashboard');
         Route::put('/{id}/status', [AircraftInspectionController::class, 'updateStatus'])->name('updateStatus');
@@ -211,7 +231,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // Flight Medical Kit Inspection Management (Alkes & Obat P3K / Emergensi)
-    Route::prefix('flight-medical-inspections')->name('flight-medical-inspections.')->group(function () {
+    Route::prefix('flight-medical-inspections')->middleware('module:travel-consent')->name('flight-medical-inspections.')->group(function () {
         Route::get('/alat', [FlightMedicalInspectionController::class, 'indexAlat'])->name('alat.index');
         Route::get('/obat', [FlightMedicalInspectionController::class, 'indexObat'])->name('obat.index');
         Route::put('/{id}/status', [FlightMedicalInspectionController::class, 'updateStatus'])->name('updateStatus');
@@ -220,7 +240,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // Ship Sanitation Inspection Management (Karantina Kesehatan Laut - SSCC / SSCEC)
-    Route::prefix('ship-inspections')->name('ship-inspections.')->group(function () {
+    Route::prefix('ship-inspections')->middleware('module:ship-surveillance')->name('ship-inspections.')->group(function () {
         Route::get('/', [ShipInspectionController::class, 'index'])->name('index');
         Route::put('/{id}/status', [ShipInspectionController::class, 'updateStatus'])->name('updateStatus');
         Route::delete('/{id}', [ShipInspectionController::class, 'destroy'])->name('destroy');
@@ -230,10 +250,12 @@ Route::middleware('auth')->group(function () {
     });
 
     // Pengawasan Barang (TANGKAP -> BARANG: Izin Angkut Jenazah / Abu / Kerangka)
-    Route::get('/barang', [JenazahInspectionController::class, 'index'])->name('barang.index');
+    Route::get('/barang', [JenazahInspectionController::class, 'index'])
+        ->middleware('module:barang')
+        ->name('barang.index');
 
     // Izin Angkut Jenazah / Abu Jenazah / Kerangka Jenazah Management
-    Route::prefix('jenazah-inspections')->name('jenazah-inspections.')->group(function () {
+    Route::prefix('jenazah-inspections')->middleware('module:barang')->name('jenazah-inspections.')->group(function () {
         Route::get('/', [JenazahInspectionController::class, 'index'])->name('index');
         Route::put('/{id}/status', [JenazahInspectionController::class, 'updateStatus'])->name('updateStatus');
         Route::delete('/{id}', [JenazahInspectionController::class, 'destroy'])->name('destroy');
@@ -242,7 +264,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // Pengawasan Kekarantinaan Kedatangan Kapal (Maritime Declaration of Health / MDH)
-    Route::prefix('ship-surveillance')->name('ship-surveillance.')->group(function () {
+    Route::prefix('ship-surveillance')->middleware('module:ship-surveillance')->name('ship-surveillance.')->group(function () {
         Route::get('/', [ShipHealthSurveillanceController::class, 'index'])->name('index');
         Route::get('/export/csv', [ShipHealthSurveillanceController::class, 'export'])->name('export');
         Route::post('/import/test-connection', [ShipHealthSurveillanceController::class, 'testImportConnection'])->name('import.test');
@@ -275,7 +297,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // SINKARKES - Laporan Karantina Kesehatan Terpadu BKK Kelas I Bandung
-    Route::prefix('sinkarkes')->name('sinkarkes.')->group(function () {
+    Route::prefix('sinkarkes')->middleware('module:sinkarkes')->name('sinkarkes.')->group(function () {
         Route::get('/dashboard', [SinkarkesController::class, 'dashboard'])->name('dashboard');
         Route::get('/', [SinkarkesController::class, 'index'])->name('index');
         Route::post('/', [SinkarkesController::class, 'store'])->name('store');
@@ -284,7 +306,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // SINKARKES Harian - Rekap Data Harian Kapal & Pesawat (akumulasi ke SINKARKES)
-    Route::prefix('sinkarkes-daily')->name('sinkarkes-daily.')->group(function () {
+    Route::prefix('sinkarkes-daily')->middleware('module:sinkarkes-daily')->name('sinkarkes-daily.')->group(function () {
         Route::get('/', [SinkarkesDailyController::class, 'index'])->name('index');
         Route::post('/', [SinkarkesDailyController::class, 'store'])->name('store');
         Route::delete('/{id}', [SinkarkesDailyController::class, 'destroy'])->whereNumber('id')->name('destroy');
@@ -294,7 +316,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // Sanitasi Lingkungan (Pengawasan TPP, SAB, HSBU)
-    Route::prefix('sanitasi-lingkungan')->name('sanitasi.')->group(function () {
+    Route::prefix('sanitasi-lingkungan')->middleware('module:sanitasi-lingkungan')->name('sanitasi.')->group(function () {
         Route::get('/', [PrlController::class, 'sanitasiIndex'])->name('index');
         Route::get('/tpp', [PrlController::class, 'tppTab'])->name('tpp');
         Route::get('/sab', [PrlController::class, 'sabTab'])->name('sab');
@@ -315,7 +337,7 @@ Route::middleware('auth')->group(function () {
     });
 
     // Surveilans Vektor dan Reservoar (SIVERA)
-    Route::prefix('sivera')->name('sivera.')->group(function () {
+    Route::prefix('sivera')->middleware('module:sivera')->name('sivera.')->group(function () {
         Route::get('/', [SiveraController::class, 'index'])->name('index');
         Route::get('/dashboard', [SiveraController::class, 'index'])->name('dashboard');
         Route::get('/vektor/{vektor}', [SiveraController::class, 'index'])->name('vektor');
@@ -330,11 +352,16 @@ Route::middleware('auth')->group(function () {
     });
 
     // Tim Kerja Pengawasan Faktor Risiko Kesehatan Orang
-    Route::inertia('/kesehatan-orang/stok-vaksin', 'KesehatanOrang/StokVaksin')->name('kesehatan-orang.stok-vaksin');
-    Route::get('/kesehatan-orang/pelatuk', [\App\Http\Controllers\KesehatanOrangController::class, 'pelatuk'])->name('kesehatan-orang.pelatuk');
+    Route::inertia('/kesehatan-orang/stok-vaksin', 'KesehatanOrang/StokVaksin')
+        ->middleware('module:stok-vaksin')
+        ->name('kesehatan-orang.stok-vaksin');
+    Route::get('/kesehatan-orang/pelatuk', [\App\Http\Controllers\KesehatanOrangController::class, 'pelatuk'])
+        ->middleware('module:pelatuk')
+        ->name('kesehatan-orang.pelatuk');
     Route::get('/kesehatan-orang/icd10-search', [\App\Http\Controllers\KesehatanOrangController::class, 'searchIcd10'])->name('kesehatan-orang.icd10-search');
 
     Route::prefix('/kesehatan-orang/form-rujukan')
+        ->middleware('module:pelatuk')
         ->name('kesehatan-orang.form-rujukan.')
         ->controller(\App\Http\Controllers\PelatukRujukanController::class)
         ->group(function () {
@@ -347,6 +374,7 @@ Route::middleware('auth')->group(function () {
         });
 
     Route::prefix('/kesehatan-orang/komorbid')
+        ->middleware('module:pelatuk')
         ->name('kesehatan-orang.komorbid.')
         ->controller(\App\Http\Controllers\PelatukKomorbidController::class)
         ->group(function () {
@@ -363,6 +391,7 @@ Route::middleware('auth')->group(function () {
         });
 
     Route::prefix('/kesehatan-orang/skrining-terintegrasi')
+        ->middleware('module:skrining-terintegrasi')
         ->name('kesehatan-orang.skrining-terintegrasi.')
         ->controller(\App\Http\Controllers\SkriningTerintegrasiController::class)
         ->group(function () {
@@ -377,6 +406,7 @@ Route::middleware('auth')->group(function () {
     foreach (\App\Models\KesehatanOrangRecord::CATEGORY_CONFIGS as $kategoriKey => $kategoriCfg) {
         $slug = $kategoriCfg['slug'];
         Route::prefix("/kesehatan-orang/{$slug}")
+            ->middleware('module:pelatuk')
             ->name("kesehatan-orang.{$slug}")
             ->controller(\App\Http\Controllers\KesehatanOrangController::class)
             ->group(function () use ($kategoriKey) {
@@ -390,17 +420,17 @@ Route::middleware('auth')->group(function () {
     }
 
     // Tim Kerja Layanan Publik & Zona Integritas — SKM & IPAK (SUKMA)
-    Route::prefix('layanan-publik/skm')->name('layanan-publik.skm.')->group(function () {
+    Route::prefix('layanan-publik/skm')->middleware('module:skm')->name('layanan-publik.skm.')->group(function () {
         Route::get('/', [SurveyKepuasanMasyarakatController::class, 'index'])->name('index');
         Route::get('/export', [SurveyKepuasanMasyarakatController::class, 'export'])->name('export');
     });
 
-    Route::prefix('layanan-publik/ipak')->name('layanan-publik.ipak.')->group(function () {
+    Route::prefix('layanan-publik/ipak')->middleware('module:ipak')->name('layanan-publik.ipak.')->group(function () {
         Route::get('/', [SurveyIpakController::class, 'index'])->name('index');
         Route::get('/export', [SurveyIpakController::class, 'export'])->name('export');
     });
 
-    Route::prefix('layanan-publik/berhias')->name('layanan-publik.berhias.')->group(function () {
+    Route::prefix('layanan-publik/berhias')->middleware('module:berhias')->name('layanan-publik.berhias.')->group(function () {
         Route::get('/', [BerhiasInspectionController::class, 'index'])->name('index');
         Route::post('/', [BerhiasInspectionController::class, 'store'])->name('store');
         Route::put('/{id}', [BerhiasInspectionController::class, 'update'])->name('update');
@@ -440,9 +470,9 @@ Route::middleware('auth')->group(function () {
         Route::post('/test-connection', [PrlController::class, 'testSimplyConnection'])->name('testConnection');
     });
 
-    // System Data Exports (Excel, CSV, PDF — Admin / Super Admin)
+    // System Data Exports (Excel, CSV, PDF)
     Route::prefix('exports/audit-logs')
-        ->middleware(['role:Super Admin|Admin', 'throttle:exports'])
+        ->middleware(['module:audit-logs', 'throttle:exports'])
         ->name('exports.audit.')
         ->group(function () {
             Route::get('/excel', [ExportController::class, 'exportExcel'])->name('excel');
@@ -453,8 +483,8 @@ Route::middleware('auth')->group(function () {
     // Dokumentasi Manual Book PDF
     Route::get('/docs/manual-book/download', [ExportController::class, 'exportManualBookPdf'])->name('docs.manual-book.download');
 
-    // Pusat Migrasi & Import Database Simply (CI4) -> Sadaya (Hanya Super Admin & Admin)
-    Route::prefix('database-import')->middleware('role:Super Admin|Admin')->name('database-import.')->group(function () {
+    // Pusat Migrasi & Import Database Simply (CI4) -> Sadaya
+    Route::prefix('database-import')->middleware('module:database-import')->name('database-import.')->group(function () {
         Route::get('/', [DataMigrationController::class, 'index'])->name('index');
         Route::post('/save-config', [DataMigrationController::class, 'saveConfig'])->name('saveConfig');
         Route::post('/save-auto-sync', [DataMigrationController::class, 'saveAutoSync'])->name('saveAutoSync');

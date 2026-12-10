@@ -26,7 +26,8 @@ import {
   Award,
   Syringe,
   Smile,
-  Stethoscope
+  Stethoscope,
+  UserCog
 } from 'lucide-vue-next';
 import { useSidebar } from '@/composables/useSidebar';
 import { getUserInitials } from '@/utils/userAvatar';
@@ -184,10 +185,28 @@ const activePath = computed(() => {
   return typeof window !== 'undefined' ? window.location.pathname : '';
 });
 
+const allowedModules = computed(() => {
+  const mods = currentUser.value?.allowed_modules;
+  return Array.isArray(mods) ? mods : null;
+});
+
+const isSuperAdminUser = computed(() => {
+  if (currentUser.value?.is_super_admin) return true;
+  const roles = currentUser.value?.roles || [];
+  return Array.isArray(roles) && roles.includes('Super Admin');
+});
+
+const canAccessModule = (moduleKey) => {
+  if (!moduleKey) return true;
+  if (isSuperAdminUser.value) return true;
+  if (!allowedModules.value) return true;
+  return allowedModules.value.includes(moduleKey);
+};
+
 const navSections = computed(() => {
   const currentPath = activePath.value;
 
-  return [
+  const rawSections = [
     {
       key: 'menu-utama',
       title: 'MENU UTAMA',
@@ -195,6 +214,7 @@ const navSections = computed(() => {
       items: [
         {
           name: 'Dashboard Utama',
+          moduleKey: 'dashboard',
           path: '/dashboard',
           url: getUrl('/dashboard'),
           icon: LayoutDashboard,
@@ -252,6 +272,7 @@ const navSections = computed(() => {
           children: [
             {
               name: 'Pesawat',
+              moduleKey: 'travel-consent',
               path: '/travel-consent',
               url: getUrl('/travel-consent'),
               icon: Plane,
@@ -270,6 +291,7 @@ const navSections = computed(() => {
             },
             {
               name: 'Kapal',
+              moduleKey: 'ship-surveillance',
               path: '/ship-surveillance',
               url: getUrl('/ship-surveillance'),
               icon: Ship,
@@ -280,6 +302,7 @@ const navSections = computed(() => {
             },
             {
               name: 'Barang',
+              moduleKey: 'barang',
               path: '/barang',
               url: getUrl('/barang'),
               icon: Package,
@@ -294,6 +317,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Rekap Harian Kapal & Pesawat',
+          moduleKey: 'sinkarkes-daily',
           path: '/sinkarkes-daily',
           url: getUrl('/sinkarkes-daily'),
           icon: CalendarDays,
@@ -302,6 +326,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Form Input SINKARKES',
+          moduleKey: 'sinkarkes',
           path: '/sinkarkes',
           url: getUrl('/sinkarkes'),
           icon: FileSpreadsheet,
@@ -310,6 +335,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Pemeriksaan BERHIAS',
+          moduleKey: 'berhias',
           path: '/layanan-publik/berhias',
           url: getUrl('/layanan-publik/berhias'),
           icon: ClipboardCheck,
@@ -330,6 +356,7 @@ const navSections = computed(() => {
       items: [
         {
           name: 'Sanitasi Lingkungan',
+          moduleKey: 'sanitasi-lingkungan',
           path: '/sanitasi-lingkungan',
           url: getUrl('/sanitasi-lingkungan'),
           icon: ClipboardCheck,
@@ -338,6 +365,7 @@ const navSections = computed(() => {
         },
         {
           name: 'SIVERA (Vektor & Reservoar)',
+          moduleKey: 'sivera',
           path: '/sivera',
           url: getUrl('/sivera'),
           icon: Bug,
@@ -356,6 +384,7 @@ const navSections = computed(() => {
       items: [
         {
           name: 'PELATUK',
+          moduleKey: 'pelatuk',
           path: '/kesehatan-orang/pelatuk',
           url: getUrl('/kesehatan-orang/pelatuk'),
           icon: Stethoscope,
@@ -373,6 +402,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Skrining Terintegrasi',
+          moduleKey: 'skrining-terintegrasi',
           path: '/kesehatan-orang/skrining-terintegrasi',
           url: getUrl('/kesehatan-orang/skrining-terintegrasi'),
           icon: ClipboardCheck,
@@ -383,6 +413,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Stok Vaksin',
+          moduleKey: 'stok-vaksin',
           path: '/kesehatan-orang/stok-vaksin',
           url: getUrl('/kesehatan-orang/stok-vaksin'),
           icon: Syringe,
@@ -404,6 +435,7 @@ const navSections = computed(() => {
       items: [
         {
           name: 'Survei Kepuasan Masyarakat',
+          moduleKey: 'skm',
           path: '/layanan-publik/skm',
           url: getUrl('/layanan-publik/skm'),
           icon: Smile,
@@ -414,6 +446,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Survei IPAK & Kualitas',
+          moduleKey: 'ipak',
           path: '/layanan-publik/ipak',
           url: getUrl('/layanan-publik/ipak'),
           icon: ShieldCheck,
@@ -431,7 +464,17 @@ const navSections = computed(() => {
       collapsible: true,
       items: [
         {
+          name: 'Manajemen User & Role',
+          moduleKey: 'user-management',
+          path: '/manajemen-user',
+          url: getUrl('/manajemen-user'),
+          icon: UserCog,
+          iconColor: 'text-[#005851]',
+          active: props.currentRoute === 'manajemen-user' || currentPath.includes('/manajemen-user'),
+        },
+        {
           name: 'Audit Trail Logs',
+          moduleKey: 'audit-logs',
           path: '/audit-logs',
           url: getUrl('/audit-logs'),
           icon: History,
@@ -448,6 +491,7 @@ const navSections = computed(() => {
         },
         {
           name: 'Pusat Import Database',
+          moduleKey: 'database-import',
           path: '/database-import',
           url: getUrl('/database-import'),
           icon: Database,
@@ -457,6 +501,32 @@ const navSections = computed(() => {
       ],
     },
   ];
+
+  return rawSections
+    .map((sec) => {
+      const filteredItems = (sec.items || [])
+        .map((item) => {
+          if (item.children && item.children.length) {
+            const visibleChildren = item.children.filter((child) => canAccessModule(child.moduleKey));
+            if (!visibleChildren.length) return null;
+            return {
+              ...item,
+              path: visibleChildren[0].path,
+              url: visibleChildren[0].url,
+              children: visibleChildren,
+            };
+          }
+          return canAccessModule(item.moduleKey) ? item : null;
+        })
+        .filter(Boolean);
+
+      return {
+        ...sec,
+        items: filteredItems,
+        _hadRawItems: (sec.items || []).length > 0,
+      };
+    })
+    .filter((sec) => !sec._hadRawItems || sec.items.length > 0);
 });
 
 // Synchronize active section & submenu before initial paint (prevents mount open/close flicker)

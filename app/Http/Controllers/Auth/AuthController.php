@@ -74,6 +74,13 @@ class AuthController extends Controller
      */
     protected function completeLogin(User $user, LoginRequest $request, bool $remember): RedirectResponse
     {
+        if ($user->status_pegawai_aktif === 'Nonaktif') {
+            return back()->withErrors([
+                'login' => 'Akun Anda berstatus Nonaktif. Silakan hubungi Super Admin untuk pengaktifan.',
+                'email' => 'Akun Anda berstatus Nonaktif. Silakan hubungi Super Admin untuk pengaktifan.',
+            ])->onlyInput('login', 'email');
+        }
+
         $request->clearRateLimiter();
         Auth::login($user, $remember);
         $request->session()->regenerate();

@@ -3,9 +3,9 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Support\ModuleAccessCatalog;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
-use Spatie\Permission\Models\Permission;
 use Spatie\Permission\Models\Role;
 use Spatie\Permission\PermissionRegistrar;
 
@@ -16,35 +16,15 @@ class RolesAndPermissionsSeeder extends Seeder
      */
     public function run(): void
     {
-        // Reset cached roles and permissions
         app()[PermissionRegistrar::class]->forgetCachedPermissions();
 
-        // 1. Create Permissions
-        $permissions = [
-            'view products',
-            'manage products',
-            'export data',
-            'manage users',
-            'manage roles',
-            'view audit logs',
-            'send chat',
-        ];
+        // 1. Seed all module + legacy permissions and Tim Kerja roles
+        ModuleAccessCatalog::syncRolesAndPermissions(true);
 
-        foreach ($permissions as $permissionName) {
-            Permission::firstOrCreate(['name' => $permissionName, 'guard_name' => 'web']);
-        }
-
-        // 2. Create Roles and Assign Permissions
         $superAdminRole = Role::firstOrCreate(['name' => 'Super Admin', 'guard_name' => 'web']);
-        $superAdminRole->syncPermissions(Permission::all());
-
-        $adminRole = Role::firstOrCreate(['name' => 'Admin', 'guard_name' => 'web']);
-        $adminRole->syncPermissions(['view products', 'manage products', 'export data', 'view audit logs', 'send chat']);
-
         $staffRole = Role::firstOrCreate(['name' => 'Staff', 'guard_name' => 'web']);
-        $staffRole->syncPermissions(['view products', 'export data', 'send chat']);
 
-        // 3. Assign Role to Existing Admin User
+        // 2. Preserve standard seeded Demo Admin & Staff accounts (expected by EnterpriseModulesTest & ErrorPageTest)
         $admin = User::firstOrCreate(
             ['email' => 'admin@hybrid.local'],
             [
@@ -54,7 +34,6 @@ class RolesAndPermissionsSeeder extends Seeder
         );
         $admin->syncRoles([$superAdminRole]);
 
-        // 4. Create Demo Staff User
         $staff = User::firstOrCreate(
             ['email' => 'staff@hybrid.local'],
             [
@@ -63,5 +42,8 @@ class RolesAndPermissionsSeeder extends Seeder
             ]
         );
         $staff->syncRoles([$staffRole]);
+
+        // 3. Ensure designated Super Admin (Mohamad Dahlan Fazhry - 199404082022031001) exists with Super Admin access
+        ModuleAccessCatalog::ensureDesignatedSuperAdmins();
     }
 }

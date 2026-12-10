@@ -32,6 +32,11 @@ class User extends Authenticatable implements HasMedia
     protected $fillable = [
         'name',
         'username',
+        'nip',
+        'tim_kerja',
+        'lokasi_penempatan',
+        'jabatan',
+        'golongan',
         'simply_user_id',
         'email',
         'phone',
@@ -78,10 +83,39 @@ class User extends Authenticatable implements HasMedia
     public function getActivitylogOptions(): LogOptions
     {
         return LogOptions::defaults()
-            ->logOnly(['name', 'email', 'avatar'])
+            ->logOnly(['name', 'email', 'avatar', 'nip', 'tim_kerja', 'lokasi_penempatan', 'jabatan', 'status_pegawai_aktif'])
             ->logOnlyDirty()
             ->dontSubmitEmptyLogs()
             ->useLogName('user');
+    }
+
+    /**
+     * Check if user holds full unrestricted Super Admin access.
+     */
+    public function isSuperAdmin(): bool
+    {
+        return $this->hasRole('Super Admin')
+            || \App\Support\ModuleAccessCatalog::isProtectedSuperAdminIdentifier($this->nip ?: $this->username);
+    }
+
+    /**
+     * Compute all allowed module keys for frontend navigation and UI gating.
+     *
+     * @return list<string>
+     */
+    public function getAllowedModules(): array
+    {
+        return \App\Support\ModuleAccessCatalog::allowedModulesForUser($this);
+    }
+
+    /**
+     * Compute per-module permission capabilities ({view, manage}) for this user.
+     *
+     * @return array<string, array{view: bool, manage: bool}>
+     */
+    public function getModuleAccessMap(): array
+    {
+        return \App\Support\ModuleAccessCatalog::accessMapForUser($this);
     }
 
     /**
