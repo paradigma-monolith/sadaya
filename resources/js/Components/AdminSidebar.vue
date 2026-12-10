@@ -236,26 +236,7 @@ const navSections = computed(() => {
       icon: ShieldAlert,
       iconColor: 'text-amber-600',
       collapsible: true,
-      items: [
-        {
-          name: 'Form Input SINKARKES',
-          moduleKey: 'sinkarkes',
-          path: '/sinkarkes',
-          url: getUrl('/sinkarkes'),
-          icon: FileSpreadsheet,
-          iconColor: 'text-[#005851]',
-          active: props.currentRoute === 'sinkarkes' || (currentPath.includes('/sinkarkes') && !currentPath.includes('/sinkarkes/dashboard') && !currentPath.includes('/sinkarkes-daily')),
-        },
-        {
-          name: 'Rekap Harian Kapal & Pesawat',
-          moduleKey: 'sinkarkes-daily',
-          path: '/sinkarkes-daily',
-          url: getUrl('/sinkarkes-daily'),
-          icon: CalendarDays,
-          iconColor: 'text-teal-600',
-          active: props.currentRoute === 'sinkarkes-daily' || currentPath.includes('/sinkarkes-daily'),
-        },
-      ],
+      items: [],
     },
     {
       key: 'Tim Kerja Pengawasan Faktor Risiko Kesehatan Alat Angkut dan Barang',
@@ -333,6 +314,35 @@ const navSections = computed(() => {
                 currentPath.includes('/jenazah-inspections'),
             },
           ],
+        },
+        {
+          name: 'Rekap Harian Kapal & Pesawat',
+          moduleKey: 'sinkarkes-daily',
+          path: '/sinkarkes-daily',
+          url: getUrl('/sinkarkes-daily'),
+          icon: CalendarDays,
+          iconColor: 'text-teal-600',
+          active: props.currentRoute === 'sinkarkes-daily' || currentPath.includes('/sinkarkes-daily'),
+        },
+        {
+          name: 'Form Input SINKARKES',
+          moduleKey: 'sinkarkes',
+          path: '/sinkarkes',
+          url: getUrl('/sinkarkes'),
+          icon: FileSpreadsheet,
+          iconColor: 'text-[#005851]',
+          active: props.currentRoute === 'sinkarkes' || (currentPath.includes('/sinkarkes') && !currentPath.includes('/sinkarkes/dashboard') && !currentPath.includes('/sinkarkes-daily')),
+        },
+        {
+          name: 'Pemeriksaan BERHIAS',
+          moduleKey: 'berhias',
+          path: '/layanan-publik/berhias',
+          url: getUrl('/layanan-publik/berhias'),
+          icon: ClipboardCheck,
+          iconColor: 'text-teal-600',
+          active:
+            props.currentRoute === 'layanan-publik-berhias' ||
+            currentPath.includes('/layanan-publik/berhias'),
         },
       ],
     },
@@ -423,17 +433,6 @@ const navSections = computed(() => {
       iconColor: 'text-sky-600',
       collapsible: true,
       items: [
-        {
-          name: 'Pemeriksaan BERHIAS',
-          moduleKey: 'berhias',
-          path: '/layanan-publik/berhias',
-          url: getUrl('/layanan-publik/berhias'),
-          icon: ClipboardCheck,
-          iconColor: 'text-teal-600',
-          active:
-            props.currentRoute === 'layanan-publik-berhias' ||
-            currentPath.includes('/layanan-publik/berhias'),
-        },
         {
           name: 'Survei Kepuasan Masyarakat',
           moduleKey: 'skm',
