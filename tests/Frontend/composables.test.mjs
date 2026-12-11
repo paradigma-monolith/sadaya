@@ -32,6 +32,13 @@ import {
   getDashboardModuleLabel,
   filterTransportNews,
 } from '../../resources/js/Pages/Inertia/components/dashboardTelemetryUtils.js';
+import {
+  normalizeUserChatPrefs,
+  loadUserChatPrefs,
+  saveUserChatPrefs,
+  resolveEffectiveChatConfig,
+  LIVE_CHAT_PREFS_STORAGE_KEY,
+} from '../../resources/js/utils/liveChatPrefs.js';
 
 test('useDate formats valid dates and handles empty input', () => {
   const { formatDate, formatDateTime, fromNow } = useDate();
@@ -287,6 +294,54 @@ test('filterTransportNews filters articles by category and search query', () => 
   assert.equal(filterTransportNews(articles, 'all', 'kertajati').length, 1);
   assert.equal(filterTransportNews(articles, 'udara', 'antara').length, 1);
   assert.equal(filterTransportNews(articles, 'udara', 'patimban').length, 0);
+});
+
+test('liveChatPrefs normalizes, persists, and resolves effective Live Chat configuration', () => {
+  const store = new Map();
+  const mockStorage = {
+    getItem: (k) => (store.has(k) ? store.get(k) : null),
+    setItem: (k, v) => store.set(k, String(v)),
+  };
+
+  assert.deepEqual(normalizeUserChatPrefs(null), {
+    muted: null,
+    expanded: false,
+    showTimestamps: 'default',
+    enterToSend: true,
+  });
+
+  saveUserChatPrefs({ muted: true, expanded: true, showTimestamps: 'hide', enterToSend: false }, mockStorage);
+  assert.ok(store.has(LIVE_CHAT_PREFS_STORAGE_KEY));
+
+  const loaded = loadUserChatPrefs(mockStorage);
+  assert.deepEqual(loaded, {
+    muted: true,
+    expanded: true,
+    showTimestamps: 'hide',
+    enterToSend: false,
+  });
+
+  const resolved = resolveEffectiveChatConfig(
+    {
+      enabled: true,
+      sound_default_enabled: true,
+      show_timestamps: true,
+      polling_interval_sec: 12,
+      max_message_length: 300,
+    },
+    loaded
+  );
+
+  assert.equal(resolved.isMuted, true);
+  assert.equal(resolved.showTimestamps, false);
+  assert.equal(resolved.isExpanded, true);
+  assert.equal(resolved.enterToSend, false);
+  assert.equal(resolved.pollingIntervalMs, 12000);
+  assert.equal(resolved.maxMessageLength, 300);
+
+  // Follow server sound default when user mute preference is null
+  const defaultFollow = resolveEffectiveChatConfig({ sound_default_enabled: false }, { muted: null });
+  assert.equal(defaultFollow.isMuted, true);
 });
 
 

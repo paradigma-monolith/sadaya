@@ -6,6 +6,7 @@ import PaginationBar from '../../Components/PaginationBar.vue';
 import UserFormModal from './components/UserFormModal.vue';
 import RoleMatrixModal from './components/RoleMatrixModal.vue';
 import DukSyncModal from './components/DukSyncModal.vue';
+import LiveChatSettingsTab from './components/LiveChatSettingsTab.vue';
 import { useConfirm } from '../../composables/useConfirm';
 import { getUserInitials } from '../../utils/userAvatar';
 import {
@@ -19,6 +20,7 @@ import {
   Lock,
   Mail,
   MapPin,
+  MessageSquare,
   Minus,
   Phone,
   Plus,
@@ -46,11 +48,14 @@ const props = defineProps({
   designated_super_admin: { type: Object, default: () => ({}) },
   stats: { type: Object, default: () => ({}) },
   filters: { type: Object, default: () => ({}) },
+  live_chat_settings: { type: Object, default: () => ({}) },
+  live_chat_stats: { type: Object, default: () => ({}) },
+  initial_tab: { type: String, default: 'users' },
 });
 
 const page = usePage();
 const { confirmDialog } = useConfirm();
-const activeTab = ref('users'); // 'users' | 'roles' | 'modules'
+const activeTab = ref(props.initial_tab || 'users'); // 'users' | 'roles' | 'modules' | 'live-chat'
 const roleViewMode = ref('matrix'); // 'matrix' | 'cards'
 const avatarErrors = ref({});
 
@@ -405,6 +410,16 @@ const markAvatarError = (userId) => {
           >
             <Layers class="w-3.5 h-3.5" />
             <span>Direktori Modul SADAYA ({{ modules_catalog.length }})</span>
+          </button>
+
+          <button
+            type="button"
+            @click="activeTab = 'live-chat'"
+            class="clinical-tab"
+            :class="activeTab === 'live-chat' ? 'clinical-tab-active' : 'clinical-tab-inactive'"
+          >
+            <MessageSquare class="w-3.5 h-3.5" />
+            <span>Pengaturan Live Chat</span>
           </button>
         </div>
 
@@ -982,7 +997,7 @@ const markAvatarError = (userId) => {
       </div>
 
       <!-- ==================== TAB 3: DIREKTORI MODUL SADAYA ==================== -->
-      <div v-else class="space-y-3">
+      <div v-else-if="activeTab === 'modules'" class="space-y-3">
         <div
           v-for="group in groupedCatalog"
           :key="group.section"
@@ -1028,6 +1043,14 @@ const markAvatarError = (userId) => {
           </div>
         </div>
       </div>
+
+      <!-- ==================== TAB 4: PENGATURAN LIVE CHAT ==================== -->
+      <LiveChatSettingsTab
+        v-else-if="activeTab === 'live-chat'"
+        :settings="live_chat_settings"
+        :stats="live_chat_stats"
+        :roles="roles"
+      />
 
       <!-- Modals -->
       <UserFormModal

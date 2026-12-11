@@ -2,7 +2,9 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\ChatMessage;
 use App\Models\User;
+use App\Services\LiveChatSettingService;
 use App\Support\ModuleAccessCatalog;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -20,7 +22,7 @@ use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class UserManagementController extends Controller
 {
-    public function index(Request $request): Response
+    public function index(Request $request, LiveChatSettingService $chatSettings): Response
     {
         ModuleAccessCatalog::syncRolesAndPermissions(false);
 
@@ -154,6 +156,11 @@ class UserManagementController extends Controller
         $superAdminCount = User::role('Super Admin')->count();
         $timMappedCount = User::whereNotNull('tim_kerja')->where('tim_kerja', '!=', '')->count();
 
+        $lastChatMsg = ChatMessage::latest()->first();
+        $initialTab = in_array($request->query('tab'), ['users', 'roles', 'modules', 'live-chat'], true)
+            ? (string) $request->query('tab')
+            : 'users';
+
         return Inertia::render('Admin/UserManagementIndex', [
             'users' => $users,
             'roles' => $roles,
@@ -161,6 +168,14 @@ class UserManagementController extends Controller
             'tim_kerja_options' => ModuleAccessCatalog::TIM_KERJA_LIST,
             'lokasi_options' => ModuleAccessCatalog::LOKASI_PENEMPATAN_LIST,
             'tim_counts' => $timCountsRaw,
+            'live_chat_settings' => $chatSettings->getSettings(),
+            'live_chat_stats' => [
+                'total_messages' => ChatMessage::count(),
+                'last_message_at' => $lastChatMsg?->created_at
+                    ? $lastChatMsg->created_at->timezone('Asia/Jakarta')->format('d M Y, H:i').' WIB'
+                    : null,
+            ],
+            'initial_tab' => $initialTab,
             'designated_super_admin' => [
                 'name' => $designatedSuperAdmin?->name ?? 'MOHAMAD DAHLAN FAZHRY',
                 'nip' => ModuleAccessCatalog::DESIGNATED_SUPER_ADMIN_NIP,

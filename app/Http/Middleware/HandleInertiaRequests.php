@@ -2,6 +2,7 @@
 
 namespace App\Http\Middleware;
 
+use App\Services\LiveChatSettingService;
 use Illuminate\Http\Request;
 use Inertia\Middleware;
 
@@ -64,6 +65,9 @@ class HandleInertiaRequests extends Middleware
                     'is_impersonating' => app('impersonate')->isImpersonating(),
                 ] : null,
             ],
+            'liveChat' => fn () => $request->user()
+                ? app(LiveChatSettingService::class)->forClient($request->user())
+                : null,
             'architecture' => [
                 'current' => 'Inertia.js Bridge',
                 'description' => 'Server-driven SPA state via Laravel routes with direct Eloquent props',

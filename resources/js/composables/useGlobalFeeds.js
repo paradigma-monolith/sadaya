@@ -16,6 +16,7 @@ const notificationToastHandlers = new Set();
 const chatMessages = ref([]);
 const chatUnreadCount = ref(0);
 const chatWsConnected = ref(false);
+const chatSettings = ref(null);
 let chatLastFetchedAt = 0;
 let chatInFlight = null;
 let chatChannelSubscribed = false;
@@ -128,9 +129,17 @@ export async function ensureChatLoaded(prefix = '', { force = false } = {}) {
             });
             if (res.ok) {
                 const json = await res.json();
+                if (json.settings && typeof json.settings === 'object') {
+                    chatSettings.value = json.settings;
+                }
                 if (json.data && Array.isArray(json.data)) {
                     chatMessages.value = json.data;
                     chatLastFetchedAt = Date.now();
+                }
+            } else if (res.status === 403) {
+                const json = await res.json().catch(() => null);
+                if (json?.settings && typeof json.settings === 'object') {
+                    chatSettings.value = json.settings;
                 }
             }
         } catch {
@@ -185,6 +194,7 @@ export function useGlobalFeeds() {
         chatMessages,
         chatUnreadCount,
         chatWsConnected,
+        chatSettings,
         ensureNotificationsLoaded,
         ensureNotificationEchoListener,
         unregisterNotificationToastHandler,

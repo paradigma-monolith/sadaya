@@ -202,6 +202,9 @@ Route::middleware('auth')->group(function () {
             Route::post('/roles/{role}/reset-defaults', 'resetRoleDefaults')->whereNumber('role')->name('roles.reset');
             Route::delete('/roles/{role}', 'destroyRole')->whereNumber('role')->name('roles.destroy');
             Route::post('/sync-duk', 'syncDuk')->name('sync-duk');
+            Route::put('/live-chat/settings', [ChatController::class, 'updateSettings'])->name('live-chat.settings.update');
+            Route::post('/live-chat/settings/reset', [ChatController::class, 'resetSettings'])->name('live-chat.settings.reset');
+            Route::delete('/live-chat/history', [ChatController::class, 'clearHistory'])->name('live-chat.history.clear');
         });
 
     // System Activity & Audit Trail
@@ -505,6 +508,9 @@ Route::middleware('auth')->group(function () {
     // Real-Time Live Chat (Reverb WebSocket Powered)
     Route::get('/chat/messages', [ChatController::class, 'index'])->name('chat.index');
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
+    Route::delete('/chat/messages/{chatMessage}', [ChatController::class, 'destroy'])
+        ->whereNumber('chatMessage')
+        ->name('chat.destroy');
 
     // User Impersonation Routes (/impersonate/take/{id} & /impersonate/leave)
     Route::impersonate();
