@@ -354,7 +354,7 @@ class WestJavaFlightRadarTest extends TestCase
     {
         Cache::forget(TransportNewsFeedService::CACHE_KEY);
 
-        $sampleRss = static fn (string $title, string $link, string $source) => <<<XML
+        $googleRss = static fn (string $title, string $link, string $source) => <<<XML
 <?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0">
   <channel>
@@ -369,11 +369,49 @@ class WestJavaFlightRadarTest extends TestCase
 </rss>
 XML;
 
+        $bingRss = static function (string $title, string $targetUrl, string $source, string $imgUrl, string $desc): string {
+            $escLink = htmlspecialchars('http://www.bing.com/news/apiclick.aspx?ref=FexRss&url='.$targetUrl, ENT_XML1, 'UTF-8');
+            $escImg = htmlspecialchars($imgUrl, ENT_XML1, 'UTF-8');
+
+            return <<<XML
+<?xml version="1.0" encoding="utf-8"?>
+<rss version="2.0" xmlns:News="https://www.bing.com/news/search?q=test&amp;format=rss">
+  <channel>
+    <title>Bing Test</title>
+    <item>
+      <title>{$title}</title>
+      <link>{$escLink}</link>
+      <description>{$desc}</description>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+      <News:Source>{$source}</News:Source>
+      <News:Image>{$escImg}</News:Image>
+    </item>
+  </channel>
+</rss>
+XML;
+        };
+
         Http::fake([
+            'https://www.bing.com/news/search*' => Http::sequence()
+                ->push($bingRss(
+                    'Pesawat Garuda Tambah Rute Bandara Kertajati',
+                    urlencode('https://kompas.com/kertajati'),
+                    'Kompas.com',
+                    'http://www.bing.com/th?id=ONUT.sample123&pid=News',
+                    'Penerbangan langsung di Bandara Kertajati ditambah mulai pekan ini.'
+                ), 200)
+                ->push('', 200)
+                ->push($bingRss(
+                    'Pelabuhan Patimban Tambah Kapasitas Sandar Kapal',
+                    urlencode('https://antaranews.com/patimban'),
+                    'Antara News',
+                    'http://www.bing.com/th?id=ONUT.vessel456&pid=News',
+                    'Dermaga baru siap layani kapal ekspor kendaraan.'
+                ), 200),
             'https://news.google.com/rss/search*' => Http::sequence()
-                ->push($sampleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://example.test/1', 'Kompas.com'), 200)
-                ->push($sampleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://example.test/2', 'Kompas.com'), 200)
-                ->push($sampleRss('Pelabuhan Patimban Tambah Kapasitas Sandar Kapal', 'https://example.test/3', 'Antara News'), 200),
+                ->push($googleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://news.google.com/rss/articles/dup1', 'Kompas.com'), 200)
+                ->push($googleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://news.google.com/rss/articles/dup2', 'Kompas.com'), 200)
+                ->push('', 200),
         ]);
 
         $res = $this->actingAs($this->admin)->getJson('/dashboard/transport-news');
@@ -384,6 +422,9 @@ XML;
         $this->assertCount(2, $items);
         $this->assertSame('Pesawat Garuda Tambah Rute Bandara Kertajati', $items[0]['title']);
         $this->assertSame('udara', $items[0]['category']);
+        $this->assertSame('https://kompas.com/kertajati', $items[0]['link']);
+        $this->assertSame('https://www.bing.com/th?id=ONUT.sample123&pid=News&w=480&h=270&c=7', $items[0]['image_url']);
+        $this->assertStringContainsString('Bandara Kertajati', $items[0]['summary']);
         $this->assertSame('Kompas.com', $items[0]['source']);
         $this->assertSame('Pelabuhan Patimban Tambah Kapasitas Sandar Kapal', $items[1]['title']);
         $this->assertSame('kapal', $items[1]['category']);

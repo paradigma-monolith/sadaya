@@ -17,12 +17,13 @@ import { filterTransportNews } from './dashboardTelemetryUtils';
 const items = ref([]);
 const counts = ref({ all: 0, udara: 0, kapal: 0 });
 const fetchedAt = ref('');
-const provider = ref('Google News ID (RSS)');
+const provider = ref('Bing & Google News ID (RSS)');
 const errorMessage = ref('');
 const isLoading = ref(false);
 const activeCategory = ref('all'); // 'all' | 'udara' | 'kapal'
 const searchQuery = ref('');
 const isCollapsed = ref(false);
+const brokenImages = ref({});
 
 const categoryTabs = computed(() => [
   { id: 'all', label: 'Semua', count: counts.value.all || items.value.length },
@@ -36,15 +37,29 @@ const filteredItems = computed(() =>
 
 const categoryBadgeClass = (cat) => {
   if (cat === 'udara') {
-    return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/70';
+    return 'bg-sky-600/90 text-white border-sky-400/50 backdrop-blur-xs';
   }
-  return 'bg-teal-50 text-[#005851] border-teal-200 dark:bg-teal-950/50 dark:text-[#5eead4] dark:border-teal-800/70';
+  return 'bg-[#005851]/90 text-white border-[#00A99D]/60 backdrop-blur-xs';
+};
+
+const categoryFallbackGradient = (cat) => {
+  if (cat === 'udara') {
+    return 'bg-gradient-to-br from-sky-900 via-slate-800 to-indigo-950';
+  }
+  return 'bg-gradient-to-br from-[#003B36] via-[#005851] to-slate-900';
 };
 
 const categoryShortLabel = (cat) => {
   if (cat === 'udara') return 'Pesawat & Bandara';
   return 'Kapal & Pelabuhan';
 };
+
+const markImageBroken = (id) => {
+  brokenImages.value = { ...brokenImages.value, [id]: true };
+};
+
+const hasPreviewImage = (article) =>
+  Boolean(article?.image_url) && !brokenImages.value[article.id];
 
 const fetchNews = async (forceRefresh = false) => {
   if (isLoading.value) return;
@@ -61,13 +76,14 @@ const fetchNews = async (forceRefresh = false) => {
 
     const data = await res.json();
     items.value = Array.isArray(data.items) ? data.items : [];
+    brokenImages.value = {};
     counts.value = data.counts || {
       all: items.value.length,
       udara: items.value.filter((i) => i.category === 'udara').length,
       kapal: items.value.filter((i) => i.category === 'kapal').length,
     };
     fetchedAt.value = data.fetched_at || '';
-    provider.value = data.provider || 'Google News ID (RSS)';
+    provider.value = data.provider || 'Bing & Google News ID (RSS)';
     errorMessage.value = data.error || '';
   } catch {
     errorMessage.value = 'Gagal memuat feed berita pesawat, bandara, dan kapal.';
@@ -172,8 +188,8 @@ onMounted(() => {
       </div>
 
       <!-- Loading Skeleton -->
-      <div v-if="isLoading && items.length === 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
-        <div v-for="n in 6" :key="n" class="h-24 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
+      <div v-if="isLoading && items.length === 0" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
+        <div v-for="n in 6" :key="n" class="h-56 rounded-xl bg-slate-100 dark:bg-slate-800/70 animate-pulse"></div>
       </div>
 
       <!-- Error State -->
@@ -208,37 +224,82 @@ onMounted(() => {
         </button>
       </div>
 
-      <!-- News Grid -->
-      <div v-else class="max-h-[340px] overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-2.5">
+      <!-- News Grid with Visual Preview Header -->
+      <div v-else class="max-h-[480px] overflow-y-auto pr-1 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3">
         <a
           v-for="article in filteredItems"
           :key="article.id"
           :href="article.link"
           target="_blank"
           rel="noopener noreferrer"
-          class="group rounded-xl border border-slate-200/85 dark:border-slate-800 bg-slate-50/70 dark:bg-[#111820] hover:bg-white dark:hover:bg-[#152422] hover:border-[#00A99D]/70 p-3 flex flex-col justify-between gap-2 transition-all"
+          class="group rounded-xl overflow-hidden border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-[#111820] hover:border-[#00A99D] shadow-xs hover:shadow-md flex flex-col justify-between transition-all"
         >
-          <div class="space-y-1.5">
-            <div class="flex items-center justify-between gap-2">
-              <span
-                class="inline-flex items-center px-1.5 py-0.5 rounded border text-[9.5px] font-bold uppercase tracking-wide"
-                :class="categoryBadgeClass(article.category)"
+          <div>
+            <!-- Image Preview / Stylized Visual Fallback -->
+            <div class="relative h-36 w-full overflow-hidden bg-slate-900">
+              <img
+                v-if="hasPreviewImage(article)"
+                :src="article.image_url"
+                :alt="article.title"
+                loading="lazy"
+                referrerpolicy="no-referrer"
+                @error="markImageBroken(article.id)"
+                class="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+              />
+              <div
+                v-else
+                class="w-full h-full flex items-center justify-center relative"
+                :class="categoryFallbackGradient(article.category)"
               >
-                {{ categoryShortLabel(article.category) }}
-              </span>
-              <span class="text-[10px] text-slate-400 dark:text-slate-500 tabular-nums truncate" :title="article.published_label">
-                {{ article.published_human }}
-              </span>
+                <Plane
+                  v-if="article.category === 'udara'"
+                  class="w-14 h-14 text-white/15 group-hover:scale-110 transition-transform duration-300"
+                />
+                <Ship
+                  v-else
+                  class="w-14 h-14 text-white/15 group-hover:scale-110 transition-transform duration-300"
+                />
+              </div>
+
+              <div class="absolute inset-0 bg-gradient-to-t from-slate-950/75 via-slate-950/15 to-transparent pointer-events-none"></div>
+
+              <div class="absolute top-2.5 left-2.5 right-2.5 flex items-center justify-between gap-2">
+                <span
+                  class="inline-flex items-center gap-1 px-2 py-0.5 rounded-md border text-[9.5px] font-bold uppercase tracking-wide shadow-xs"
+                  :class="categoryBadgeClass(article.category)"
+                >
+                  <Plane v-if="article.category === 'udara'" class="w-2.5 h-2.5" />
+                  <Ship v-else class="w-2.5 h-2.5" />
+                  <span>{{ categoryShortLabel(article.category) }}</span>
+                </span>
+              </div>
+
+              <div class="absolute bottom-2 left-2.5 right-2.5 flex items-center justify-between gap-2 text-[10px] text-white/95">
+                <span class="font-semibold truncate drop-shadow-xs">{{ article.source }}</span>
+                <span class="font-mono tabular-nums shrink-0 text-white/85 drop-shadow-xs" :title="article.published_label">
+                  {{ article.published_human }}
+                </span>
+              </div>
             </div>
-            <h4 class="text-xs font-bold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-[#005851] dark:group-hover:text-[#5eead4] transition-colors">
-              {{ article.title }}
-            </h4>
+
+            <!-- Headline & Summary -->
+            <div class="p-3 space-y-1.5">
+              <h4 class="text-xs sm:text-[13px] font-bold text-slate-800 dark:text-slate-100 leading-snug line-clamp-2 group-hover:text-[#005851] dark:group-hover:text-[#5eead4] transition-colors">
+                {{ article.title }}
+              </h4>
+              <p
+                v-if="article.summary"
+                class="text-[11px] text-slate-500 dark:text-slate-400 leading-relaxed line-clamp-2"
+              >
+                {{ article.summary }}
+              </p>
+            </div>
           </div>
 
-          <div class="flex items-center justify-between gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800/80 text-[10.5px]">
-            <span class="font-semibold text-slate-500 dark:text-slate-400 truncate">{{ article.source }}</span>
+          <div class="px-3 pb-2.5 pt-1.5 border-t border-slate-100 dark:border-slate-800/80 flex items-center justify-between gap-2 text-[10.5px]">
+            <span class="text-slate-400 dark:text-slate-500 truncate">{{ article.published_label }}</span>
             <span class="inline-flex items-center gap-0.5 text-[#005851] dark:text-[#5eead4] font-semibold shrink-0">
-              <span>Baca</span>
+              <span>Baca Berita</span>
               <ExternalLink class="w-3 h-3" />
             </span>
           </div>
