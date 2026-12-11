@@ -383,8 +383,12 @@ XML;
         $items = $res->json('items');
         $this->assertCount(2, $items);
         $this->assertSame('Pesawat Garuda Tambah Rute Bandara Kertajati', $items[0]['title']);
+        $this->assertSame('udara', $items[0]['category']);
         $this->assertSame('Kompas.com', $items[0]['source']);
         $this->assertSame('Pelabuhan Patimban Tambah Kapasitas Sandar Kapal', $items[1]['title']);
+        $this->assertSame('kapal', $items[1]['category']);
         $this->assertSame(2, $res->json('counts.all'));
+        $this->assertSame(1, $res->json('counts.udara'));
+        $this->assertSame(1, $res->json('counts.kapal'));
     }
 }

@@ -10,25 +10,23 @@ import {
   RefreshCw,
   Search,
   Ship,
-  TowerControl,
   X,
 } from 'lucide-vue-next';
 import { filterTransportNews } from './dashboardTelemetryUtils';
 
 const items = ref([]);
-const counts = ref({ all: 0, pesawat: 0, bandara: 0, kapal: 0 });
+const counts = ref({ all: 0, udara: 0, kapal: 0 });
 const fetchedAt = ref('');
 const provider = ref('Google News ID (RSS)');
 const errorMessage = ref('');
 const isLoading = ref(false);
-const activeCategory = ref('all'); // 'all' | 'pesawat' | 'bandara' | 'kapal'
+const activeCategory = ref('all'); // 'all' | 'udara' | 'kapal'
 const searchQuery = ref('');
 const isCollapsed = ref(false);
 
 const categoryTabs = computed(() => [
   { id: 'all', label: 'Semua', count: counts.value.all || items.value.length },
-  { id: 'pesawat', label: 'Pesawat', count: counts.value.pesawat || 0, icon: Plane },
-  { id: 'bandara', label: 'Bandara', count: counts.value.bandara || 0, icon: TowerControl },
+  { id: 'udara', label: 'Pesawat & Bandara', count: counts.value.udara || 0, icon: Plane },
   { id: 'kapal', label: 'Kapal & Pelabuhan', count: counts.value.kapal || 0, icon: Ship },
 ]);
 
@@ -37,19 +35,15 @@ const filteredItems = computed(() =>
 );
 
 const categoryBadgeClass = (cat) => {
-  if (cat === 'pesawat') {
+  if (cat === 'udara') {
     return 'bg-sky-50 text-sky-700 border-sky-200 dark:bg-sky-950/50 dark:text-sky-300 dark:border-sky-800/70';
-  }
-  if (cat === 'bandara') {
-    return 'bg-indigo-50 text-indigo-700 border-indigo-200 dark:bg-indigo-950/50 dark:text-indigo-300 dark:border-indigo-800/70';
   }
   return 'bg-teal-50 text-[#005851] border-teal-200 dark:bg-teal-950/50 dark:text-[#5eead4] dark:border-teal-800/70';
 };
 
 const categoryShortLabel = (cat) => {
-  if (cat === 'pesawat') return 'Pesawat';
-  if (cat === 'bandara') return 'Bandara';
-  return 'Kapal';
+  if (cat === 'udara') return 'Pesawat & Bandara';
+  return 'Kapal & Pelabuhan';
 };
 
 const fetchNews = async (forceRefresh = false) => {
@@ -69,8 +63,7 @@ const fetchNews = async (forceRefresh = false) => {
     items.value = Array.isArray(data.items) ? data.items : [];
     counts.value = data.counts || {
       all: items.value.length,
-      pesawat: items.value.filter((i) => i.category === 'pesawat').length,
-      bandara: items.value.filter((i) => i.category === 'bandara').length,
+      udara: items.value.filter((i) => i.category === 'udara').length,
       kapal: items.value.filter((i) => i.category === 'kapal').length,
     };
     fetchedAt.value = data.fetched_at || '';

@@ -583,7 +583,7 @@ onUnmounted(() => {
                 :class="dashboardViewMode === 'geospatial' ? 'bg-[#00A99D] text-white shadow-[0_0_12px_rgba(0,169,157,0.35)]' : 'text-slate-300 hover:text-white'"
               >
                 <Globe class="w-3 h-3 text-[#99DFD6]" />
-                <span>Fokus Radar</span>
+                <span>Radar &amp; Feed</span>
               </button>
               <button
                 type="button"
@@ -715,7 +715,7 @@ onUnmounted(() => {
         @jump-pending="jumpToPendingInspections"
       />
 
-      <!-- TRANSPORT NEWS FEED (Dedicated in Fokus Radar Tab) -->
+      <!-- TRANSPORT NEWS FEED (Dedicated in Radar & Feed Tab) -->
       <TransportNewsFeed v-if="dashboardViewMode === 'geospatial'" />
 
       <!-- 5 CLINICAL & MARITIME SURVEILLANCE KPI CARDS -->

@@ -276,16 +276,17 @@ test('dashboardTelemetryUtils computes greetings, operator first name, view mode
 
 test('filterTransportNews filters articles by category and search query', () => {
   const articles = [
-    { id: '1', category: 'pesawat', category_label: 'Pesawat & Maskapai', title: 'Rute Baru Maskapai di Jawa Barat', source: 'Kompas' },
-    { id: '2', category: 'bandara', category_label: 'Bandara', title: 'Bandara Kertajati Layani Penerbangan Umrah', source: 'Antara' },
+    { id: '1', category: 'udara', category_label: 'Pesawat & Bandara', title: 'Rute Baru Maskapai di Jawa Barat', source: 'Kompas' },
+    { id: '2', category: 'udara', category_label: 'Pesawat & Bandara', title: 'Bandara Kertajati Layani Penerbangan Umrah', source: 'Antara' },
     { id: '3', category: 'kapal', category_label: 'Kapal & Pelabuhan', title: 'Pelabuhan Patimban Sandarkan Kapal Roro', source: 'Detik' },
   ];
 
   assert.equal(filterTransportNews(articles, 'all', '').length, 3);
+  assert.equal(filterTransportNews(articles, 'udara', '').length, 2);
   assert.equal(filterTransportNews(articles, 'kapal', '').length, 1);
   assert.equal(filterTransportNews(articles, 'all', 'kertajati').length, 1);
-  assert.equal(filterTransportNews(articles, 'bandara', 'antara').length, 1);
-  assert.equal(filterTransportNews(articles, 'pesawat', 'patimban').length, 0);
+  assert.equal(filterTransportNews(articles, 'udara', 'antara').length, 1);
+  assert.equal(filterTransportNews(articles, 'udara', 'patimban').length, 0);
 });
 
 

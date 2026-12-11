@@ -11,25 +11,28 @@ use Illuminate\Support\Facades\Log;
 
 class TransportNewsFeedService
 {
-    public const CACHE_KEY = 'transport_news_feed:v1';
+    public const CACHE_KEY = 'transport_news_feed:v2';
 
     public const CACHE_TTL_SECONDS = 600;
 
     /**
      * Curated Indonesian aviation, airport, and maritime/port RSS search streams.
      *
-     * @var array<string, array{label: string, query: string}>
+     * @var array<string, array{category: string, label: string, query: string}>
      */
     public const FEEDS = [
         'pesawat' => [
-            'label' => 'Pesawat & Maskapai',
+            'category' => 'udara',
+            'label' => 'Pesawat & Bandara',
             'query' => '(pesawat OR maskapai OR penerbangan) indonesia when:7d',
         ],
         'bandara' => [
-            'label' => 'Bandara',
+            'category' => 'udara',
+            'label' => 'Pesawat & Bandara',
             'query' => '(bandara OR "Bandara Kertajati" OR "Bandara Husein" OR "Soekarno-Hatta" OR "InJourney Airports") when:7d',
         ],
         'kapal' => [
+            'category' => 'kapal',
             'label' => 'Kapal & Pelabuhan',
             'query' => '("kapal laut" OR pelabuhan OR Pelindo OR Patimban OR "Pelabuhan Cirebon" OR pelayaran) indonesia when:7d',
         ],
@@ -85,7 +88,7 @@ class TransportNewsFeedService
             foreach (self::FEEDS as $key => $cfg) {
                 $response = $responses[$key] ?? null;
                 if ($response instanceof Response && $response->successful()) {
-                    $parsed = $this->parseRssXml($response->body(), $key, $cfg['label']);
+                    $parsed = $this->parseRssXml($response->body(), $cfg['category'], $cfg['label']);
                     foreach ($parsed as $article) {
                         $items[] = $article;
                     }
@@ -102,8 +105,7 @@ class TransportNewsFeedService
         $deduped = $this->deduplicateAndSort($items);
         $counts = [
             'all' => count($deduped),
-            'pesawat' => count(array_filter($deduped, fn ($i) => $i['category'] === 'pesawat')),
-            'bandara' => count(array_filter($deduped, fn ($i) => $i['category'] === 'bandara')),
+            'udara' => count(array_filter($deduped, fn ($i) => $i['category'] === 'udara')),
             'kapal' => count(array_filter($deduped, fn ($i) => $i['category'] === 'kapal')),
         ];
 
@@ -233,7 +235,7 @@ class TransportNewsFeedService
     {
         return [
             'items' => [],
-            'counts' => ['all' => 0, 'pesawat' => 0, 'bandara' => 0, 'kapal' => 0],
+            'counts' => ['all' => 0, 'udara' => 0, 'kapal' => 0],
             'fetched_at' => now('Asia/Jakarta')->format('H:i').' WIB',
             'provider' => 'Google News ID (RSS)',
             'error' => $error,
