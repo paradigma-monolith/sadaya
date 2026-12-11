@@ -37,6 +37,11 @@ php artisan route:cache
 php artisan view:cache
 php artisan event:cache
 
+# Muat ulang PHP-FPM agar OPcache langsung membaca routes & kode terbaru
+if command -v systemctl &> /dev/null; then
+    systemctl reload ea-php83-php-fpm 2>/dev/null || systemctl reload php8.3-fpm 2>/dev/null || true
+fi
+
 # 7. Muat ulang antrean Queue & Supervisor Daemons
 echo "🔄 [8/9] Memuat ulang Laravel Queue & Reverb WebSockets..."
 php artisan queue:restart
