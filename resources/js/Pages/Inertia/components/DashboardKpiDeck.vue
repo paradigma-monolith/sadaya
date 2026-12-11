@@ -27,10 +27,14 @@ const handleCardClick = (card) => {
 
 const cards = computed(() => {
   const shipTotal = props.shipStats.total || 0;
-  const shipProgress = shipTotal > 0 ? Math.max(15, Math.round((props.shipStats.sscec / shipTotal) * 100)) : 75;
+  const shipProgress = shipTotal > 0 ? Math.min(100, Math.round((props.shipStats.sscec / shipTotal) * 100)) : 0;
   const tangkapTotal = Number(props.tangkapStats?.total || 0);
   const tangkapRisk = Number(props.tangkapStats?.risk_red || 0) + Number(props.tangkapStats?.risk_yellow || 0);
-  const tangkapCleanPct = tangkapTotal > 0 ? Math.max(15, Math.round(((tangkapTotal - tangkapRisk) / tangkapTotal) * 100)) : 90;
+  const tangkapCleanPct = tangkapTotal > 0 ? Math.min(100, Math.max(0, Math.round(((tangkapTotal - tangkapRisk) / tangkapTotal) * 100))) : 0;
+  const aircraftTotal = Number(props.aircraftStats?.total || 0);
+  const aircraftProgress = aircraftTotal > 0 ? Math.min(100, Number(props.kpi.compliance_rate || 0)) : 0;
+  const totalDocs = Number(props.kpi?.total || 0);
+  const completionProgress = totalDocs > 0 ? Math.min(100, Number(props.kpi.completion_rate || 0)) : 0;
 
   return [
     {
@@ -45,7 +49,7 @@ const cards = computed(() => {
       leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
       rightDetail: `${props.aircraftStats.tidak_layak} Tindakan`,
       rightDetailClass: props.aircraftStats.tidak_layak > 0 ? 'text-rose-600 dark:text-rose-400 font-semibold' : 'text-slate-400 dark:text-slate-500',
-      progress: Math.max(12, props.kpi.compliance_rate || 85),
+      progress: aircraftProgress,
       barClass: 'bg-gradient-to-r from-[#005851] to-[#00A99D]',
       accentClass: 'from-[#005851] via-[#00A99D] to-[#5eead4]',
       activeClass: 'border-[#00A99D] ring-1 ring-[#00A99D] bg-[#F4FBF9] dark:bg-[#0b2825] shadow-md',
@@ -83,7 +87,7 @@ const cards = computed(() => {
       leftDetailClass: 'text-[#557A18] dark:text-[#bef264] font-semibold',
       rightDetail: `${props.kpi.pending} Proses`,
       rightDetailClass: 'text-amber-700 dark:text-amber-400 font-semibold',
-      progress: Math.max(18, props.kpi.completion_rate || 80),
+      progress: completionProgress,
       barClass: 'bg-gradient-to-r from-[#65a30d] to-[#99CC33]',
       accentClass: 'from-[#65a30d] via-[#99CC33] to-[#bef264]',
       activeClass: 'border-[#7CA622] ring-1 ring-[#7CA622] bg-[#F9FCEF] dark:bg-[#192612] shadow-md',
@@ -102,7 +106,7 @@ const cards = computed(() => {
       leftDetailClass: 'text-[#005851] dark:text-[#5eead4] font-semibold',
       rightDetail: `${props.kpi.today} Hari Ini`,
       rightDetailClass: 'text-slate-600 dark:text-slate-300',
-      progress: Math.max(15, props.kpi.completion_rate || 82),
+      progress: completionProgress,
       barClass: 'bg-gradient-to-r from-[#00A99D] to-[#2dd4bf]',
       accentClass: 'from-[#00A99D] via-[#14b8a6] to-[#99CC33]',
       activeClass: 'border-[#00A99D] ring-1 ring-[#00A99D] bg-[#F4FBF9] dark:bg-[#0b2825] shadow-md',

@@ -4,13 +4,22 @@ namespace App\Http\Controllers\Inertia;
 
 use App\Http\Controllers\Controller;
 use App\Models\AircraftSanitationInspection;
+use App\Models\BerhiasInspection;
 use App\Models\FlightMedicalInspection;
 use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
+use App\Models\KesehatanOrangRecord;
 use App\Models\LoginHistory;
+use App\Models\PelatukKomorbid;
+use App\Models\PelatukRujukan;
+use App\Models\PrlInspeksiHsbu;
+use App\Models\PrlInspeksiSab;
+use App\Models\PrlInspeksiTpp;
+use App\Models\PrlSiveraVektor;
 use App\Models\ShipBoardingInspection;
 use App\Models\ShipHealthSurveillance;
 use App\Models\ShipSanitationInspection;
+use App\Models\SkriningTerintegrasi;
 use App\Models\User;
 use App\Services\JavaSeaAisRadarService;
 use App\Services\SinkarkesDashboardService;
@@ -282,7 +291,7 @@ class DashboardController extends Controller
         // ------------------------------------------------------------------
         // SINKARKES Executive Analytics & Total Summary Integration
         // ------------------------------------------------------------------
-        $sinkarkesYear = (int) $request->query('year', 2026);
+        $sinkarkesYear = (int) $request->query('year', (int) now('Asia/Jakarta')->year);
         $sinkarkesWilker = (string) $request->query('wilker', 'all');
         try {
             $sinkarkesData = $sinkarkesService->getDashboardData($sinkarkesYear, $sinkarkesWilker);
@@ -707,6 +716,7 @@ class DashboardController extends Controller
             'ship_stats' => $shipStats,
             'medical_stats' => $medicalStats,
             'tangkap_stats' => $tangkapStats,
+            'unit_summary' => $this->computeCrossUnitSummary(),
             'trend' => $trend,
             'offices' => $officeStats,
             'unassigned' => $unassigned,
@@ -722,6 +732,77 @@ class DashboardController extends Controller
                 'total' => $totalUsers,
                 'roles' => class_exists(Role::class) ? Role::count() : 0,
                 'activities' => Activity::count(),
+            ],
+        ];
+    }
+
+    /**
+     * Compute lightweight cross-Tim-Kerja operational metrics for executive visibility.
+     */
+    protected function computeCrossUnitSummary(): array
+    {
+        $pelatukTotal = Schema::hasTable('kesehatan_orang_records') ? KesehatanOrangRecord::count() : 0;
+        $komorbidTotal = Schema::hasTable('pelatuk_komorbids') ? PelatukKomorbid::count() : 0;
+        $rujukanTotal = Schema::hasTable('pelatuk_rujukans') ? PelatukRujukan::count() : 0;
+        $skriningTotal = Schema::hasTable('skrining_terintegrasis') ? SkriningTerintegrasi::count() : 0;
+        $skriningUnfit = Schema::hasTable('skrining_terintegrasis')
+            ? SkriningTerintegrasi::where('kesimpulan', SkriningTerintegrasi::KESIMPULAN_UNFIT)->count()
+            : 0;
+
+        $tppTotal = Schema::hasTable('prl_inspeksi_tpp') ? PrlInspeksiTpp::count() : 0;
+        $sabTotal = Schema::hasTable('prl_inspeksi_sab') ? PrlInspeksiSab::count() : 0;
+        $hsbuTotal = Schema::hasTable('prl_inspeksi_hsbu') ? PrlInspeksiHsbu::count() : 0;
+
+        $siveraTotal = 0;
+        $siveraMs = 0;
+        if (Schema::hasTable('prl_sivera_vektor')) {
+            $siveraTotal = PrlSiveraVektor::count();
+            $siveraMs = PrlSiveraVektor::where('baku_mutu_status', 'Memenuhi Syarat')->count();
+        }
+
+        $berhiasTotal = 0;
+        $berhiasAvg = 0.0;
+        $berhiasTarget = 0;
+        $berhiasOpenFollowUps = 0;
+        if (Schema::hasTable('berhias_inspections')) {
+            $berhiasRows = BerhiasInspection::query()->get(['nilai_persen', 'target_tercapai', 'follow_ups']);
+            $berhiasTotal = $berhiasRows->count();
+            $berhiasAvg = $berhiasTotal > 0 ? round((float) $berhiasRows->avg('nilai_persen'), 1) : 0.0;
+            $berhiasTarget = $berhiasRows->where('target_tercapai', true)->count();
+            foreach ($berhiasRows as $row) {
+                foreach ($row->follow_ups ?? [] as $fu) {
+                    if (($fu['status'] ?? 'Belum ditindaklanjuti') !== 'Selesai') {
+                        $berhiasOpenFollowUps++;
+                    }
+                }
+            }
+        }
+
+        return [
+            'kesehatan_orang' => [
+                'total' => $pelatukTotal + $komorbidTotal + $rujukanTotal + $skriningTotal,
+                'pelatuk' => $pelatukTotal,
+                'komorbid' => $komorbidTotal,
+                'rujukan' => $rujukanTotal,
+                'skrining' => $skriningTotal,
+                'skrining_unfit' => $skriningUnfit,
+            ],
+            'sanitasi' => [
+                'total' => $tppTotal + $sabTotal + $hsbuTotal,
+                'tpp' => $tppTotal,
+                'sab' => $sabTotal,
+                'hsbu' => $hsbuTotal,
+            ],
+            'sivera' => [
+                'total' => $siveraTotal,
+                'memenuhi_syarat' => $siveraMs,
+                'compliance_pct' => $siveraTotal > 0 ? round(($siveraMs / $siveraTotal) * 100, 1) : 0.0,
+            ],
+            'berhias' => [
+                'total' => $berhiasTotal,
+                'avg_nilai' => $berhiasAvg,
+                'target_tercapai' => $berhiasTarget,
+                'open_follow_ups' => $berhiasOpenFollowUps,
             ],
         ];
     }

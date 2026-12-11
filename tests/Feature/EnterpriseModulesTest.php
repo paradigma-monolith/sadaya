@@ -149,7 +149,14 @@ class EnterpriseModulesTest extends TestCase
         $user = User::where('email', 'admin@hybrid.local')->first();
 
         $response = $this->actingAs($user)->get('/inertia/dashboard');
-        $response->assertStatus(200);
+        $response->assertStatus(200)
+            ->assertInertia(fn ($page) => $page
+                ->component('Inertia/Dashboard')
+                ->has('unit_summary.kesehatan_orang')
+                ->has('unit_summary.sanitasi')
+                ->has('unit_summary.sivera')
+                ->has('unit_summary.berhias')
+            );
     }
 
     public function test_authenticated_user_can_access_audit_logs_endpoint(): void

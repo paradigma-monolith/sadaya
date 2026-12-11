@@ -3,13 +3,23 @@
 namespace App\Providers;
 
 use App\Models\AircraftSanitationInspection;
+use App\Models\BerhiasInspection;
 use App\Models\FlightMedicalInspection;
+use App\Models\JenazahTransportInspection;
 use App\Models\KantorWilker;
+use App\Models\KesehatanOrangRecord;
 use App\Models\LoginHistory;
+use App\Models\PelatukKomorbid;
+use App\Models\PelatukRujukan;
+use App\Models\PrlInspeksiHsbu;
+use App\Models\PrlInspeksiSab;
+use App\Models\PrlInspeksiTpp;
 use App\Models\PrlSiveraVektor;
+use App\Models\ShipHealthSurveillance;
 use App\Models\ShipSanitationInspection;
 use App\Models\SinkarkesDailyReport;
 use App\Models\SinkarkesReport;
+use App\Models\SkriningTerintegrasi;
 use App\Models\User;
 use App\Policies\AuditLogPolicy;
 use App\Policies\InspectionPolicy;
@@ -80,13 +90,23 @@ class AppServiceProvider extends ServiceProvider
 
         foreach ([
             AircraftSanitationInspection::class,
-            ShipSanitationInspection::class,
+            BerhiasInspection::class,
             FlightMedicalInspection::class,
+            JenazahTransportInspection::class,
             KantorWilker::class,
+            KesehatanOrangRecord::class,
             LoginHistory::class,
+            PelatukKomorbid::class,
+            PelatukRujukan::class,
+            PrlInspeksiHsbu::class,
+            PrlInspeksiSab::class,
+            PrlInspeksiTpp::class,
             PrlSiveraVektor::class,
+            ShipHealthSurveillance::class,
+            ShipSanitationInspection::class,
             SinkarkesReport::class,
             SinkarkesDailyReport::class,
+            SkriningTerintegrasi::class,
             User::class,
         ] as $modelClass) {
             $modelClass::saved($invalidateDashboard);

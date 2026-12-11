@@ -79,6 +79,7 @@ const moduleBadgeClass = (mod) => ({
   'bg-[#E0EFEF] dark:bg-cyan-500/15 text-[#005851] dark:text-cyan-300 border border-[#99DFD6] dark:border-cyan-500/40': mod === 'ship',
   'bg-[#F7FCE8] dark:bg-lime-500/15 text-[#557A18] dark:text-lime-300 border border-[#D6EC8E] dark:border-lime-500/40': mod === 'alat',
   'bg-[#E6F7F5] dark:bg-emerald-500/15 text-[#005851] dark:text-emerald-300 border border-[#99DFD6] dark:border-emerald-500/40': mod === 'obat',
+  'bg-violet-50 dark:bg-violet-500/15 text-violet-700 dark:text-violet-300 border border-violet-200 dark:border-violet-500/40': mod === 'jenazah',
 });
 
 const statusBadgeClass = (status) => ({
@@ -148,6 +149,7 @@ const statusBadgeClass = (status) => ({
           <option value="submitted">Diajukan</option>
           <option value="approved">Disetujui</option>
           <option value="verified">Diverifikasi</option>
+          <option value="rejected">Ditolak</option>
         </select>
 
         <div class="relative w-44 sm:w-52">

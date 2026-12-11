@@ -6,6 +6,7 @@ import { useTheme } from '@/composables/useTheme';
 import HybridNavbar from '../../Components/HybridNavbar.vue';
 import BaseChart from '../../Components/BaseChart.vue';
 import DashboardKpiDeck from './components/DashboardKpiDeck.vue';
+import CrossUnitSummaryDeck from './components/CrossUnitSummaryDeck.vue';
 import {
   DASHBOARD_VIEW_MODE_STORAGE_KEY,
   getIndonesianTimeGreeting,
@@ -33,6 +34,7 @@ import {
   ArrowDown,
   MapPin,
   ShieldCheck,
+  PackageCheck,
   X,
 } from 'lucide-vue-next';
 
@@ -86,6 +88,10 @@ const props = defineProps({
   tangkap_stats: {
     type: Object,
     default: () => ({ total: 0, period: 0, pending: 0, risk_red: 0, risk_yellow: 0 }),
+  },
+  unit_summary: {
+    type: Object,
+    default: () => ({}),
   },
   trend: {
     type: Object,
@@ -174,7 +180,7 @@ const liveFeedSectionRef = ref(null);
 const pendingFocusToSubmitted = ref(false);
 
 const scrollToLiveFeed = async () => {
-  if (dashboardViewMode.value === 'sinkarkes') {
+  if (dashboardViewMode.value !== 'all' && dashboardViewMode.value !== 'analytics') {
     dashboardViewMode.value = 'all';
   }
   await nextTick();
@@ -183,7 +189,7 @@ const scrollToLiveFeed = async () => {
 
 const jumpToPendingInspections = async () => {
   selectedModuleKey.value = 'all';
-  if (dashboardViewMode.value === 'sinkarkes') {
+  if (dashboardViewMode.value !== 'all' && dashboardViewMode.value !== 'analytics') {
     dashboardViewMode.value = 'all';
   }
   await nextTick();
@@ -325,7 +331,10 @@ const moduleIconMap = {
   ship: Ship,
   alat: Stethoscope,
   obat: Pill,
+  jenazah: PackageCheck,
 };
+
+const jenazahCount = computed(() => Number((props.modules || []).find((m) => m.key === 'jenazah')?.total || 0));
 
 // ---------------------------------------------------------------------------
 // Multi-Series ECharts Trend Chart
@@ -337,6 +346,7 @@ const seriesVisibility = ref({
   ship: true,
   alat: false,
   obat: false,
+  jenazah: false,
 });
 
 const toggleSeries = (key) => {
@@ -387,6 +397,14 @@ const trendChartOption = computed(() => {
       name: 'Obat',
       color: '#E11D48', // Harmonized Alert/Rose Accent
       data: props.trend?.obat || [],
+      lineWidth: 1.8,
+      area: false,
+    },
+    {
+      key: 'jenazah',
+      name: 'Jenazah',
+      color: '#8B5CF6',
+      data: props.trend?.jenazah || [],
       lineWidth: 1.8,
       area: false,
     },
@@ -708,6 +726,12 @@ onUnmounted(() => {
         @toggle-module="(key) => (selectedModuleKey = selectedModuleKey === key ? 'all' : key)"
       />
 
+      <!-- 4 CROSS-UNIT TIM KERJA SUMMARY CARDS -->
+      <CrossUnitSummaryDeck
+        v-if="dashboardViewMode === 'all' || dashboardViewMode === 'analytics'"
+        :unit-summary="unit_summary"
+      />
+
       <!-- ========================================================================= -->
       <!-- MULTI-RADAR & WILKER TELEMETRY DECK (Dedicated Analytics Mode)            -->
       <!-- ========================================================================= -->
@@ -808,6 +832,13 @@ onUnmounted(() => {
                 <Check class="w-2 h-2 stroke-[3]" />
               </span>
               <span :class="seriesVisibility.obat ? 'font-bold text-slate-800 dark:text-rose-300' : 'text-slate-400 dark:text-slate-500'">Obat ({{ medical_stats.obat }})</span>
+            </button>
+
+            <button type="button" @click="toggleSeries('jenazah')" class="inline-flex items-center gap-1 cursor-pointer">
+              <span class="w-3 h-3 rounded flex items-center justify-center text-white" :class="seriesVisibility.jenazah ? 'bg-violet-500' : 'bg-slate-200 dark:bg-slate-700'">
+                <Check class="w-2 h-2 stroke-[3]" />
+              </span>
+              <span :class="seriesVisibility.jenazah ? 'font-bold text-violet-700 dark:text-violet-300' : 'text-slate-400 dark:text-slate-500'">Jenazah ({{ jenazahCount }})</span>
             </button>
           </div>
         </div>
