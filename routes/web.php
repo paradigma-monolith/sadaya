@@ -505,8 +505,10 @@ Route::middleware('auth')->group(function () {
         Route::post('/read-all', [NotificationController::class, 'markAllAsRead'])->name('readAll');
     });
 
-    // Real-Time Live Chat (Reverb WebSocket Powered)
+    // Real-Time Live Chat (Reverb WebSocket Powered + Online Presence & Personal DM)
     Route::get('/chat/messages', [ChatController::class, 'index'])->name('chat.index');
+    Route::get('/chat/contacts', [ChatController::class, 'contacts'])->name('chat.contacts');
+    Route::post('/chat/heartbeat', [ChatController::class, 'heartbeat'])->name('chat.heartbeat');
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
     Route::delete('/chat/messages/{chatMessage}', [ChatController::class, 'destroy'])
         ->whereNumber('chatMessage')

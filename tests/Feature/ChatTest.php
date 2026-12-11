@@ -6,6 +6,7 @@ use App\Events\ChatMessageSent;
 use App\Models\ChatMessage;
 use App\Models\User;
 use App\Services\LiveChatSettingService;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
@@ -309,5 +310,150 @@ class ChatTest extends TestCase
             ->assertJson(['status' => 'success', 'deleted_count' => 1]);
 
         $this->assertDatabaseCount('chat_messages', 0);
+    }
+
+    public function test_contacts_endpoint_lists_active_users_with_online_status_and_unread_dms(): void
+    {
+        $me = User::factory()->create(['name' => 'Petugas Utama']);
+        $onlinePeer = User::factory()->create([
+            'name' => 'Dr. Online Kertajati',
+            'lokasi_penempatan' => 'Wilker Kertajati',
+            'last_seen_at' => now()->subSeconds(20),
+        ]);
+        $offlinePeer = User::factory()->create([
+            'name' => 'Petugas Offline',
+            'last_seen_at' => now()->subHours(2),
+        ]);
+        $inactivePeer = User::factory()->create([
+            'name' => 'Pegawai Nonaktif',
+            'status_pegawai_aktif' => 'Nonaktif',
+            'last_seen_at' => now(),
+        ]);
+
+        ChatMessage::create([
+            'user_id' => $onlinePeer->id,
+            'recipient_id' => $me->id,
+            'user_name' => $onlinePeer->name,
+            'message' => 'Mohon cek manifest pesawat',
+        ]);
+
+        $res = $this->actingAs($me)->getJson('/chat/contacts');
+        $res->assertOk()
+            ->assertJsonPath('online_count', 1)
+            ->assertJsonPath('unread_dm_total', 1);
+
+        $contacts = collect($res->json('contacts'));
+        $this->assertNull($contacts->firstWhere('id', $inactivePeer->id));
+
+        $first = $contacts->first();
+        $this->assertSame($onlinePeer->id, $first['id']);
+        $this->assertTrue($first['is_online']);
+        $this->assertSame('online', $first['status']);
+        $this->assertSame(1, $first['unread_count']);
+        $this->assertSame('Mohon cek manifest pesawat', $first['last_message']);
+
+        $off = $contacts->firstWhere('id', $offlinePeer->id);
+        $this->assertFalse($off['is_online']);
+        $this->assertSame('offline', $off['status']);
+    }
+
+    public function test_personal_direct_messages_are_isolated_from_public_room_and_mark_read(): void
+    {
+        Event::fake([ChatMessageSent::class]);
+
+        $sender = User::factory()->create(['name' => 'Pengirim DM']);
+        $recipient = User::factory()->create(['name' => 'Penerima DM']);
+        $bystander = User::factory()->create(['name' => 'Petugas Lain']);
+
+        // Send personal DM to recipient
+        $dmRes = $this->actingAs($sender)->postJson('/chat/messages', [
+            'message' => 'Koordinasi rahasia kapal',
+            'recipient_id' => $recipient->id,
+        ]);
+        $dmRes->assertOk()
+            ->assertJsonPath('message.recipient_id', $recipient->id)
+            ->assertJsonPath('message.message', 'Koordinasi rahasia kapal');
+
+        Event::assertDispatched(ChatMessageSent::class, function (ChatMessageSent $event) use ($recipient) {
+            $channels = $event->broadcastOn();
+
+            return count($channels) === 1
+                && $channels[0] instanceof PrivateChannel
+                && $channels[0]->name === 'private-App.Models.User.'.$recipient->id;
+        });
+
+        // Send public room message
+        ChatMessage::create([
+            'user_id' => $bystander->id,
+            'recipient_id' => null,
+            'user_name' => $bystander->name,
+            'message' => 'Pesan umum semua wilker',
+        ]);
+
+        // Public room must not leak DM
+        $publicRes = $this->actingAs($bystander)->getJson('/chat/messages');
+        $publicRes->assertOk();
+        $publicTexts = collect($publicRes->json('data'))->pluck('message')->all();
+        $this->assertSame(['Pesan umum semua wilker'], $publicTexts);
+
+        // Bystander opening thread with sender sees zero DMs between sender & recipient
+        $bystanderThread = $this->actingAs($bystander)->getJson("/chat/messages?peer_id={$sender->id}");
+        $bystanderThread->assertOk();
+        $this->assertCount(0, $bystanderThread->json('data'));
+
+        // Recipient opens DM thread -> gets DM and marks read_at
+        $recipientThread = $this->actingAs($recipient)->getJson("/chat/messages?peer_id={$sender->id}");
+        $recipientThread->assertOk()
+            ->assertJsonPath('unread_dm_total', 0);
+        $this->assertCount(1, $recipientThread->json('data'));
+        $this->assertNotNull(ChatMessage::where('recipient_id', $recipient->id)->first()?->read_at);
+    }
+
+    public function test_heartbeat_and_personal_chat_restrictions(): void
+    {
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('Super Admin');
+        $staff = User::where('email', 'staff@hybrid.local')->firstOrFail();
+
+        $this->actingAs($staff)->postJson('/chat/heartbeat')
+            ->assertOk()
+            ->assertJsonStructure(['status', 'online_count', 'unread_dm_total', 'settings']);
+        $this->assertNotNull($staff->fresh()->last_seen_at);
+
+        // Cannot DM self
+        $this->actingAs($staff)->postJson('/chat/messages', [
+            'message' => 'Halo diri sendiri',
+            'recipient_id' => $staff->id,
+        ])->assertStatus(422);
+
+        // Disable personal chat from admin settings
+        $this->actingAs($admin)->putJson('/manajemen-user/live-chat/settings', [
+            'enabled' => true,
+            'allow_send' => true,
+            'allow_personal_chat' => false,
+            'show_online_users' => true,
+            'allowed_roles' => [],
+            'title' => 'Komunikasi Wilker BKK',
+            'channel_label' => 'chat-channel',
+            'welcome_title' => 'Koordinasi Induk & 6 Wilker BKK',
+            'welcome_message' => 'Public only.',
+            'history_limit' => 50,
+            'max_message_length' => 1000,
+            'polling_interval_sec' => 4,
+            'show_timestamps' => true,
+            'sound_default_enabled' => true,
+        ])->assertOk();
+
+        $this->actingAs($staff)->getJson("/chat/messages?peer_id={$admin->id}")->assertStatus(403);
+        $this->actingAs($staff)->postJson('/chat/messages', [
+            'message' => 'Coba DM saat dimatikan',
+            'recipient_id' => $admin->id,
+        ])->assertStatus(403);
+
+        // Public chat still works
+        $this->actingAs($staff)->postJson('/chat/messages', [
+            'message' => 'Pesan grup tetap bisa',
+        ])->assertOk();
     }
 }

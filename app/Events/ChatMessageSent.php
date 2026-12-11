@@ -5,6 +5,7 @@ namespace App\Events;
 use App\Models\ChatMessage;
 use Illuminate\Broadcasting\Channel;
 use Illuminate\Broadcasting\InteractsWithSockets;
+use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Foundation\Events\Dispatchable;
 use Illuminate\Queue\SerializesModels;
@@ -24,12 +25,18 @@ class ChatMessageSent implements ShouldBroadcastNow
     }
 
     /**
-     * Get the channels the event should broadcast on.
+     * Broadcast public room messages to `chat-channel` and personal DMs to recipient's private channel.
      *
      * @return array<int, \Illuminate\Broadcasting\Channel>
      */
     public function broadcastOn(): array
     {
+        if ($this->chatMessage->recipient_id !== null) {
+            return [
+                new PrivateChannel('App.Models.User.'.(int) $this->chatMessage->recipient_id),
+            ];
+        }
+
         return [
             new Channel('chat-channel'),
         ];
@@ -53,6 +60,7 @@ class ChatMessageSent implements ShouldBroadcastNow
         return [
             'id' => $this->chatMessage->id,
             'user_id' => $this->chatMessage->user_id,
+            'recipient_id' => $this->chatMessage->recipient_id,
             'user_name' => $this->chatMessage->user_name,
             'user_avatar' => $this->chatMessage->user_avatar,
             'message' => $this->chatMessage->message,

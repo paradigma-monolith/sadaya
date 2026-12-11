@@ -14,6 +14,8 @@ export const DEFAULT_USER_CHAT_PREFS = {
 export const DEFAULT_SERVER_CHAT_CONFIG = {
   enabled: true,
   allow_send: true,
+  allow_personal_chat: true,
+  show_online_users: true,
   allowed_roles: [],
   title: 'Komunikasi Wilker BKK',
   channel_label: 'chat-channel',
@@ -111,4 +113,30 @@ export function resolveEffectiveChatConfig(serverConfig, userPrefs) {
     pollingIntervalMs: pollSec * 1000,
     maxMessageLength,
   };
+}
+
+/**
+ * Filter active staff contact list by presence/thread scope and search query.
+ */
+export function filterChatContacts(contacts = [], filterMode = 'all', query = '') {
+  const list = Array.isArray(contacts) ? contacts : [];
+  const mode = String(filterMode || 'all').toLowerCase();
+  const q = String(query || '').trim().toLowerCase();
+
+  return list.filter((contact) => {
+    if (!contact) return false;
+    if (mode === 'online' && !contact.is_online) {
+      return false;
+    }
+    if (mode === 'dm' && !(Number(contact.unread_count) > 0 || contact.last_message)) {
+      return false;
+    }
+    if (!q) return true;
+    return (
+      String(contact.name || '').toLowerCase().includes(q) ||
+      String(contact.jabatan || '').toLowerCase().includes(q) ||
+      String(contact.tim_kerja || '').toLowerCase().includes(q) ||
+      String(contact.lokasi_penempatan || '').toLowerCase().includes(q)
+    );
+  });
 }

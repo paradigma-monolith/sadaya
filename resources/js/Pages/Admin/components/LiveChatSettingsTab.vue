@@ -30,6 +30,8 @@ const isClearing = ref(false);
 const buildFormState = (src = {}) => ({
   enabled: src.enabled ?? true,
   allow_send: src.allow_send ?? true,
+  allow_personal_chat: src.allow_personal_chat ?? true,
+  show_online_users: src.show_online_users ?? true,
   allowed_roles: Array.isArray(src.allowed_roles) ? [...src.allowed_roles] : [],
   title: src.title || 'Komunikasi Wilker BKK',
   channel_label: src.channel_label || 'chat-channel',
@@ -243,6 +245,52 @@ const handleClearHistory = async () => {
                 </div>
                 <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
                   Matikan untuk mengaktifkan <strong>Mode Siaran</strong> (hanya Admin/Super Admin bisa menulis).
+                </p>
+              </div>
+            </label>
+
+            <!-- Online Users Presence Toggle -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+              :class="form.show_online_users
+                ? 'border-[#00A99D]/60 bg-[#E6F7F5]/40 dark:bg-[#00A99D]/10'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d141b]'"
+            >
+              <input
+                v-model="form.show_online_users"
+                type="checkbox"
+                class="mt-0.5 rounded border-slate-300 text-[#005851] focus:ring-[#00A99D]"
+              />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Users class="w-3.5 h-3.5 text-[#00A99D]" />
+                  <span>Tampilkan Petugas Online</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Menampilkan daftar petugas yang sedang aktif &amp; indikator status Online di jendela Live Chat.
+                </p>
+              </div>
+            </label>
+
+            <!-- Personal 1-on-1 Chat Toggle -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+              :class="form.allow_personal_chat
+                ? 'border-[#00A99D]/60 bg-[#E6F7F5]/40 dark:bg-[#00A99D]/10'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d141b]'"
+            >
+              <input
+                v-model="form.allow_personal_chat"
+                type="checkbox"
+                class="mt-0.5 rounded border-slate-300 text-[#005851] focus:ring-[#00A99D]"
+              />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <MessageSquare class="w-3.5 h-3.5 text-[#00A99D]" />
+                  <span>Izinkan Chat Personal (1-on-1)</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Memungkinkan petugas mengirim pesan pribadi langsung ke rekan kerja tertentu.
                 </p>
               </div>
             </label>

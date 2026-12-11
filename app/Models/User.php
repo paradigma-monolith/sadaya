@@ -43,6 +43,7 @@ class User extends Authenticatable implements HasMedia
         'status_pegawai_aktif',
         'password',
         'avatar',
+        'last_seen_at',
     ];
 
     /**
@@ -73,6 +74,7 @@ class User extends Authenticatable implements HasMedia
     {
         return [
             'email_verified_at' => 'datetime',
+            'last_seen_at' => 'datetime',
             'password' => 'hashed',
         ];
     }

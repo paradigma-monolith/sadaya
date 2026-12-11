@@ -37,6 +37,7 @@ import {
   loadUserChatPrefs,
   saveUserChatPrefs,
   resolveEffectiveChatConfig,
+  filterChatContacts,
   LIVE_CHAT_PREFS_STORAGE_KEY,
 } from '../../resources/js/utils/liveChatPrefs.js';
 
@@ -342,6 +343,17 @@ test('liveChatPrefs normalizes, persists, and resolves effective Live Chat confi
   // Follow server sound default when user mute preference is null
   const defaultFollow = resolveEffectiveChatConfig({ sound_default_enabled: false }, { muted: null });
   assert.equal(defaultFollow.isMuted, true);
+
+  // Filter active staff contacts by mode & search query
+  const contacts = [
+    { id: 1, name: 'Dr. Rina', jabatan: 'Dokter', lokasi_penempatan: 'Wilker Kertajati', is_online: true, unread_count: 2, last_message: 'Siap dok' },
+    { id: 2, name: 'Budi Santoso', jabatan: 'Sanitarian', lokasi_penempatan: 'Wilker Cirebon', is_online: false, unread_count: 0, last_message: null },
+  ];
+  assert.equal(filterChatContacts(contacts, 'all', '').length, 2);
+  assert.equal(filterChatContacts(contacts, 'online', '').length, 1);
+  assert.equal(filterChatContacts(contacts, 'dm', '').length, 1);
+  assert.equal(filterChatContacts(contacts, 'all', 'cirebon').length, 1);
+  assert.equal(filterChatContacts(contacts, 'online', 'cirebon').length, 0);
 });
 
 

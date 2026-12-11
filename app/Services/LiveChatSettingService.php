@@ -14,6 +14,10 @@ class LiveChatSettingService
 
     public const STORAGE_FILENAME = 'live_chat_settings.json';
 
+    public const ONLINE_THRESHOLD_SECONDS = 120;
+
+    public const RECENT_THRESHOLD_SECONDS = 900;
+
     /**
      * Default Live Chat global configuration.
      *
@@ -24,6 +28,8 @@ class LiveChatSettingService
         return [
             'enabled' => true,
             'allow_send' => true,
+            'allow_personal_chat' => true,
+            'show_online_users' => true,
             'allowed_roles' => [],
             'title' => 'Komunikasi Wilker BKK',
             'channel_label' => 'chat-channel',
@@ -179,6 +185,27 @@ class LiveChatSettingService
     }
 
     /**
+     * Record user presence timestamp (throttled to avoid hot-row DB writes on every request).
+     */
+    public function touchUserPresence(?User $user, bool $force = false): void
+    {
+        if (! $user) {
+            return;
+        }
+
+        $throttleKey = 'live_chat:presence_touch:'.$user->id;
+        if (! $force && ! Cache::add($throttleKey, 1, 25)) {
+            return;
+        }
+
+        try {
+            User::query()->whereKey($user->id)->update(['last_seen_at' => now()]);
+        } catch (\Throwable) {
+            // Safe no-op if migration is still pending
+        }
+    }
+
+    /**
      * Shape client-safe Live Chat payload with resolved user capabilities.
      *
      * @return array<string, mixed>
@@ -190,6 +217,8 @@ class LiveChatSettingService
         return [
             'enabled' => (bool) $cfg['enabled'],
             'allow_send' => (bool) $cfg['allow_send'],
+            'allow_personal_chat' => (bool) $cfg['allow_personal_chat'],
+            'show_online_users' => (bool) $cfg['show_online_users'],
             'allowed_roles' => $cfg['allowed_roles'],
             'title' => $cfg['title'],
             'channel_label' => $cfg['channel_label'],
@@ -238,6 +267,8 @@ class LiveChatSettingService
         return [
             'enabled' => filter_var($raw['enabled'] ?? $defaults['enabled'], FILTER_VALIDATE_BOOLEAN),
             'allow_send' => filter_var($raw['allow_send'] ?? $defaults['allow_send'], FILTER_VALIDATE_BOOLEAN),
+            'allow_personal_chat' => filter_var($raw['allow_personal_chat'] ?? $defaults['allow_personal_chat'], FILTER_VALIDATE_BOOLEAN),
+            'show_online_users' => filter_var($raw['show_online_users'] ?? $defaults['show_online_users'], FILTER_VALIDATE_BOOLEAN),
             'allowed_roles' => $allowedRoles,
             'title' => $title !== '' ? mb_substr($title, 0, 80) : $defaults['title'],
             'channel_label' => $channelLabel !== '' ? mb_substr($channelLabel, 0, 50) : $defaults['channel_label'],

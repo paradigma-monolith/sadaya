@@ -36,6 +36,11 @@ class HandleInertiaRequests extends Middleware
      */
     public function share(Request $request): array
     {
+        $user = $request->user();
+        if ($user) {
+            app(LiveChatSettingService::class)->touchUserPresence($user);
+        }
+
         return [
             ...parent::share($request),
             'appName' => config('app.name', 'SADAYA'),

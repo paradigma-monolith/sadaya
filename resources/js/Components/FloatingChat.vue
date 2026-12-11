@@ -6,24 +6,28 @@ import {
   loadUserChatPrefs,
   saveUserChatPrefs,
   resolveEffectiveChatConfig,
+  filterChatContacts,
   DEFAULT_USER_CHAT_PREFS,
 } from '@/utils/liveChatPrefs';
 import {
-  MessageSquare,
-  Send,
-  X,
-  Minimize2,
-  Maximize2,
-  Radio,
-  Sparkles,
+  ArrowLeft,
   CheckCheck,
+  ExternalLink,
+  Lock,
+  Maximize2,
+  MessageSquare,
+  Minimize2,
+  Radio,
+  RotateCw,
+  Search,
+  Send,
+  Settings,
+  Sparkles,
+  Trash2,
+  Users,
   Volume2,
   VolumeX,
-  RotateCw,
-  Settings,
-  Trash2,
-  Lock,
-  ExternalLink,
+  X,
 } from 'lucide-vue-next';
 
 const props = defineProps({
@@ -61,8 +65,15 @@ const {
   chatUnreadCount: unreadCount,
   chatWsConnected: wsConnected,
   chatSettings: fetchedChatSettings,
+  chatContacts: contacts,
+  chatOnlineCount: onlineCount,
+  chatUnreadDmTotal: unreadDmTotal,
   ensureChatLoaded,
   ensureChatEchoListener,
+  ensurePrivateChatEchoListener,
+  unregisterPrivateChatEchoHandler,
+  ensureChatContactsLoaded,
+  sendChatHeartbeat,
 } = useGlobalFeeds();
 
 // User personal preferences persisted in localStorage
@@ -78,16 +89,37 @@ const isWidgetVisible = computed(() => effectiveConfig.value.can_view !== false)
 const isChatEnabled = computed(() => Boolean(effectiveConfig.value.enabled));
 const canUserSend = computed(() => Boolean(effectiveConfig.value.can_send));
 const canModerate = computed(() => Boolean(effectiveConfig.value.can_moderate));
+const showOnlineUsers = computed(() => Boolean(effectiveConfig.value.show_online_users));
+const allowPersonalChat = computed(() => Boolean(effectiveConfig.value.allow_personal_chat));
+const totalUnreadBadge = computed(() => unreadCount.value + unreadDmTotal.value);
 
 // Chat UI State
 const isOpen = ref(false);
+const activeRoomTab = ref('public'); // 'public' | 'contacts'
 const showPrefsPanel = ref(false);
 const inputMessage = ref('');
 const isSending = ref(false);
 const deletingId = ref(null);
 const sendError = ref('');
 const messagesContainer = ref(null);
+
+// Contacts & Personal 1-on-1 DM State
+const contactFilterMode = ref('all'); // 'all' | 'online' | 'dm'
+const contactSearchQuery = ref('');
+const activePeer = ref(null);
+const dmMessages = ref([]);
+const isLoadingDm = ref(false);
+
 let pollTimer = null;
+let heartbeatTimer = null;
+
+const filteredContacts = computed(() =>
+  filterChatContacts(contacts.value, contactFilterMode.value, contactSearchQuery.value)
+);
+
+const activeMessages = computed(() =>
+  activeRoomTab.value === 'contacts' && activePeer.value ? dmMessages.value : messages.value
+);
 
 const updatePref = (patch) => {
   userPrefs.value = saveUserChatPrefs({ ...userPrefs.value, ...patch });
@@ -105,7 +137,6 @@ const toggleExpanded = () => {
   updatePref({ expanded: !effectiveConfig.value.isExpanded });
 };
 
-// Retrieve CSRF token from document meta tag if available
 const getCsrfToken = () => {
   if (typeof document !== 'undefined') {
     const meta = document.querySelector('meta[name="csrf-token"]');
@@ -116,7 +147,6 @@ const getCsrfToken = () => {
   return '';
 };
 
-// Play a synthesized chime using Web Audio API
 const playChime = () => {
   if (effectiveConfig.value.isMuted || typeof window === 'undefined') return;
   try {
@@ -127,8 +157,8 @@ const playChime = () => {
     const gain = ctx.createGain();
 
     osc.type = 'sine';
-    osc.frequency.setValueAtTime(587.33, ctx.currentTime); // D5
-    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12); // A5
+    osc.frequency.setValueAtTime(587.33, ctx.currentTime);
+    osc.frequency.exponentialRampToValueAtTime(880, ctx.currentTime + 0.12);
 
     gain.gain.setValueAtTime(0.12, ctx.currentTime);
     gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
@@ -152,8 +182,13 @@ const scrollToBottom = () => {
 const toggleChat = () => {
   isOpen.value = !isOpen.value;
   if (isOpen.value) {
-    unreadCount.value = 0;
+    if (activeRoomTab.value === 'public') {
+      unreadCount.value = 0;
+    }
     scrollToBottom();
+    if (showOnlineUsers.value || allowPersonalChat.value) {
+      ensureChatContactsLoaded(prefix.value, { force: true });
+    }
     startPolling();
   } else {
     showPrefsPanel.value = false;
@@ -161,9 +196,28 @@ const toggleChat = () => {
   }
 };
 
-// Fetch latest chat history (uses shared TTL cache unless forced / polling)
+const switchRoomTab = (tab) => {
+  activeRoomTab.value = tab;
+  sendError.value = '';
+  if (tab === 'public') {
+    unreadCount.value = 0;
+    scrollToBottom();
+  } else if (showOnlineUsers.value || allowPersonalChat.value) {
+    ensureChatContactsLoaded(prefix.value, { force: true });
+    if (activePeer.value) {
+      scrollToBottom();
+    }
+  }
+};
+
 const fetchMessages = async (silent = false, force = !silent) => {
   if (!isWidgetVisible.value) return;
+
+  if (activeRoomTab.value === 'contacts' && activePeer.value) {
+    await fetchDirectThread(activePeer.value.id, silent);
+    return;
+  }
+
   const prevLen = messages.value.length;
   const lastId = prevLen > 0 ? messages.value[prevLen - 1]?.id : null;
   await ensureChatLoaded(prefix.value, { force });
@@ -172,19 +226,86 @@ const fetchMessages = async (silent = false, force = !silent) => {
 
   if (nextLastId !== lastId || prevLen === 0) {
     scrollToBottom();
-    if (silent && nextLen > prevLen && !isOpen.value) {
+    if (silent && nextLen > prevLen && (!isOpen.value || activeRoomTab.value !== 'public')) {
       unreadCount.value++;
       playChime();
     }
   }
 };
 
-// Start background interval polling when chat is open as fallback
+const fetchDirectThread = async (peerId, silent = false) => {
+  if (!peerId || !allowPersonalChat.value) return;
+  if (!silent) {
+    isLoadingDm.value = true;
+  }
+
+  try {
+    const prevLastId = dmMessages.value.length > 0 ? dmMessages.value[dmMessages.value.length - 1]?.id : null;
+    const res = await fetch(getUrl(`/chat/messages?peer_id=${peerId}`), {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    });
+
+    if (res.ok) {
+      const json = await res.json();
+      if (json.peer) {
+        activePeer.value = json.peer;
+      }
+      if (Array.isArray(json.data)) {
+        dmMessages.value = json.data;
+        const nextLastId = dmMessages.value.length > 0 ? dmMessages.value[dmMessages.value.length - 1]?.id : null;
+        if (nextLastId !== prevLastId || !silent) {
+          scrollToBottom();
+        }
+      }
+      if (typeof json.unread_dm_total === 'number') {
+        unreadDmTotal.value = json.unread_dm_total;
+      }
+      if (typeof json.online_count === 'number') {
+        onlineCount.value = json.online_count;
+      }
+      // Clear local unread counter for this contact
+      contacts.value = contacts.value.map((c) =>
+        c.id === peerId ? { ...c, unread_count: 0 } : c
+      );
+    }
+  } catch {
+    // Keep existing stream on transient error
+  } finally {
+    if (!silent) {
+      isLoadingDm.value = false;
+    }
+  }
+};
+
+const openPersonalChat = async (contact) => {
+  if (!contact || !allowPersonalChat.value) return;
+  activeRoomTab.value = 'contacts';
+  activePeer.value = contact;
+  dmMessages.value = [];
+  sendError.value = '';
+  await fetchDirectThread(contact.id, false);
+};
+
+const closePersonalThread = () => {
+  activePeer.value = null;
+  dmMessages.value = [];
+  sendError.value = '';
+  ensureChatContactsLoaded(prefix.value, { force: true });
+};
+
 const startPolling = () => {
   stopPolling();
   const intervalMs = effectiveConfig.value.pollingIntervalMs || 4000;
   pollTimer = setInterval(() => {
-    if (isOpen.value && isWidgetVisible.value) {
+    if (!isOpen.value || !isWidgetVisible.value) return;
+    if (activeRoomTab.value === 'contacts') {
+      if (activePeer.value) {
+        fetchDirectThread(activePeer.value.id, true);
+      } else {
+        ensureChatContactsLoaded(prefix.value, { force: true });
+      }
+    } else {
       fetchMessages(true, true);
     }
   }, intervalMs);
@@ -212,16 +333,24 @@ const handleComposerEnter = () => {
   }
 };
 
-// Send message via POST /chat/messages
 const sendMessage = async (textToSend = null) => {
   const content = (typeof textToSend === 'string' ? textToSend : inputMessage.value).trim();
   if (!content || isSending.value || !canUserSend.value) return;
+
+  const targetRecipientId =
+    activeRoomTab.value === 'contacts' && activePeer.value ? activePeer.value.id : null;
+
+  if (targetRecipientId && !allowPersonalChat.value) return;
 
   isSending.value = true;
   sendError.value = '';
 
   try {
     const token = getCsrfToken();
+    const bodyPayload = targetRecipientId
+      ? { message: content, recipient_id: targetRecipientId }
+      : { message: content };
+
     const res = await fetch(getUrl('/chat/messages'), {
       method: 'POST',
       credentials: 'same-origin',
@@ -231,14 +360,31 @@ const sendMessage = async (textToSend = null) => {
         'X-Requested-With': 'XMLHttpRequest',
         Accept: 'application/json',
       },
-      body: JSON.stringify({ message: content }),
+      body: JSON.stringify(bodyPayload),
     });
 
     if (res.ok) {
       const data = await res.json();
-      if (data.message && !messages.value.some((m) => m.id === data.message.id)) {
-        messages.value.push(data.message);
-        scrollToBottom();
+      if (data.message) {
+        if (targetRecipientId) {
+          if (!dmMessages.value.some((m) => m.id === data.message.id)) {
+            dmMessages.value.push(data.message);
+            scrollToBottom();
+          }
+          contacts.value = contacts.value.map((c) =>
+            c.id === targetRecipientId
+              ? {
+                  ...c,
+                  last_message: data.message.message,
+                  last_message_from_me: true,
+                  last_message_at: data.message.created_at,
+                }
+              : c
+          );
+        } else if (!messages.value.some((m) => m.id === data.message.id)) {
+          messages.value.push(data.message);
+          scrollToBottom();
+        }
       }
       inputMessage.value = '';
     } else {
@@ -259,7 +405,6 @@ const sendMessage = async (textToSend = null) => {
   }
 };
 
-// Delete individual message (Admin / Super Admin moderation)
 const deleteMessage = async (msgId) => {
   if (!canModerate.value || deletingId.value) return;
   deletingId.value = msgId;
@@ -276,6 +421,7 @@ const deleteMessage = async (msgId) => {
     });
     if (res.ok) {
       messages.value = messages.value.filter((m) => m.id !== msgId);
+      dmMessages.value = dmMessages.value.filter((m) => m.id !== msgId);
     } else {
       sendError.value = 'Gagal menghapus pesan dari riwayat Live Chat.';
     }
@@ -286,6 +432,37 @@ const deleteMessage = async (msgId) => {
   }
 };
 
+const onIncomingPersonalEvent = (event) => {
+  if (!isWidgetVisible.value || !allowPersonalChat.value) return;
+  const senderId = Number(event.user_id);
+
+  const viewingThisThread =
+    isOpen.value &&
+    activeRoomTab.value === 'contacts' &&
+    activePeer.value &&
+    Number(activePeer.value.id) === senderId;
+
+  if (viewingThisThread) {
+    if (!dmMessages.value.some((m) => m.id === event.id)) {
+      dmMessages.value.push(event);
+      scrollToBottom();
+    }
+    fetchDirectThread(senderId, true);
+  } else {
+    unreadDmTotal.value++;
+    playChime();
+    if (isOpen.value && activeRoomTab.value === 'contacts') {
+      ensureChatContactsLoaded(prefix.value, { force: true });
+    }
+  }
+};
+
+const contactDotClass = (contact) => {
+  if (contact.is_online) return 'bg-emerald-500';
+  if (contact.status === 'recent') return 'bg-amber-400';
+  return 'bg-slate-400';
+};
+
 onMounted(() => {
   if (!isWidgetVisible.value) return;
 
@@ -293,7 +470,7 @@ onMounted(() => {
 
   ensureChatEchoListener((event) => {
     if (!isWidgetVisible.value) return;
-    if (!isOpen.value) {
+    if (!isOpen.value || activeRoomTab.value !== 'public') {
       unreadCount.value++;
     } else {
       scrollToBottom();
@@ -302,17 +479,30 @@ onMounted(() => {
       playChime();
     }
   });
+
+  if (currentUser.value?.id) {
+    ensurePrivateChatEchoListener(currentUser.value.id, onIncomingPersonalEvent);
+  }
+
+  heartbeatTimer = setInterval(() => {
+    if (typeof document !== 'undefined' && document.hidden) return;
+    if (!isWidgetVisible.value) return;
+    sendChatHeartbeat(prefix.value, getCsrfToken());
+  }, 25000);
 });
 
 onUnmounted(() => {
   stopPolling();
+  if (heartbeatTimer) {
+    clearInterval(heartbeatTimer);
+    heartbeatTimer = null;
+  }
+  unregisterPrivateChatEchoHandler(onIncomingPersonalEvent);
 });
 </script>
 
 <template>
-  <!-- Fixed Floating Chat Container strictly positioned at Bottom-Right -->
   <div v-if="isWidgetVisible" class="fixed bottom-4 right-4 sm:bottom-5 sm:right-5 z-50 font-sans">
-    <!-- Expanded Chat Window Panel -->
     <transition
       enter-active-class="transition-all duration-300 ease-out"
       enter-from-class="opacity-0 translate-y-6 scale-95 origin-bottom-right"
@@ -325,11 +515,11 @@ onUnmounted(() => {
         v-if="isOpen"
         class="mb-3 bg-white dark:bg-[#111820] border border-slate-200/90 dark:border-slate-700/90 rounded-2xl shadow-2xl shadow-slate-900/10 dark:shadow-black/50 flex flex-col overflow-hidden transition-all duration-200"
         :class="effectiveConfig.isExpanded
-          ? 'w-[calc(100vw-2rem)] sm:w-[460px] max-w-[460px] h-[min(600px,calc(100vh-100px))]'
-          : 'w-[calc(100vw-2rem)] sm:w-[370px] max-w-[370px] h-[min(510px,calc(100vh-100px))]'"
+          ? 'w-[calc(100vw-2rem)] sm:w-[460px] max-w-[460px] h-[min(620px,calc(100vh-100px))]'
+          : 'w-[calc(100vw-2rem)] sm:w-[380px] max-w-[380px] h-[min(530px,calc(100vh-100px))]'"
       >
         <!-- Chat Header -->
-        <div class="px-4 py-3 bg-white dark:bg-[#111820] border-b border-slate-100 dark:border-slate-800 flex items-center justify-between font-sans">
+        <div class="px-4 py-2.5 bg-white dark:bg-[#111820] border-b border-slate-100 dark:border-slate-800 flex items-center justify-between font-sans">
           <div class="flex items-center gap-2.5 min-w-0">
             <div class="relative shrink-0">
               <div class="w-8 h-8 rounded-full bg-[#005851] flex items-center justify-center text-white shadow-xs">
@@ -353,16 +543,21 @@ onUnmounted(() => {
                   Nonaktif
                 </span>
               </div>
-              <div class="text-[10px] text-slate-400 dark:text-slate-500 flex items-center gap-1 truncate">
-                <Radio class="w-2.5 h-2.5 text-[#00A99D] shrink-0" />
-                <span class="truncate">Channel: <strong class="text-slate-600 dark:text-slate-300">{{ effectiveConfig.channel_label }}</strong></span>
+              <div class="text-[10px] text-slate-400 dark:text-slate-500 flex items-center gap-1.5 truncate">
+                <span class="inline-flex items-center gap-1 truncate">
+                  <Radio class="w-2.5 h-2.5 text-[#00A99D] shrink-0" />
+                  <strong class="text-slate-600 dark:text-slate-300">{{ effectiveConfig.channel_label }}</strong>
+                </span>
+                <span v-if="showOnlineUsers" class="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400 font-semibold shrink-0">
+                  <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                  <span>{{ onlineCount }} online</span>
+                </span>
               </div>
             </div>
           </div>
 
           <!-- Window Controls -->
           <div class="flex items-center gap-0.5 text-slate-400 shrink-0">
-            <!-- Mute Toggle -->
             <button
               type="button"
               @click="toggleMute"
@@ -374,7 +569,6 @@ onUnmounted(() => {
               <Volume2 v-else class="w-3.5 h-3.5 text-slate-500 dark:text-slate-400" />
             </button>
 
-            <!-- User Chat Preferences Toggle -->
             <button
               type="button"
               @click="showPrefsPanel = !showPrefsPanel"
@@ -386,18 +580,16 @@ onUnmounted(() => {
               <Settings class="w-3.5 h-3.5" />
             </button>
 
-            <!-- Refresh Messages -->
             <button
               type="button"
-              @click="fetchMessages()"
+              @click="activeRoomTab === 'contacts' && !activePeer ? ensureChatContactsLoaded(prefix, { force: true }) : fetchMessages()"
               class="p-1.5 rounded-lg hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer"
               aria-label="Perbarui riwayat chat"
-              title="Perbarui riwayat"
+              title="Perbarui"
             >
               <RotateCw class="w-3.5 h-3.5" />
             </button>
 
-            <!-- Expand / Minimize -->
             <button
               type="button"
               @click="toggleExpanded"
@@ -409,7 +601,6 @@ onUnmounted(() => {
               <Maximize2 v-else class="w-3.5 h-3.5" />
             </button>
 
-            <!-- Close Chat -->
             <button
               type="button"
               @click="toggleChat"
@@ -420,6 +611,57 @@ onUnmounted(() => {
               <X class="w-3.5 h-3.5" />
             </button>
           </div>
+        </div>
+
+        <!-- Room Switcher (Ruang Umum vs Petugas Online & Chat Personal) -->
+        <div
+          v-if="showOnlineUsers || allowPersonalChat"
+          class="px-3 py-1.5 bg-slate-50/80 dark:bg-[#0d141b] border-b border-slate-100 dark:border-slate-800 grid grid-cols-2 gap-1.5 text-[11px]"
+        >
+          <button
+            type="button"
+            @click="switchRoomTab('public')"
+            class="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg font-semibold transition-colors cursor-pointer"
+            :class="activeRoomTab === 'public'
+              ? 'bg-[#005851] text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'"
+          >
+            <Radio class="w-3 h-3" />
+            <span>Ruang Umum</span>
+            <span
+              v-if="unreadCount > 0 && activeRoomTab !== 'public'"
+              class="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-rose-500 text-white tabular-nums"
+            >
+              {{ unreadCount }}
+            </span>
+          </button>
+
+          <button
+            type="button"
+            @click="switchRoomTab('contacts')"
+            class="inline-flex items-center justify-center gap-1.5 py-1.5 px-2 rounded-lg font-semibold transition-colors cursor-pointer"
+            :class="activeRoomTab === 'contacts'
+              ? 'bg-[#005851] text-white shadow-xs'
+              : 'text-slate-600 dark:text-slate-300 hover:bg-slate-200/70 dark:hover:bg-slate-800'"
+          >
+            <Users class="w-3 h-3" />
+            <span>{{ allowPersonalChat ? 'Personal' : 'Online' }}</span>
+            <span
+              v-if="showOnlineUsers"
+              class="px-1.5 py-0.2 rounded-full text-[9px] font-mono font-bold tabular-nums"
+              :class="activeRoomTab === 'contacts'
+                ? 'bg-white/20 text-white'
+                : 'bg-emerald-100 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'"
+            >
+              {{ onlineCount }}
+            </span>
+            <span
+              v-if="unreadDmTotal > 0"
+              class="px-1.5 py-0.2 rounded-full text-[9px] font-bold bg-rose-500 text-white tabular-nums"
+            >
+              {{ unreadDmTotal }}
+            </span>
+          </button>
         </div>
 
         <!-- Inline Personal Preferences Drawer -->
@@ -485,177 +727,360 @@ onUnmounted(() => {
           </div>
         </div>
 
-        <!-- Chat Stream Body -->
+        <!-- ==================== CONTACTS / ONLINE DIRECTORY ==================== -->
         <div
-          ref="messagesContainer"
-          class="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-white dark:bg-[#0b1116] scroll-smooth"
+          v-if="activeRoomTab === 'contacts' && !activePeer"
+          class="flex-1 flex flex-col overflow-hidden bg-white dark:bg-[#0b1116]"
         >
-          <!-- Disabled Notice for Admin -->
-          <div
-            v-if="!isChatEnabled"
-            class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-200 flex items-center justify-between gap-2"
-          >
-            <span>Fitur Live Chat saat ini nonaktif untuk petugas.</span>
-            <Link
-              v-if="canModerate"
-              href="/manajemen-user?tab=live-chat"
-              class="font-bold underline shrink-0"
-            >
-              Aktifkan
-            </Link>
+          <!-- Search & Filter Bar -->
+          <div class="p-3 border-b border-slate-100 dark:border-slate-800 space-y-2">
+            <div class="relative">
+              <Search class="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <input
+                v-model="contactSearchQuery"
+                type="text"
+                placeholder="Cari nama petugas, Tim Kerja, atau Wilker..."
+                class="w-full pl-8 pr-7 py-1.5 rounded-lg bg-slate-50 dark:bg-[#132623] border border-slate-200 dark:border-slate-700 text-xs text-slate-800 dark:text-slate-100 placeholder-slate-400 focus:outline-none focus:border-[#00A99D]"
+              />
+              <button
+                v-if="contactSearchQuery"
+                type="button"
+                @click="contactSearchQuery = ''"
+                aria-label="Hapus pencarian petugas"
+                title="Hapus pencarian"
+                class="absolute right-2 top-1/2 -translate-y-1/2 p-0.5 text-slate-400 hover:text-slate-700 cursor-pointer"
+              >
+                <X class="w-3 h-3" />
+              </button>
+            </div>
+
+            <div class="flex flex-wrap items-center gap-1 text-[10.5px]">
+              <button
+                type="button"
+                @click="contactFilterMode = 'all'"
+                class="px-2 py-0.5 rounded-md font-semibold border cursor-pointer"
+                :class="contactFilterMode === 'all'
+                  ? 'bg-[#005851] text-white border-[#005851]'
+                  : 'bg-slate-50 dark:bg-[#132623] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+              >
+                Semua ({{ contacts.length }})
+              </button>
+              <button
+                v-if="showOnlineUsers"
+                type="button"
+                @click="contactFilterMode = 'online'"
+                class="px-2 py-0.5 rounded-md font-semibold border cursor-pointer inline-flex items-center gap-1"
+                :class="contactFilterMode === 'online'
+                  ? 'bg-[#005851] text-white border-[#005851]'
+                  : 'bg-slate-50 dark:bg-[#132623] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+              >
+                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                <span>Online ({{ onlineCount }})</span>
+              </button>
+              <button
+                v-if="allowPersonalChat"
+                type="button"
+                @click="contactFilterMode = 'dm'"
+                class="px-2 py-0.5 rounded-md font-semibold border cursor-pointer"
+                :class="contactFilterMode === 'dm'
+                  ? 'bg-[#005851] text-white border-[#005851]'
+                  : 'bg-slate-50 dark:bg-[#132623] text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'"
+              >
+                Riwayat DM
+              </button>
+            </div>
           </div>
 
-          <!-- Intro Beacon Card -->
-          <div class="p-3 rounded-xl bg-[#E6F7F5]/50 dark:bg-[#00A99D]/10 border border-[#99DFD6]/60 dark:border-[#00A99D]/30 text-[11px] text-slate-600 dark:text-slate-300 font-sans">
-            <div class="flex items-start gap-2">
-              <Sparkles class="w-4 h-4 text-[#00A99D] flex-shrink-0 mt-0.5" />
-              <div>
-                <p class="font-bold text-[#005851] dark:text-[#4fd1c5]">{{ effectiveConfig.welcome_title }}</p>
-                <p class="text-slate-500 dark:text-slate-400 text-[10px] mt-0.5 leading-relaxed">
-                  {{ effectiveConfig.welcome_message }}
+          <!-- Contact List -->
+          <div class="flex-1 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800/80">
+            <div v-if="filteredContacts.length === 0" class="py-10 px-4 text-center text-xs text-slate-400">
+              <Users class="w-7 h-7 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
+              <p class="font-medium text-slate-600 dark:text-slate-300">Tidak ada petugas yang cocok.</p>
+              <p class="text-[10.5px] mt-0.5">Ubah filter atau kata kunci pencarian.</p>
+            </div>
+
+            <button
+              v-for="contact in filteredContacts"
+              :key="contact.id"
+              type="button"
+              :disabled="!allowPersonalChat"
+              @click="allowPersonalChat && openPersonalChat(contact)"
+              class="w-full px-3.5 py-2.5 flex items-start gap-2.5 text-left transition-colors"
+              :class="allowPersonalChat
+                ? 'hover:bg-slate-50 dark:hover:bg-[#13202a] cursor-pointer'
+                : 'opacity-90 cursor-default'"
+            >
+              <div class="relative shrink-0 mt-0.5">
+                <img
+                  :src="contact.avatar_url || 'https://ui-avatars.com/api/?name=Petugas&background=005851&color=fff'"
+                  :alt="contact.name"
+                  class="w-8 h-8 rounded-full object-cover border border-slate-200 dark:border-slate-700"
+                />
+                <span
+                  v-if="showOnlineUsers"
+                  class="absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-white dark:ring-[#0b1116]"
+                  :class="contactDotClass(contact)"
+                  :title="contact.last_seen_label"
+                ></span>
+              </div>
+
+              <div class="flex-1 min-w-0">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-xs font-bold text-slate-800 dark:text-slate-100 truncate">
+                    {{ contact.name }}
+                  </span>
+                  <div class="flex items-center gap-1.5 shrink-0">
+                    <span
+                      v-if="contact.unread_count > 0"
+                      class="px-1.5 py-0.2 rounded-full text-[9.5px] font-bold bg-rose-500 text-white tabular-nums"
+                    >
+                      {{ contact.unread_count }}
+                    </span>
+                    <span v-else-if="contact.last_message_at" class="text-[9.5px] font-mono text-slate-400">
+                      {{ contact.last_message_at }}
+                    </span>
+                  </div>
+                </div>
+
+                <div class="text-[10.5px] text-slate-500 dark:text-slate-400 truncate">
+                  <span v-if="showOnlineUsers" :class="contact.is_online ? 'text-emerald-600 dark:text-emerald-400 font-semibold' : ''">
+                    {{ contact.last_seen_label }}
+                  </span>
+                  <span v-if="showOnlineUsers && (contact.lokasi_penempatan || contact.jabatan)"> &bull; </span>
+                  <span>{{ contact.lokasi_penempatan || contact.jabatan || contact.tim_kerja || 'BKK Bandung' }}</span>
+                </div>
+
+                <p v-if="contact.last_message" class="text-[11px] text-slate-600 dark:text-slate-300 truncate mt-0.5">
+                  <span v-if="contact.last_message_from_me" class="text-slate-400">Anda: </span>{{ contact.last_message }}
                 </p>
               </div>
+            </button>
+          </div>
+        </div>
+
+        <!-- ==================== CHAT STREAM (PUBLIC OR PERSONAL DM) ==================== -->
+        <template v-else>
+          <!-- Active Personal DM Peer Bar -->
+          <div
+            v-if="activeRoomTab === 'contacts' && activePeer"
+            class="px-3 py-2 bg-[#E6F7F5]/60 dark:bg-[#003B36]/40 border-b border-[#99DFD6]/50 dark:border-slate-800 flex items-center justify-between gap-2"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <button
+                type="button"
+                @click="closePersonalThread"
+                aria-label="Kembali ke daftar petugas"
+                title="Kembali ke daftar petugas"
+                class="p-1 rounded-lg hover:bg-white/80 dark:hover:bg-slate-800 text-slate-600 dark:text-slate-300 cursor-pointer shrink-0"
+              >
+                <ArrowLeft class="w-4 h-4" />
+              </button>
+              <div class="relative shrink-0">
+                <img
+                  :src="activePeer.avatar_url || 'https://ui-avatars.com/api/?name=Petugas&background=005851&color=fff'"
+                  :alt="activePeer.name"
+                  class="w-7 h-7 rounded-full object-cover border border-slate-200 dark:border-slate-700"
+                />
+                <span
+                  v-if="showOnlineUsers"
+                  class="absolute -bottom-0.5 -right-0.5 w-2 h-2 rounded-full ring-1 ring-white dark:ring-[#111820]"
+                  :class="contactDotClass(activePeer)"
+                ></span>
+              </div>
+              <div class="min-w-0">
+                <div class="text-xs font-bold text-slate-900 dark:text-slate-100 truncate">{{ activePeer.name }}</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                  <span v-if="showOnlineUsers">{{ activePeer.last_seen_label }}</span>
+                  <span v-if="showOnlineUsers && activePeer.lokasi_penempatan"> &bull; </span>
+                  <span v-if="activePeer.lokasi_penempatan">{{ activePeer.lokasi_penempatan }}</span>
+                </div>
+              </div>
+            </div>
+            <span class="px-1.5 py-0.5 rounded bg-white/80 dark:bg-[#111820] text-[9.5px] font-bold text-[#005851] dark:text-[#5eead4] shrink-0">
+              Personal
+            </span>
+          </div>
+
+          <!-- Messages Stream Body -->
+          <div
+            ref="messagesContainer"
+            class="flex-1 overflow-y-auto p-4 space-y-3 text-xs bg-white dark:bg-[#0b1116] scroll-smooth"
+          >
+            <!-- Disabled Notice for Admin -->
+            <div
+              v-if="!isChatEnabled"
+              class="p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-200 flex items-center justify-between gap-2"
+            >
+              <span>Fitur Live Chat saat ini nonaktif untuk petugas.</span>
+              <Link
+                v-if="canModerate"
+                href="/manajemen-user?tab=live-chat"
+                class="font-bold underline shrink-0"
+              >
+                Aktifkan
+              </Link>
+            </div>
+
+            <!-- Intro Beacon Card (Public Room Only) -->
+            <div
+              v-if="activeRoomTab === 'public'"
+              class="p-3 rounded-xl bg-[#E6F7F5]/50 dark:bg-[#00A99D]/10 border border-[#99DFD6]/60 dark:border-[#00A99D]/30 text-[11px] text-slate-600 dark:text-slate-300 font-sans"
+            >
+              <div class="flex items-start gap-2">
+                <Sparkles class="w-4 h-4 text-[#00A99D] flex-shrink-0 mt-0.5" />
+                <div>
+                  <p class="font-bold text-[#005851] dark:text-[#4fd1c5]">{{ effectiveConfig.welcome_title }}</p>
+                  <p class="text-slate-500 dark:text-slate-400 text-[10px] mt-0.5 leading-relaxed">
+                    {{ effectiveConfig.welcome_message }}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Loading DM State -->
+            <div v-if="isLoadingDm && activeRoomTab === 'contacts'" class="py-10 text-center text-xs text-slate-400">
+              Memuat percakapan personal...
+            </div>
+
+            <!-- Empty State -->
+            <div v-else-if="activeMessages.length === 0" class="py-12 text-center text-slate-400">
+              <MessageSquare class="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
+              <p class="text-xs font-medium text-slate-600 dark:text-slate-300">Belum ada obrolan.</p>
+              <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">
+                {{ activePeer ? `Mulai chat personal dengan ${activePeer.name}!` : 'Kirim pesan pertama Anda kepada tim wilker!' }}
+              </p>
+            </div>
+
+            <!-- Messages Stream -->
+            <div
+              v-for="msg in activeMessages"
+              :key="msg.id"
+              class="group flex items-end gap-2"
+              :class="msg.user_id === currentUser?.id ? 'justify-end' : 'justify-start'"
+            >
+              <img
+                v-if="msg.user_id !== currentUser?.id"
+                :src="msg.user_avatar || 'https://ui-avatars.com/api/?name=Petugas&background=0f172a&color=fff'"
+                :alt="msg.user_name"
+                class="w-6 h-6 rounded-full object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0 mb-1"
+              />
+
+              <button
+                v-if="canModerate && msg.user_id === currentUser?.id"
+                type="button"
+                :disabled="deletingId === msg.id"
+                @click="deleteMessage(msg.id)"
+                aria-label="Hapus pesan ini"
+                title="Hapus pesan"
+                class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-rose-500 transition-opacity cursor-pointer"
+              >
+                <Trash2 class="w-3 h-3" />
+              </button>
+
+              <div
+                class="max-w-[78%] rounded-2xl px-3.5 py-2 transition-all font-sans"
+                :class="msg.user_id === currentUser?.id
+                  ? 'bg-[#00A99D] text-white rounded-br-xs shadow-xs'
+                  : 'bg-slate-100 dark:bg-[#16202a] text-slate-800 dark:text-slate-100 rounded-bl-xs border border-slate-200/60 dark:border-slate-700'"
+              >
+                <div
+                  v-if="msg.user_id !== currentUser?.id && activeRoomTab === 'public'"
+                  class="text-[10px] font-bold text-slate-900 dark:text-white mb-0.5 flex items-center gap-1"
+                >
+                  <span>{{ msg.user_name }}</span>
+                </div>
+
+                <p class="text-[12px] leading-relaxed break-words whitespace-pre-wrap">
+                  {{ msg.message }}
+                </p>
+
+                <div
+                  v-if="effectiveConfig.showTimestamps"
+                  class="flex items-center justify-end gap-1 mt-1 text-[9px] font-mono"
+                  :class="msg.user_id === currentUser?.id ? 'text-[#E6F7F5]' : 'text-slate-400'"
+                >
+                  <span>{{ msg.created_at || 'now' }}</span>
+                  <CheckCheck v-if="msg.user_id === currentUser?.id" class="w-3 h-3 text-white" />
+                </div>
+              </div>
+
+              <button
+                v-if="canModerate && msg.user_id !== currentUser?.id"
+                type="button"
+                :disabled="deletingId === msg.id"
+                @click="deleteMessage(msg.id)"
+                aria-label="Hapus pesan ini"
+                title="Hapus pesan"
+                class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-rose-500 transition-opacity cursor-pointer"
+              >
+                <Trash2 class="w-3 h-3" />
+              </button>
             </div>
           </div>
 
-          <!-- Empty State -->
-          <div v-if="messages.length === 0" class="py-12 text-center text-slate-400">
-            <MessageSquare class="w-8 h-8 mx-auto mb-2 text-slate-300 dark:text-slate-700" />
-            <p class="text-xs font-medium text-slate-600 dark:text-slate-300">Belum ada obrolan.</p>
-            <p class="text-[10px] text-slate-400 dark:text-slate-500 mt-0.5">Kirim pesan pertama Anda kepada tim wilker!</p>
+          <!-- Send Error Alert Banner -->
+          <div
+            v-if="sendError"
+            class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60 border-t border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-200 flex items-center justify-between gap-2"
+          >
+            <div class="flex items-center gap-1.5 flex-1">
+              <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
+              <span>{{ sendError }}</span>
+            </div>
+            <button
+              type="button"
+              @click="sendError = ''"
+              aria-label="Tutup pesan error"
+              title="Tutup pesan error"
+              class="text-rose-500 hover:text-rose-800 dark:hover:text-rose-300 p-0.5 rounded cursor-pointer"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
           </div>
 
-          <!-- Messages Stream -->
+          <!-- Chat Input Footer -->
           <div
-            v-for="msg in messages"
-            :key="msg.id"
-            class="group flex items-end gap-2"
-            :class="msg.user_id === currentUser?.id ? 'justify-end' : 'justify-start'"
+            v-if="!canUserSend"
+            class="px-3 py-2.5 bg-slate-50 dark:bg-[#0f1720] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400"
           >
-            <!-- Other User Avatar -->
-            <img
-              v-if="msg.user_id !== currentUser?.id"
-              :src="msg.user_avatar || 'https://ui-avatars.com/api/?name=Petugas&background=0f172a&color=fff'"
-              :alt="msg.user_name"
-              class="w-6 h-6 rounded-full object-cover border border-slate-200 dark:border-slate-700 flex-shrink-0 mb-1"
+            <Lock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
+            <span>
+              {{ !isChatEnabled
+                ? 'Live Chat dinonaktifkan oleh Administrator.'
+                : !effectiveConfig.allow_send
+                  ? 'Mode Siaran — hanya Admin yang dapat mengirim pesan.'
+                  : 'Pengiriman pesan dibatasi untuk role tertentu.' }}
+            </span>
+          </div>
+
+          <form
+            v-else
+            @submit.prevent="sendMessage()"
+            class="p-2 bg-white dark:bg-[#111820] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-sans"
+          >
+            <input
+              v-model="inputMessage"
+              type="text"
+              :maxlength="effectiveConfig.maxMessageLength"
+              :placeholder="activePeer
+                ? `Kirim pesan pribadi ke ${activePeer.name}...`
+                : (effectiveConfig.enterToSend ? 'Ketik pesan koordinasi (Enter)...' : 'Ketik pesan koordinasi lalu klik Kirim...')"
+              class="flex-1 clinical-input px-2.5 py-1.5"
+              :disabled="isSending"
+              @keydown.enter.exact.prevent="handleComposerEnter()"
             />
 
-            <!-- Moderator Delete Control (left side for outgoing) -->
             <button
-              v-if="canModerate && msg.user_id === currentUser?.id"
-              type="button"
-              :disabled="deletingId === msg.id"
-              @click="deleteMessage(msg.id)"
-              aria-label="Hapus pesan ini"
-              title="Hapus pesan"
-              class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-rose-500 transition-opacity cursor-pointer"
+              type="submit"
+              :disabled="!inputMessage.trim() || isSending"
+              class="clinical-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
             >
-              <Trash2 class="w-3 h-3" />
+              <span v-if="isSending" class="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
+              <Send v-else class="w-3.5 h-3.5" />
+              <span class="hidden sm:inline">Kirim</span>
             </button>
-
-            <!-- Message Bubble -->
-            <div
-              class="max-w-[78%] rounded-2xl px-3.5 py-2 transition-all font-sans"
-              :class="msg.user_id === currentUser?.id
-                ? 'bg-[#00A99D] text-white rounded-br-xs shadow-xs'
-                : 'bg-slate-100 dark:bg-[#16202a] text-slate-800 dark:text-slate-100 rounded-bl-xs border border-slate-200/60 dark:border-slate-700'"
-            >
-              <div
-                v-if="msg.user_id !== currentUser?.id"
-                class="text-[10px] font-bold text-slate-900 dark:text-white mb-0.5 flex items-center gap-1"
-              >
-                <span>{{ msg.user_name }}</span>
-              </div>
-
-              <p class="text-[12px] leading-relaxed break-words whitespace-pre-wrap">
-                {{ msg.message }}
-              </p>
-
-              <div
-                v-if="effectiveConfig.showTimestamps"
-                class="flex items-center justify-end gap-1 mt-1 text-[9px] font-mono"
-                :class="msg.user_id === currentUser?.id ? 'text-[#E6F7F5]' : 'text-slate-400'"
-              >
-                <span>{{ msg.created_at || 'now' }}</span>
-                <CheckCheck v-if="msg.user_id === currentUser?.id" class="w-3 h-3 text-white" />
-              </div>
-            </div>
-
-            <!-- Moderator Delete Control (right side for incoming) -->
-            <button
-              v-if="canModerate && msg.user_id !== currentUser?.id"
-              type="button"
-              :disabled="deletingId === msg.id"
-              @click="deleteMessage(msg.id)"
-              aria-label="Hapus pesan ini"
-              title="Hapus pesan"
-              class="opacity-0 group-hover:opacity-100 focus:opacity-100 p-1 rounded text-slate-400 hover:text-rose-500 transition-opacity cursor-pointer"
-            >
-              <Trash2 class="w-3 h-3" />
-            </button>
-          </div>
-        </div>
-
-        <!-- Send Error Alert Banner -->
-        <div
-          v-if="sendError"
-          class="px-3 py-1.5 bg-rose-50 dark:bg-rose-950/60 border-t border-rose-200 dark:border-rose-800 text-[11px] text-rose-700 dark:text-rose-200 flex items-center justify-between gap-2"
-        >
-          <div class="flex items-center gap-1.5 flex-1">
-            <span class="w-1.5 h-1.5 rounded-full bg-rose-500"></span>
-            <span>{{ sendError }}</span>
-          </div>
-          <button
-            type="button"
-            @click="sendError = ''"
-            aria-label="Tutup pesan error"
-            title="Tutup pesan error"
-            class="text-rose-500 hover:text-rose-800 dark:hover:text-rose-300 p-0.5 rounded cursor-pointer"
-          >
-            <X class="w-3.5 h-3.5" />
-          </button>
-        </div>
-
-        <!-- Chat Input Footer -->
-        <div
-          v-if="!canUserSend"
-          class="px-3 py-2.5 bg-slate-50 dark:bg-[#0f1720] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-2 text-[11px] text-slate-500 dark:text-slate-400"
-        >
-          <Lock class="w-3.5 h-3.5 text-amber-500 shrink-0" />
-          <span>
-            {{ !isChatEnabled
-              ? 'Live Chat dinonaktifkan oleh Administrator.'
-              : !effectiveConfig.allow_send
-                ? 'Mode Siaran — hanya Admin yang dapat mengirim pesan.'
-                : 'Pengiriman pesan dibatasi untuk role tertentu.' }}
-          </span>
-        </div>
-
-        <form
-          v-else
-          @submit.prevent="sendMessage()"
-          class="p-2 bg-white dark:bg-[#111820] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-sans"
-        >
-          <input
-            v-model="inputMessage"
-            type="text"
-            :maxlength="effectiveConfig.maxMessageLength"
-            :placeholder="effectiveConfig.enterToSend ? 'Ketik pesan koordinasi (Enter)...' : 'Ketik pesan koordinasi lalu klik Kirim...'"
-            class="flex-1 clinical-input px-2.5 py-1.5"
-            :disabled="isSending"
-            @keydown.enter.exact.prevent="handleComposerEnter()"
-          />
-
-          <button
-            type="submit"
-            :disabled="!inputMessage.trim() || isSending"
-            class="clinical-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
-          >
-            <span v-if="isSending" class="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
-            <Send v-else class="w-3.5 h-3.5" />
-            <span class="hidden sm:inline">Kirim</span>
-          </button>
-        </form>
+          </form>
+        </template>
       </div>
     </transition>
 
@@ -684,15 +1109,19 @@ onUnmounted(() => {
             class="block text-[9px] font-mono leading-none font-medium"
             :class="!isChatEnabled ? 'text-rose-500' : 'text-emerald-700 dark:text-[#4fd1c5]'"
           >
-            {{ !isChatEnabled ? 'Nonaktif' : (wsConnected ? 'Reverb Active' : 'Online') }}
+            {{ !isChatEnabled
+              ? 'Nonaktif'
+              : (showOnlineUsers && onlineCount > 0
+                ? `${onlineCount} online`
+                : (wsConnected ? 'Reverb Active' : 'Online')) }}
           </span>
         </div>
 
         <span
-          v-if="unreadCount > 0"
+          v-if="totalUnreadBadge > 0"
           class="ml-0.5 px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-rose-500 text-white tabular-nums"
         >
-          {{ unreadCount > 9 ? '9+' : unreadCount }}
+          {{ totalUnreadBadge > 9 ? '9+' : totalUnreadBadge }}
         </span>
       </button>
     </div>
