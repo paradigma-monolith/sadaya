@@ -13,6 +13,8 @@ import { useConfirm } from '../../../composables/useConfirm';
 import {
   Award,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Download,
   Edit3,
@@ -199,13 +201,11 @@ const updateFollowUpStatus = (fuItem, newStatus) => {
   );
 };
 
-const areaChartHeight = computed(() => {
-  const count = (props.berhias?.area_summary || []).length;
-  return `${Math.max(220, count * 36 + 56)}px`;
-});
+const showAreaChart = ref(true);
 
-const areaChartOption = computed(() => {
-  const items = props.berhias?.area_summary || [];
+const computeAreaChartHeight = (count) => `${Math.max(136, count * 25 + 34)}px`;
+
+const buildAreaChartOption = (items) => {
   const labels = items.map((i) => i.gedung_area);
   const values = items.map((i) => Number(i.avg_nilai || 0));
 
@@ -213,33 +213,65 @@ const areaChartOption = computed(() => {
     tooltip: {
       trigger: 'axis',
       axisPointer: { type: 'shadow' },
+      confine: true,
     },
-    grid: { left: 12, right: 48, top: 12, bottom: 20, containLabel: true },
+    grid: { left: 8, right: 42, top: 8, bottom: 18, containLabel: true },
     xAxis: {
       type: 'value',
       min: 0,
       max: 100,
-      axisLabel: { formatter: '{value}%' },
+      axisLabel: { formatter: '{value}%', fontSize: 10 },
     },
     yAxis: {
       type: 'category',
       inverse: true,
       data: labels,
-      axisLabel: { width: 210, overflow: 'truncate', fontSize: 11 },
+      axisLabel: { width: 175, overflow: 'truncate', fontSize: 11 },
     },
     series: [
       {
         name: 'Rata-rata Nilai BERHIAS',
         type: 'bar',
-        barMaxWidth: 20,
+        barMaxWidth: 14,
         data: values.map((v) => ({
           value: v,
           itemStyle: { color: v >= 90 ? '#059669' : '#d97706', borderRadius: [0, 4, 4, 0] },
         })),
-        label: { show: true, position: 'right', formatter: '{c}%' },
+        label: { show: true, position: 'right', formatter: '{c}%', fontSize: 10.5 },
       },
     ],
   };
+};
+
+const areaChartColumns = computed(() => {
+  const items = props.berhias?.area_summary || [];
+  if (items.length <= 6) {
+    return [
+      {
+        key: 'all',
+        option: buildAreaChartOption(items),
+        height: computeAreaChartHeight(items.length),
+      },
+    ];
+  }
+
+  const mid = Math.ceil(items.length / 2);
+  const leftItems = items.slice(0, mid);
+  const rightItems = items.slice(mid);
+  const sharedHeight = computeAreaChartHeight(leftItems.length);
+
+  return [
+    {
+      key: 'left',
+      option: buildAreaChartOption(leftItems),
+      height: sharedHeight,
+    },
+    {
+      key: 'right',
+      option: buildAreaChartOption(rightItems),
+      height: sharedHeight,
+    },
+  ];
 });
 </script>
 
@@ -458,11 +490,38 @@ const areaChartOption = computed(() => {
       </div>
 
       <!-- ==================== AREA SUMMARY CHART ==================== -->
-      <div v-if="(berhias.area_summary || []).length > 0" class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#111820] p-4">
-        <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 mb-2">
-          Capaian Rata-rata Nilai BERHIAS per Gedung / Area
-        </h2>
-        <BaseChart :option="areaChartOption" :height="areaChartHeight" />
+      <div v-if="(berhias.area_summary || []).length > 0" class="rounded-xl border border-slate-200 dark:border-slate-700/80 bg-white dark:bg-[#111820] px-3.5 py-2.5">
+        <div class="flex items-center justify-between gap-2" :class="showAreaChart ? 'mb-1.5' : ''">
+          <div class="flex items-center gap-2 min-w-0">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 dark:text-slate-200 truncate">
+              Capaian Rata-rata Nilai BERHIAS per Gedung / Area
+            </h2>
+            <span class="inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300 shrink-0">
+              {{ berhias.area_summary.length }} area
+            </span>
+          </div>
+          <button
+            type="button"
+            class="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-200 dark:border-slate-700 text-[11px] font-semibold text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 shrink-0 cursor-pointer"
+            @click="showAreaChart = !showAreaChart"
+          >
+            <ChevronUp v-if="showAreaChart" class="w-3.5 h-3.5" />
+            <ChevronDown v-else class="w-3.5 h-3.5" />
+            <span>{{ showAreaChart ? 'Sembunyikan' : 'Tampilkan' }}</span>
+          </button>
+        </div>
+
+        <div
+          v-if="showAreaChart"
+          :class="[
+            'max-h-[220px] overflow-y-auto pr-1 grid gap-3',
+            areaChartColumns.length > 1 ? 'grid-cols-1 lg:grid-cols-2' : 'grid-cols-1',
+          ]"
+        >
+          <div v-for="col in areaChartColumns" :key="col.key" class="min-w-0">
+            <BaseChart :option="col.option" :height="col.height" />
+          </div>
+        </div>
       </div>
 
       <!-- ==================== TABS ==================== -->
