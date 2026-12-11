@@ -8,8 +8,10 @@ use App\Models\User;
 use App\Services\LiveChatSettingService;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Foundation\Testing\RefreshDatabase;
+use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Storage;
 use Tests\TestCase;
 
 class ChatTest extends TestCase
@@ -455,5 +457,95 @@ class ChatTest extends TestCase
         $this->actingAs($staff)->postJson('/chat/messages', [
             'message' => 'Pesan grup tetap bisa',
         ])->assertOk();
+    }
+
+    public function test_user_can_upload_attachment_with_dm_privacy_and_cleanup(): void
+    {
+        Storage::fake('public');
+        Event::fake([ChatMessageSent::class]);
+
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('Super Admin');
+        $sender = User::factory()->create(['name' => 'Pengirim File']);
+        $recipient = User::factory()->create(['name' => 'Penerima File']);
+        $outsider = User::factory()->create(['name' => 'Pihak Luar']);
+
+        $file = UploadedFile::fake()->create('manifest-kapal.pdf', 120, 'application/pdf');
+
+        $res = $this->actingAs($sender)->post('/chat/messages', [
+            'message' => 'Terlampir manifest kapal',
+            'recipient_id' => $recipient->id,
+            'attachment' => $file,
+        ], ['Accept' => 'application/json']);
+
+        $res->assertOk()
+            ->assertJsonPath('message.attachment.name', 'manifest-kapal.pdf')
+            ->assertJsonPath('message.attachment.is_image', false);
+
+        $msgId = $res->json('message.id');
+        $storedPath = ChatMessage::findOrFail($msgId)->attachment_path;
+        Storage::disk('public')->assertExists($storedPath);
+
+        // Recipient can download; outsider cannot
+        $this->actingAs($recipient)->get("/chat/messages/{$msgId}/attachment")->assertOk();
+        $this->actingAs($outsider)->get("/chat/messages/{$msgId}/attachment")->assertStatus(403);
+
+        // Admin delete cleans up stored file
+        $this->actingAs($admin)->deleteJson("/chat/messages/{$msgId}")->assertOk();
+        Storage::disk('public')->assertMissing($storedPath);
+    }
+
+    public function test_user_can_send_sticker_and_admin_toggles_restrict_stickers_or_uploads(): void
+    {
+        Storage::fake('public');
+        Event::fake([ChatMessageSent::class]);
+
+        $this->seed(\Database\Seeders\RolesAndPermissionsSeeder::class);
+        $admin = User::factory()->create();
+        $admin->assignRole('Super Admin');
+        $staff = User::where('email', 'staff@hybrid.local')->firstOrFail();
+
+        $res = $this->actingAs($staff)->postJson('/chat/messages', [
+            'sticker_code' => 'siap-laksana',
+        ]);
+
+        $res->assertOk()
+            ->assertJsonPath('message.sticker_code', 'siap-laksana')
+            ->assertJsonPath('message.message', '');
+
+        // Unknown sticker rejected
+        $this->actingAs($staff)->postJson('/chat/messages', [
+            'sticker_code' => 'sticker-tidak-valid',
+        ])->assertStatus(422);
+
+        // Disable stickers & attachments via admin settings
+        $this->actingAs($admin)->putJson('/manajemen-user/live-chat/settings', [
+            'enabled' => true,
+            'allow_send' => true,
+            'allow_personal_chat' => true,
+            'show_online_users' => true,
+            'allow_attachments' => false,
+            'allow_stickers' => false,
+            'allowed_roles' => [],
+            'title' => 'Komunikasi Wilker BKK',
+            'channel_label' => 'chat-channel',
+            'welcome_title' => 'Koordinasi Induk & 6 Wilker BKK',
+            'welcome_message' => 'Restricted.',
+            'history_limit' => 50,
+            'max_message_length' => 1000,
+            'max_attachment_mb' => 5,
+            'polling_interval_sec' => 4,
+            'show_timestamps' => true,
+            'sound_default_enabled' => true,
+        ])->assertOk();
+
+        $this->actingAs($staff)->postJson('/chat/messages', [
+            'sticker_code' => 'siap-laksana',
+        ])->assertStatus(403);
+
+        $this->actingAs($staff)->post('/chat/messages', [
+            'attachment' => UploadedFile::fake()->image('foto.png'),
+        ], ['Accept' => 'application/json'])->assertStatus(403);
     }
 }

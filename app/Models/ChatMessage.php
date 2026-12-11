@@ -17,12 +17,18 @@ class ChatMessage extends Model
         'user_name',
         'user_avatar',
         'message',
+        'sticker_code',
+        'attachment_path',
+        'attachment_name',
+        'attachment_mime',
+        'attachment_size',
         'read_at',
     ];
 
     protected function casts(): array
     {
         return [
+            'attachment_size' => 'integer',
             'read_at' => 'datetime',
         ];
     }
@@ -51,5 +57,38 @@ class ChatMessage extends Model
                 $q->where('user_id', $userB)->where('recipient_id', $userA);
             });
         });
+    }
+
+    /**
+     * Format a normalized client payload shared across REST responses and Reverb broadcasts.
+     *
+     * @return array<string, mixed>
+     */
+    public function toClientPayload(): array
+    {
+        $attachment = null;
+        if ($this->attachment_path) {
+            $mime = (string) ($this->attachment_mime ?? '');
+            $attachment = [
+                'name' => $this->attachment_name ?: basename($this->attachment_path),
+                'mime' => $mime,
+                'size' => (int) ($this->attachment_size ?? 0),
+                'is_image' => str_starts_with($mime, 'image/'),
+                'url' => "/chat/messages/{$this->id}/attachment",
+            ];
+        }
+
+        return [
+            'id' => $this->id,
+            'user_id' => $this->user_id,
+            'recipient_id' => $this->recipient_id,
+            'user_name' => $this->user_name,
+            'user_avatar' => $this->user_avatar,
+            'message' => $this->message,
+            'sticker_code' => $this->sticker_code,
+            'attachment' => $attachment,
+            'read_at' => $this->read_at?->toIso8601String(),
+            'created_at' => $this->created_at?->format('H:i') ?? 'now',
+        ];
     }
 }

@@ -16,6 +16,9 @@ export const DEFAULT_SERVER_CHAT_CONFIG = {
   allow_send: true,
   allow_personal_chat: true,
   show_online_users: true,
+  allow_attachments: true,
+  allow_stickers: true,
+  max_attachment_mb: 5,
   allowed_roles: [],
   title: 'Komunikasi Wilker BKK',
   channel_label: 'chat-channel',
@@ -103,6 +106,10 @@ export function resolveEffectiveChatConfig(serverConfig, userPrefs) {
     100,
     Math.min(2000, Number(server.max_message_length) || 1000)
   );
+  const maxAttachmentMb = Math.max(
+    1,
+    Math.min(20, Number(server.max_attachment_mb) || 5)
+  );
 
   return {
     ...server,
@@ -112,6 +119,7 @@ export function resolveEffectiveChatConfig(serverConfig, userPrefs) {
     enterToSend: prefs.enterToSend,
     pollingIntervalMs: pollSec * 1000,
     maxMessageLength,
+    maxAttachmentMb,
   };
 }
 

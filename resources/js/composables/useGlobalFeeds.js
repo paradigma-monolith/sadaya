@@ -189,7 +189,9 @@ export async function ensureChatEchoListener(onIncomingMessage) {
                     recipient_id: null,
                     user_name: event.user_name,
                     user_avatar: event.user_avatar,
-                    message: event.message,
+                    message: event.message || '',
+                    sticker_code: event.sticker_code || null,
+                    attachment: event.attachment || null,
                     created_at: event.created_at,
                 });
                 chatLastFetchedAt = Date.now();

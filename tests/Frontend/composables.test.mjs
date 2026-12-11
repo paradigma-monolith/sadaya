@@ -40,6 +40,11 @@ import {
   filterChatContacts,
   LIVE_CHAT_PREFS_STORAGE_KEY,
 } from '../../resources/js/utils/liveChatPrefs.js';
+import {
+  CHAT_STICKERS,
+  getChatSticker,
+  formatAttachmentSize,
+} from '../../resources/js/utils/chatStickers.js';
 
 test('useDate formats valid dates and handles empty input', () => {
   const { formatDate, formatDateTime, fromNow } = useDate();
@@ -354,6 +359,14 @@ test('liveChatPrefs normalizes, persists, and resolves effective Live Chat confi
   assert.equal(filterChatContacts(contacts, 'dm', '').length, 1);
   assert.equal(filterChatContacts(contacts, 'all', 'cirebon').length, 1);
   assert.equal(filterChatContacts(contacts, 'online', 'cirebon').length, 0);
+
+  // Stickers catalog & attachment size formatting
+  assert.ok(CHAT_STICKERS.length >= 18);
+  assert.equal(getChatSticker('siap-laksana')?.label, 'Siap Laksana');
+  assert.equal(getChatSticker('unknown-sticker'), null);
+  assert.equal(formatAttachmentSize(512), '512 B');
+  assert.equal(formatAttachmentSize(1536), '2 KB');
+  assert.equal(formatAttachmentSize(2 * 1024 * 1024), '2.0 MB');
 });
 
 

@@ -57,14 +57,6 @@ class ChatMessageSent implements ShouldBroadcastNow
      */
     public function broadcastWith(): array
     {
-        return [
-            'id' => $this->chatMessage->id,
-            'user_id' => $this->chatMessage->user_id,
-            'recipient_id' => $this->chatMessage->recipient_id,
-            'user_name' => $this->chatMessage->user_name,
-            'user_avatar' => $this->chatMessage->user_avatar,
-            'message' => $this->chatMessage->message,
-            'created_at' => $this->chatMessage->created_at->format('H:i'),
-        ];
+        return $this->chatMessage->toClientPayload();
     }
 }

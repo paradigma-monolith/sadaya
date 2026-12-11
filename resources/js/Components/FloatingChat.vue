@@ -10,18 +10,27 @@ import {
   DEFAULT_USER_CHAT_PREFS,
 } from '@/utils/liveChatPrefs';
 import {
+  CHAT_STICKERS,
+  getChatSticker,
+  formatAttachmentSize,
+} from '@/utils/chatStickers';
+import {
   ArrowLeft,
   CheckCheck,
+  Download,
   ExternalLink,
+  FileText,
   Lock,
   Maximize2,
   MessageSquare,
   Minimize2,
+  Paperclip,
   Radio,
   RotateCw,
   Search,
   Send,
   Settings,
+  Smile,
   Sparkles,
   Trash2,
   Users,
@@ -91,17 +100,28 @@ const canUserSend = computed(() => Boolean(effectiveConfig.value.can_send));
 const canModerate = computed(() => Boolean(effectiveConfig.value.can_moderate));
 const showOnlineUsers = computed(() => Boolean(effectiveConfig.value.show_online_users));
 const allowPersonalChat = computed(() => Boolean(effectiveConfig.value.allow_personal_chat));
+const allowAttachments = computed(() => Boolean(effectiveConfig.value.allow_attachments));
+const allowStickers = computed(() => Boolean(effectiveConfig.value.allow_stickers));
 const totalUnreadBadge = computed(() => unreadCount.value + unreadDmTotal.value);
 
 // Chat UI State
 const isOpen = ref(false);
 const activeRoomTab = ref('public'); // 'public' | 'contacts'
 const showPrefsPanel = ref(false);
+const showStickerPicker = ref(false);
+const activeStickerGroup = ref('koordinasi'); // 'koordinasi' | 'ekspresi'
 const inputMessage = ref('');
+const selectedFile = ref(null);
+const selectedFilePreview = ref('');
+const fileInputRef = ref(null);
 const isSending = ref(false);
 const deletingId = ref(null);
 const sendError = ref('');
 const messagesContainer = ref(null);
+
+const visibleStickers = computed(() =>
+  CHAT_STICKERS.filter((s) => s.group === activeStickerGroup.value)
+);
 
 // Contacts & Personal 1-on-1 DM State
 const contactFilterMode = ref('all'); // 'all' | 'online' | 'dm'
@@ -192,12 +212,14 @@ const toggleChat = () => {
     startPolling();
   } else {
     showPrefsPanel.value = false;
+    showStickerPicker.value = false;
     stopPolling();
   }
 };
 
 const switchRoomTab = (tab) => {
   activeRoomTab.value = tab;
+  showStickerPicker.value = false;
   sendError.value = '';
   if (tab === 'public') {
     unreadCount.value = 0;
@@ -333,9 +355,77 @@ const handleComposerEnter = () => {
   }
 };
 
-const sendMessage = async (textToSend = null) => {
+const clearSelectedFile = () => {
+  if (selectedFilePreview.value && typeof URL !== 'undefined') {
+    URL.revokeObjectURL(selectedFilePreview.value);
+  }
+  selectedFile.value = null;
+  selectedFilePreview.value = '';
+  if (fileInputRef.value) {
+    fileInputRef.value.value = '';
+  }
+};
+
+const attachFile = (file) => {
+  if (!file || !allowAttachments.value) return;
+  const maxBytes = (effectiveConfig.value.maxAttachmentMb || 5) * 1024 * 1024;
+  if (file.size > maxBytes) {
+    sendError.value = `Ukuran file maksimal ${effectiveConfig.value.maxAttachmentMb || 5} MB.`;
+    return;
+  }
+
+  clearSelectedFile();
+  sendError.value = '';
+  selectedFile.value = file;
+  if (file.type?.startsWith('image/') && typeof URL !== 'undefined') {
+    selectedFilePreview.value = URL.createObjectURL(file);
+  }
+};
+
+const onFileSelected = (event) => {
+  const file = event?.target?.files?.[0];
+  if (file) attachFile(file);
+};
+
+const onPasteFile = (event) => {
+  if (!allowAttachments.value) return;
+  const items = event?.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.kind === 'file') {
+      const file = item.getAsFile();
+      if (file) {
+        attachFile(file);
+        event.preventDefault();
+        break;
+      }
+    }
+  }
+};
+
+const triggerFilePicker = () => {
+  if (!allowAttachments.value || isSending.value) return;
+  fileInputRef.value?.click();
+};
+
+const formatPreviewLabel = (msgPayload) => {
+  const txt = String(msgPayload?.message || '').trim();
+  if (txt) return txt;
+  if (msgPayload?.sticker_code) return '[Sticker]';
+  if (msgPayload?.attachment?.name) return `[File: ${msgPayload.attachment.name}]`;
+  return '';
+};
+
+const sendSticker = async (sticker) => {
+  if (!sticker || !allowStickers.value || !canUserSend.value || isSending.value) return;
+  showStickerPicker.value = false;
+  await sendMessage('', sticker.code);
+};
+
+const sendMessage = async (textToSend = null, stickerCode = null) => {
   const content = (typeof textToSend === 'string' ? textToSend : inputMessage.value).trim();
-  if (!content || isSending.value || !canUserSend.value) return;
+  const hasFile = Boolean(selectedFile.value) && !stickerCode;
+  if ((!content && !stickerCode && !hasFile) || isSending.value || !canUserSend.value) return;
 
   const targetRecipientId =
     activeRoomTab.value === 'contacts' && activePeer.value ? activePeer.value.id : null;
@@ -347,21 +437,42 @@ const sendMessage = async (textToSend = null) => {
 
   try {
     const token = getCsrfToken();
-    const bodyPayload = targetRecipientId
-      ? { message: content, recipient_id: targetRecipientId }
-      : { message: content };
+    let res;
 
-    const res = await fetch(getUrl('/chat/messages'), {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: {
-        'Content-Type': 'application/json',
-        'X-CSRF-TOKEN': token,
-        'X-Requested-With': 'XMLHttpRequest',
-        Accept: 'application/json',
-      },
-      body: JSON.stringify(bodyPayload),
-    });
+    if (hasFile) {
+      const formData = new FormData();
+      if (content) formData.append('message', content);
+      if (targetRecipientId) formData.append('recipient_id', String(targetRecipientId));
+      formData.append('attachment', selectedFile.value);
+
+      res = await fetch(getUrl('/chat/messages'), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'X-CSRF-TOKEN': token,
+          'X-Requested-With': 'XMLHttpRequest',
+          Accept: 'application/json',
+        },
+        body: formData,
+      });
+    } else {
+      const bodyPayload = {};
+      if (content) bodyPayload.message = content;
+      if (stickerCode) bodyPayload.sticker_code = stickerCode;
+      if (targetRecipientId) bodyPayload.recipient_id = targetRecipientId;
+
+      res = await fetch(getUrl('/chat/messages'), {
+        method: 'POST',
+        credentials: 'same-origin',
+        headers: {
+          'Content-Type': 'application/json',
+          'X-CSRF-TOKEN': token,
+          'X-Requested-With': 'XMLHttpRequest',
+          Accept: 'application/json',
+        },
+        body: JSON.stringify(bodyPayload),
+      });
+    }
 
     if (res.ok) {
       const data = await res.json();
@@ -375,7 +486,7 @@ const sendMessage = async (textToSend = null) => {
             c.id === targetRecipientId
               ? {
                   ...c,
-                  last_message: data.message.message,
+                  last_message: formatPreviewLabel(data.message),
                   last_message_from_me: true,
                   last_message_at: data.message.created_at,
                 }
@@ -386,7 +497,10 @@ const sendMessage = async (textToSend = null) => {
           scrollToBottom();
         }
       }
-      inputMessage.value = '';
+      if (!stickerCode) {
+        inputMessage.value = '';
+        clearSelectedFile();
+      }
     } else {
       if (res.status === 401) {
         sendError.value = 'Sesi login telah berakhir. Silakan login kembali.';
@@ -493,6 +607,7 @@ onMounted(() => {
 
 onUnmounted(() => {
   stopPolling();
+  clearSelectedFile();
   if (heartbeatTimer) {
     clearInterval(heartbeatTimer);
     heartbeatTimer = null;
@@ -990,7 +1105,59 @@ onUnmounted(() => {
                   <span>{{ msg.user_name }}</span>
                 </div>
 
-                <p class="text-[12px] leading-relaxed break-words whitespace-pre-wrap">
+                <!-- Sticker Rendering -->
+                <div
+                  v-if="msg.sticker_code && getChatSticker(msg.sticker_code)"
+                  class="flex flex-col items-center py-1 px-2 rounded-xl"
+                  :class="msg.user_id === currentUser?.id ? 'bg-white/15' : 'bg-white dark:bg-[#0f1720]'"
+                >
+                  <span class="text-4xl leading-none select-none">{{ getChatSticker(msg.sticker_code).emoji }}</span>
+                  <span
+                    class="mt-1 text-[10px] font-bold tracking-tight"
+                    :class="msg.user_id === currentUser?.id ? 'text-white' : 'text-[#005851] dark:text-[#5eead4]'"
+                  >
+                    {{ getChatSticker(msg.sticker_code).label }}
+                  </span>
+                </div>
+
+                <!-- File Attachment Rendering -->
+                <div v-if="msg.attachment" class="mt-1 mb-1">
+                  <a
+                    v-if="msg.attachment.is_image"
+                    :href="getUrl(msg.attachment.url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="block overflow-hidden rounded-xl border border-black/10 dark:border-white/10"
+                    :title="`Lihat ${msg.attachment.name}`"
+                  >
+                    <img
+                      :src="getUrl(msg.attachment.url)"
+                      :alt="msg.attachment.name"
+                      class="max-h-44 w-full object-cover bg-slate-900/5 hover:opacity-95 transition-opacity"
+                    />
+                  </a>
+
+                  <a
+                    v-else
+                    :href="getUrl(msg.attachment.url)"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    download
+                    class="flex items-center gap-2 px-2.5 py-2 rounded-xl border transition-colors"
+                    :class="msg.user_id === currentUser?.id
+                      ? 'bg-white/15 hover:bg-white/25 border-white/25 text-white'
+                      : 'bg-white dark:bg-[#0f1720] hover:bg-slate-50 dark:hover:bg-[#192633] border-slate-200 dark:border-slate-700 text-slate-800 dark:text-slate-100'"
+                  >
+                    <FileText class="w-4 h-4 shrink-0" />
+                    <div class="min-w-0 flex-1">
+                      <div class="text-[11px] font-semibold truncate">{{ msg.attachment.name }}</div>
+                      <div class="text-[9.5px] opacity-80 font-mono">{{ formatAttachmentSize(msg.attachment.size) }}</div>
+                    </div>
+                    <Download class="w-3.5 h-3.5 shrink-0 opacity-85" />
+                  </a>
+                </div>
+
+                <p v-if="msg.message" class="text-[12px] leading-relaxed break-words whitespace-pre-wrap">
                   {{ msg.message }}
                 </p>
 
@@ -1038,6 +1205,97 @@ onUnmounted(() => {
             </button>
           </div>
 
+          <!-- Sticker Picker Popover -->
+          <div
+            v-if="showStickerPicker && allowStickers && canUserSend"
+            class="px-3 py-2.5 bg-slate-50 dark:bg-[#0f1720] border-t border-slate-200 dark:border-slate-800 space-y-2"
+          >
+            <div class="flex items-center justify-between gap-2 text-[10.5px]">
+              <div class="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  @click="activeStickerGroup = 'koordinasi'"
+                  class="px-2 py-0.5 rounded-md font-semibold cursor-pointer"
+                  :class="activeStickerGroup === 'koordinasi'
+                    ? 'bg-[#005851] text-white'
+                    : 'bg-white dark:bg-[#16202a] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'"
+                >
+                  Koordinasi BKK
+                </button>
+                <button
+                  type="button"
+                  @click="activeStickerGroup = 'ekspresi'"
+                  class="px-2 py-0.5 rounded-md font-semibold cursor-pointer"
+                  :class="activeStickerGroup === 'ekspresi'
+                    ? 'bg-[#005851] text-white'
+                    : 'bg-white dark:bg-[#16202a] text-slate-600 dark:text-slate-300 border border-slate-200 dark:border-slate-700'"
+                >
+                  Ekspresi
+                </button>
+              </div>
+              <button
+                type="button"
+                @click="showStickerPicker = false"
+                aria-label="Tutup panel sticker"
+                title="Tutup panel sticker"
+                class="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 cursor-pointer"
+              >
+                <X class="w-3.5 h-3.5" />
+              </button>
+            </div>
+
+            <div class="grid grid-cols-3 gap-1.5 max-h-40 overflow-y-auto pr-0.5">
+              <button
+                v-for="st in visibleStickers"
+                :key="st.code"
+                type="button"
+                @click="sendSticker(st)"
+                class="flex flex-col items-center justify-center p-2 rounded-xl bg-white dark:bg-[#16202a] hover:bg-[#E6F7F5] dark:hover:bg-[#003B36] border border-slate-200/80 dark:border-slate-700 hover:border-[#00A99D] transition-colors cursor-pointer"
+              >
+                <span class="text-2xl leading-none">{{ st.emoji }}</span>
+                <span class="mt-1 text-[9.5px] font-semibold text-slate-700 dark:text-slate-200 truncate w-full text-center">
+                  {{ st.label }}
+                </span>
+              </button>
+            </div>
+          </div>
+
+          <!-- Selected File Attachment Preview -->
+          <div
+            v-if="selectedFile && canUserSend"
+            class="px-3 py-2 bg-[#E6F7F5]/60 dark:bg-[#003B36]/40 border-t border-[#99DFD6]/60 dark:border-slate-800 flex items-center justify-between gap-2 text-[11px]"
+          >
+            <div class="flex items-center gap-2 min-w-0">
+              <img
+                v-if="selectedFilePreview"
+                :src="selectedFilePreview"
+                :alt="selectedFile.name"
+                class="w-9 h-9 rounded-lg object-cover border border-slate-200 dark:border-slate-700 shrink-0"
+              />
+              <div
+                v-else
+                class="w-9 h-9 rounded-lg bg-white dark:bg-[#16202a] border border-slate-200 dark:border-slate-700 flex items-center justify-center text-[#005851] dark:text-[#5eead4] shrink-0"
+              >
+                <FileText class="w-4 h-4" />
+              </div>
+              <div class="min-w-0">
+                <div class="font-semibold text-slate-800 dark:text-slate-100 truncate">{{ selectedFile.name }}</div>
+                <div class="text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                  {{ formatAttachmentSize(selectedFile.size) }}
+                </div>
+              </div>
+            </div>
+            <button
+              type="button"
+              @click="clearSelectedFile"
+              aria-label="Hapus lampiran terpilih"
+              title="Batalkan file"
+              class="p-1 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-white/70 dark:hover:bg-slate-800 cursor-pointer shrink-0"
+            >
+              <X class="w-3.5 h-3.5" />
+            </button>
+          </div>
+
           <!-- Chat Input Footer -->
           <div
             v-if="!canUserSend"
@@ -1056,24 +1314,60 @@ onUnmounted(() => {
           <form
             v-else
             @submit.prevent="sendMessage()"
-            class="p-2 bg-white dark:bg-[#111820] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1.5 font-sans"
+            class="p-2 bg-white dark:bg-[#111820] border-t border-slate-200/80 dark:border-slate-800 flex items-center gap-1 font-sans"
           >
+            <input
+              ref="fileInputRef"
+              type="file"
+              accept=".jpg,.jpeg,.png,.webp,.gif,.pdf,.doc,.docx,.xls,.xlsx,.csv,.txt,.zip"
+              class="hidden"
+              @change="onFileSelected"
+            />
+
+            <button
+              v-if="allowAttachments"
+              type="button"
+              :disabled="isSending"
+              @click="triggerFilePicker"
+              aria-label="Lampirkan file atau foto"
+              :title="`Lampirkan file/foto (maks ${effectiveConfig.maxAttachmentMb} MB)`"
+              class="p-1.5 rounded-lg text-slate-500 dark:text-slate-400 hover:text-[#005851] dark:hover:text-[#5eead4] hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+            >
+              <Paperclip class="w-4 h-4" />
+            </button>
+
+            <button
+              v-if="allowStickers"
+              type="button"
+              :disabled="isSending"
+              @click="showStickerPicker = !showStickerPicker"
+              aria-label="Pilih sticker Live Chat"
+              title="Kirim sticker"
+              class="p-1.5 rounded-lg transition-colors cursor-pointer shrink-0 disabled:opacity-40"
+              :class="showStickerPicker
+                ? 'bg-[#E6F7F5] dark:bg-[#00A99D]/20 text-[#005851] dark:text-[#5eead4]'
+                : 'text-slate-500 dark:text-slate-400 hover:text-[#005851] dark:hover:text-[#5eead4] hover:bg-slate-100 dark:hover:bg-slate-800'"
+            >
+              <Smile class="w-4 h-4" />
+            </button>
+
             <input
               v-model="inputMessage"
               type="text"
               :maxlength="effectiveConfig.maxMessageLength"
               :placeholder="activePeer
-                ? `Kirim pesan pribadi ke ${activePeer.name}...`
-                : (effectiveConfig.enterToSend ? 'Ketik pesan koordinasi (Enter)...' : 'Ketik pesan koordinasi lalu klik Kirim...')"
-              class="flex-1 clinical-input px-2.5 py-1.5"
+                ? `Kirim pesan ke ${activePeer.name}...`
+                : (effectiveConfig.enterToSend ? 'Ketik pesan (Enter)...' : 'Ketik pesan lalu klik Kirim...')"
+              class="flex-1 min-w-0 clinical-input px-2.5 py-1.5"
               :disabled="isSending"
+              @paste="onPasteFile"
               @keydown.enter.exact.prevent="handleComposerEnter()"
             />
 
             <button
               type="submit"
-              :disabled="!inputMessage.trim() || isSending"
-              class="clinical-btn-primary disabled:opacity-40 disabled:cursor-not-allowed"
+              :disabled="(!inputMessage.trim() && !selectedFile) || isSending"
+              class="clinical-btn-primary shrink-0 disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span v-if="isSending" class="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin"></span>
               <Send v-else class="w-3.5 h-3.5" />

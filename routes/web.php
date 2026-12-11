@@ -510,6 +510,9 @@ Route::middleware('auth')->group(function () {
     Route::get('/chat/contacts', [ChatController::class, 'contacts'])->name('chat.contacts');
     Route::post('/chat/heartbeat', [ChatController::class, 'heartbeat'])->name('chat.heartbeat');
     Route::post('/chat/messages', [ChatController::class, 'send'])->name('chat.send');
+    Route::get('/chat/messages/{chatMessage}/attachment', [ChatController::class, 'attachment'])
+        ->whereNumber('chatMessage')
+        ->name('chat.attachment');
     Route::delete('/chat/messages/{chatMessage}', [ChatController::class, 'destroy'])
         ->whereNumber('chatMessage')
         ->name('chat.destroy');

@@ -7,12 +7,14 @@ import {
   Clock,
   Lock,
   MessageSquare,
+  Paperclip,
   Power,
   Radio,
   RotateCcw,
   Save,
   ShieldCheck,
   Sliders,
+  Smile,
   Trash2,
   Users,
 } from 'lucide-vue-next';
@@ -32,6 +34,8 @@ const buildFormState = (src = {}) => ({
   allow_send: src.allow_send ?? true,
   allow_personal_chat: src.allow_personal_chat ?? true,
   show_online_users: src.show_online_users ?? true,
+  allow_attachments: src.allow_attachments ?? true,
+  allow_stickers: src.allow_stickers ?? true,
   allowed_roles: Array.isArray(src.allowed_roles) ? [...src.allowed_roles] : [],
   title: src.title || 'Komunikasi Wilker BKK',
   channel_label: src.channel_label || 'chat-channel',
@@ -41,6 +45,7 @@ const buildFormState = (src = {}) => ({
     'Pesan disiarkan instan ke seluruh petugas BKK Kelas I Bandung melalui Laravel Reverb.',
   history_limit: Number(src.history_limit ?? 50),
   max_message_length: Number(src.max_message_length ?? 1000),
+  max_attachment_mb: Number(src.max_attachment_mb ?? 5),
   polling_interval_sec: Number(src.polling_interval_sec ?? 4),
   show_timestamps: src.show_timestamps ?? true,
   sound_default_enabled: src.sound_default_enabled ?? true,
@@ -294,6 +299,52 @@ const handleClearHistory = async () => {
                 </p>
               </div>
             </label>
+
+            <!-- File Upload Toggle -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+              :class="form.allow_attachments
+                ? 'border-[#00A99D]/60 bg-[#E6F7F5]/40 dark:bg-[#00A99D]/10'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d141b]'"
+            >
+              <input
+                v-model="form.allow_attachments"
+                type="checkbox"
+                class="mt-0.5 rounded border-slate-300 text-[#005851] focus:ring-[#00A99D]"
+              />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Paperclip class="w-3.5 h-3.5 text-[#00A99D]" />
+                  <span>Izinkan Upload File &amp; Foto</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Petugas dapat melampirkan foto dokumentasi, PDF, Excel, Word, atau ZIP di ruang umum &amp; DM.
+                </p>
+              </div>
+            </label>
+
+            <!-- Sticker Toggle -->
+            <label
+              class="flex items-start gap-3 p-3 rounded-xl border cursor-pointer transition-colors"
+              :class="form.allow_stickers
+                ? 'border-[#00A99D]/60 bg-[#E6F7F5]/40 dark:bg-[#00A99D]/10'
+                : 'border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-[#0d141b]'"
+            >
+              <input
+                v-model="form.allow_stickers"
+                type="checkbox"
+                class="mt-0.5 rounded border-slate-300 text-[#005851] focus:ring-[#00A99D]"
+              />
+              <div>
+                <div class="text-xs font-bold text-slate-900 dark:text-slate-100 flex items-center gap-1.5">
+                  <Smile class="w-3.5 h-3.5 text-[#00A99D]" />
+                  <span>Izinkan Kirim Sticker</span>
+                </div>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                  Menyediakan paket sticker koordinasi BKK &amp; ekspresi cepat langsung dari kotak chat.
+                </p>
+              </div>
+            </label>
           </div>
 
           <!-- Role Restriction Matrix -->
@@ -409,7 +460,7 @@ const handleClearHistory = async () => {
             </h3>
           </div>
 
-          <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
             <div>
               <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
                 Riwayat (10–200)
@@ -434,6 +485,20 @@ const handleClearHistory = async () => {
                 min="100"
                 max="2000"
                 step="50"
+                required
+                class="w-full clinical-input px-2.5 py-1.5 text-xs tabular-nums"
+              />
+            </div>
+
+            <div>
+              <label class="block text-[11px] font-semibold text-slate-700 dark:text-slate-300 mb-1">
+                Maks. File (MB)
+              </label>
+              <input
+                v-model.number="form.max_attachment_mb"
+                type="number"
+                min="1"
+                max="20"
                 required
                 class="w-full clinical-input px-2.5 py-1.5 text-xs tabular-nums"
               />

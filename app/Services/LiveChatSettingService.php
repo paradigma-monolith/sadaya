@@ -30,6 +30,9 @@ class LiveChatSettingService
             'allow_send' => true,
             'allow_personal_chat' => true,
             'show_online_users' => true,
+            'allow_attachments' => true,
+            'allow_stickers' => true,
+            'max_attachment_mb' => 5,
             'allowed_roles' => [],
             'title' => 'Komunikasi Wilker BKK',
             'channel_label' => 'chat-channel',
@@ -219,6 +222,9 @@ class LiveChatSettingService
             'allow_send' => (bool) $cfg['allow_send'],
             'allow_personal_chat' => (bool) $cfg['allow_personal_chat'],
             'show_online_users' => (bool) $cfg['show_online_users'],
+            'allow_attachments' => (bool) $cfg['allow_attachments'],
+            'allow_stickers' => (bool) $cfg['allow_stickers'],
+            'max_attachment_mb' => (int) $cfg['max_attachment_mb'],
             'allowed_roles' => $cfg['allowed_roles'],
             'title' => $cfg['title'],
             'channel_label' => $cfg['channel_label'],
@@ -262,6 +268,7 @@ class LiveChatSettingService
 
         $historyLimit = max(10, min(200, (int) ($raw['history_limit'] ?? $defaults['history_limit'])));
         $maxMsgLen = max(100, min(2000, (int) ($raw['max_message_length'] ?? $defaults['max_message_length'])));
+        $maxAttachMb = max(1, min(20, (int) ($raw['max_attachment_mb'] ?? $defaults['max_attachment_mb'])));
         $pollSec = max(3, min(60, (int) ($raw['polling_interval_sec'] ?? $defaults['polling_interval_sec'])));
 
         return [
@@ -269,6 +276,8 @@ class LiveChatSettingService
             'allow_send' => filter_var($raw['allow_send'] ?? $defaults['allow_send'], FILTER_VALIDATE_BOOLEAN),
             'allow_personal_chat' => filter_var($raw['allow_personal_chat'] ?? $defaults['allow_personal_chat'], FILTER_VALIDATE_BOOLEAN),
             'show_online_users' => filter_var($raw['show_online_users'] ?? $defaults['show_online_users'], FILTER_VALIDATE_BOOLEAN),
+            'allow_attachments' => filter_var($raw['allow_attachments'] ?? $defaults['allow_attachments'], FILTER_VALIDATE_BOOLEAN),
+            'allow_stickers' => filter_var($raw['allow_stickers'] ?? $defaults['allow_stickers'], FILTER_VALIDATE_BOOLEAN),
             'allowed_roles' => $allowedRoles,
             'title' => $title !== '' ? mb_substr($title, 0, 80) : $defaults['title'],
             'channel_label' => $channelLabel !== '' ? mb_substr($channelLabel, 0, 50) : $defaults['channel_label'],
@@ -276,6 +285,7 @@ class LiveChatSettingService
             'welcome_message' => $welcomeMessage !== '' ? mb_substr($welcomeMessage, 0, 300) : $defaults['welcome_message'],
             'history_limit' => $historyLimit,
             'max_message_length' => $maxMsgLen,
+            'max_attachment_mb' => $maxAttachMb,
             'polling_interval_sec' => $pollSec,
             'show_timestamps' => filter_var($raw['show_timestamps'] ?? $defaults['show_timestamps'], FILTER_VALIDATE_BOOLEAN),
             'sound_default_enabled' => filter_var($raw['sound_default_enabled'] ?? $defaults['sound_default_enabled'], FILTER_VALIDATE_BOOLEAN),

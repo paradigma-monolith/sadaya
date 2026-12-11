@@ -6,11 +6,15 @@ use App\Events\ChatMessageSent;
 use App\Models\ChatMessage;
 use App\Models\User;
 use App\Services\LiveChatSettingService;
+use App\Support\ChatStickerCatalog;
 use Carbon\Carbon;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\Rule;
+use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
 class ChatController extends Controller
 {
@@ -21,16 +25,7 @@ class ChatController extends Controller
      */
     private function serializeMessage(ChatMessage $msg): array
     {
-        return [
-            'id' => $msg->id,
-            'user_id' => $msg->user_id,
-            'recipient_id' => $msg->recipient_id,
-            'user_name' => $msg->user_name,
-            'user_avatar' => $msg->user_avatar,
-            'message' => $msg->message,
-            'read_at' => $msg->read_at?->toIso8601String(),
-            'created_at' => $msg->created_at->format('H:i'),
-        ];
+        return $msg->toClientPayload();
     }
 
     /**
@@ -241,7 +236,7 @@ class ChatController extends Controller
                 ->where(fn ($q) => $q->where('user_id', $user->id)->orWhere('recipient_id', $user->id))
                 ->latest()
                 ->take(400)
-                ->get(['id', 'user_id', 'recipient_id', 'message', 'created_at']);
+                ->get(['id', 'user_id', 'recipient_id', 'message', 'sticker_code', 'attachment_name', 'created_at']);
 
             foreach ($recentDms as $dm) {
                 $peerId = (int) $dm->user_id === (int) $user->id
@@ -249,8 +244,15 @@ class ChatController extends Controller
                     : (int) $dm->user_id;
 
                 if (! isset($latestDmByPeer[$peerId])) {
+                    $previewText = trim((string) $dm->message);
+                    if ($previewText === '' && $dm->sticker_code) {
+                        $previewText = '[Sticker]';
+                    } elseif ($previewText === '' && $dm->attachment_name) {
+                        $previewText = '[File: '.$dm->attachment_name.']';
+                    }
+
                     $latestDmByPeer[$peerId] = [
-                        'message' => $dm->message,
+                        'message' => $previewText,
                         'from_me' => (int) $dm->user_id === (int) $user->id,
                         'created_at' => $dm->created_at->format('H:i'),
                         'ts' => $dm->created_at->timestamp,
@@ -375,10 +377,48 @@ class ChatController extends Controller
         }
 
         $maxLength = (int) ($cfg['max_message_length'] ?? 1000);
+        $maxAttachmentKb = max(1, (int) ($cfg['max_attachment_mb'] ?? 5)) * 1024;
+
         $validated = $request->validate([
-            'message' => ['required', 'string', "max:{$maxLength}"],
+            'message' => ['nullable', 'string', "max:{$maxLength}"],
             'recipient_id' => ['nullable', 'integer', 'exists:users,id'],
+            'sticker_code' => ['nullable', 'string', 'max:60', Rule::in(ChatStickerCatalog::codes())],
+            'attachment' => [
+                'nullable',
+                'file',
+                'mimes:jpg,jpeg,png,webp,gif,pdf,doc,docx,xls,xlsx,csv,txt,zip',
+                "max:{$maxAttachmentKb}",
+            ],
         ]);
+
+        $textMessage = trim((string) ($validated['message'] ?? ''));
+        $stickerCode = isset($validated['sticker_code']) && $validated['sticker_code'] !== ''
+            ? (string) $validated['sticker_code']
+            : null;
+        $hasAttachment = $request->hasFile('attachment');
+
+        if ($stickerCode !== null && ! (bool) ($cfg['allow_stickers'] ?? true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Pengiriman sticker sedang dinonaktifkan oleh Administrator.',
+            ], 403);
+        }
+
+        if ($hasAttachment && ! (bool) ($cfg['allow_attachments'] ?? true)) {
+            return response()->json([
+                'status' => 'error',
+                'message' => 'Upload file pada Live Chat sedang dinonaktifkan oleh Administrator.',
+            ], 403);
+        }
+
+        if ($textMessage === '' && $stickerCode === null && ! $hasAttachment) {
+            return response()->json([
+                'message' => 'Pesan, sticker, atau file lampiran wajib diisi.',
+                'errors' => [
+                    'message' => ['Pesan, sticker, atau file lampiran wajib diisi.'],
+                ],
+            ], 422);
+        }
 
         $recipientId = isset($validated['recipient_id']) ? (int) $validated['recipient_id'] : null;
 
@@ -400,12 +440,31 @@ class ChatController extends Controller
 
         $chatSettings->touchUserPresence($user);
 
+        $attachmentPath = null;
+        $attachmentName = null;
+        $attachmentMime = null;
+        $attachmentSize = null;
+
+        if ($hasAttachment) {
+            $file = $request->file('attachment');
+            $subdir = 'chat-attachments/'.now('Asia/Jakarta')->format('Y/m');
+            $attachmentPath = $file->store($subdir, 'public');
+            $attachmentName = mb_substr((string) $file->getClientOriginalName(), 0, 180);
+            $attachmentMime = $file->getMimeType() ?: $file->getClientMimeType();
+            $attachmentSize = (int) ($file->getSize() ?: 0);
+        }
+
         $message = ChatMessage::create([
             'user_id' => $user?->id,
             'recipient_id' => $recipientId,
             'user_name' => $user?->name ?? 'Pengguna',
             'user_avatar' => $user?->avatar_url ?? 'https://ui-avatars.com/api/?name=User&background=6366f1&color=fff',
-            'message' => trim((string) $validated['message']),
+            'message' => $textMessage,
+            'sticker_code' => $stickerCode,
+            'attachment_path' => $attachmentPath,
+            'attachment_name' => $attachmentName,
+            'attachment_mime' => $attachmentMime,
+            'attachment_size' => $attachmentSize,
         ]);
 
         // Broadcast to Reverb WebSocket channel with safe fallback
@@ -422,12 +481,54 @@ class ChatController extends Controller
     }
 
     /**
+     * Serve or download a chat attachment securely (enforcing DM privacy ACL).
+     */
+    public function attachment(Request $request, ChatMessage $chatMessage, LiveChatSettingService $chatSettings): BinaryFileResponse
+    {
+        $user = $request->user();
+        $cfg = $chatSettings->getSettings();
+
+        if (! $chatSettings->canViewWidget($user, $cfg)) {
+            abort(403, 'Fitur Live Chat sedang dinonaktifkan.');
+        }
+
+        if ($chatMessage->recipient_id !== null) {
+            $isParticipant = (int) $chatMessage->user_id === (int) $user->id
+                || (int) $chatMessage->recipient_id === (int) $user->id;
+            if (! $isParticipant && ! $chatSettings->canManage($user)) {
+                abort(403, 'Anda tidak memiliki akses ke lampiran chat personal ini.');
+            }
+        }
+
+        $path = $chatMessage->attachment_path;
+        if (! $path || ! Storage::disk('public')->exists($path)) {
+            abort(404, 'Lampiran tidak ditemukan.');
+        }
+
+        $fullPath = Storage::disk('public')->path($path);
+        $mime = (string) ($chatMessage->attachment_mime ?? '');
+        $name = $chatMessage->attachment_name ?: basename($path);
+
+        if (str_starts_with($mime, 'image/')) {
+            return response()->file($fullPath, [
+                'Content-Type' => $mime,
+            ]);
+        }
+
+        return response()->download($fullPath, $name);
+    }
+
+    /**
      * Delete a single chat message (Admin / Super Admin moderation).
      */
     public function destroy(Request $request, ChatMessage $chatMessage, LiveChatSettingService $chatSettings): JsonResponse
     {
         if (! $chatSettings->canManage($request->user())) {
             abort(403, 'Hanya Admin atau Super Admin yang dapat menghapus pesan Live Chat.');
+        }
+
+        if ($chatMessage->attachment_path) {
+            Storage::disk('public')->delete($chatMessage->attachment_path);
         }
 
         $deletedId = $chatMessage->id;
@@ -453,6 +554,8 @@ class ChatController extends Controller
             'allow_send' => ['required', 'boolean'],
             'allow_personal_chat' => ['sometimes', 'boolean'],
             'show_online_users' => ['sometimes', 'boolean'],
+            'allow_attachments' => ['sometimes', 'boolean'],
+            'allow_stickers' => ['sometimes', 'boolean'],
             'allowed_roles' => ['nullable', 'array'],
             'allowed_roles.*' => ['string', 'max:80'],
             'title' => ['required', 'string', 'max:80'],
@@ -461,6 +564,7 @@ class ChatController extends Controller
             'welcome_message' => ['required', 'string', 'max:300'],
             'history_limit' => ['required', 'integer', 'min:10', 'max:200'],
             'max_message_length' => ['required', 'integer', 'min:100', 'max:2000'],
+            'max_attachment_mb' => ['sometimes', 'integer', 'min:1', 'max:20'],
             'polling_interval_sec' => ['required', 'integer', 'min:3', 'max:60'],
             'show_timestamps' => ['required', 'boolean'],
             'sound_default_enabled' => ['required', 'boolean'],
@@ -514,6 +618,15 @@ class ChatController extends Controller
             $query->publicRoom();
         } elseif ($scope === 'personal') {
             $query->whereNotNull('recipient_id');
+        }
+
+        $paths = (clone $query)
+            ->whereNotNull('attachment_path')
+            ->pluck('attachment_path')
+            ->filter()
+            ->all();
+        if (! empty($paths)) {
+            Storage::disk('public')->delete($paths);
         }
 
         $deletedCount = $query->delete();
