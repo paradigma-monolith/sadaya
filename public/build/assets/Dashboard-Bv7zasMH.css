@@ -1,0 +1,1 @@
+@keyframes shimmer-glide-a69bea2e{0%{transform:translate(-100%)}to{transform:translate(200%)}}.shimmer-bar[data-v-a69bea2e]{position:relative;overflow:hidden}.shimmer-bar[data-v-a69bea2e]:after{content:"";position:absolute;inset:0;width:50%;background:linear-gradient(90deg,transparent,rgba(255,255,255,.45),transparent);animation:shimmer-glide-a69bea2e 2.6s ease-in-out infinite}

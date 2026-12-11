@@ -19,6 +19,7 @@ const GeospatialDeck = defineAsyncComponent(() => import('./components/Geospatia
 const SinkarkesSection = defineAsyncComponent(() => import('./components/SinkarkesSection.vue'));
 const RadarTelemetryDeck = defineAsyncComponent(() => import('./components/RadarTelemetryDeck.vue'));
 const LiveFeedSection = defineAsyncComponent(() => import('./components/LiveFeedSection.vue'));
+const TransportNewsFeed = defineAsyncComponent(() => import('./components/TransportNewsFeed.vue'));
 import {
   Plane,
   Ship,
@@ -713,6 +714,9 @@ onUnmounted(() => {
         @select-office="selectOffice"
         @jump-pending="jumpToPendingInspections"
       />
+
+      <!-- TRANSPORT NEWS FEED (Dedicated in Fokus Radar Tab) -->
+      <TransportNewsFeed v-if="dashboardViewMode === 'geospatial'" />
 
       <!-- 5 CLINICAL & MARITIME SURVEILLANCE KPI CARDS -->
       <DashboardKpiDeck

@@ -30,6 +30,7 @@ import {
   getUserFirstName,
   sanitizeDashboardViewMode,
   getDashboardModuleLabel,
+  filterTransportNews,
 } from '../../resources/js/Pages/Inertia/components/dashboardTelemetryUtils.js';
 
 test('useDate formats valid dates and handles empty input', () => {
@@ -271,6 +272,20 @@ test('dashboardTelemetryUtils computes greetings, operator first name, view mode
   assert.equal(getDashboardModuleLabel('aircraft'), 'Sanitasi Pesawat');
   assert.equal(getDashboardModuleLabel('obat'), 'Obat P3K');
   assert.equal(getDashboardModuleLabel('all'), 'Semua Layanan');
+});
+
+test('filterTransportNews filters articles by category and search query', () => {
+  const articles = [
+    { id: '1', category: 'pesawat', category_label: 'Pesawat & Maskapai', title: 'Rute Baru Maskapai di Jawa Barat', source: 'Kompas' },
+    { id: '2', category: 'bandara', category_label: 'Bandara', title: 'Bandara Kertajati Layani Penerbangan Umrah', source: 'Antara' },
+    { id: '3', category: 'kapal', category_label: 'Kapal & Pelabuhan', title: 'Pelabuhan Patimban Sandarkan Kapal Roro', source: 'Detik' },
+  ];
+
+  assert.equal(filterTransportNews(articles, 'all', '').length, 3);
+  assert.equal(filterTransportNews(articles, 'kapal', '').length, 1);
+  assert.equal(filterTransportNews(articles, 'all', 'kertajati').length, 1);
+  assert.equal(filterTransportNews(articles, 'bandara', 'antara').length, 1);
+  assert.equal(filterTransportNews(articles, 'pesawat', 'patimban').length, 0);
 });
 
 

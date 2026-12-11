@@ -52,3 +52,25 @@ export const getDashboardModuleLabel = (moduleKey) => {
     return MODULE_LABELS[moduleKey] || 'Semua Layanan';
 };
 
+/**
+ * Filter transport news articles by category and free-text query.
+ */
+export const filterTransportNews = (items = [], category = 'all', query = '') => {
+    const list = Array.isArray(items) ? items : [];
+    const normalizedCat = String(category || 'all').trim().toLowerCase();
+    const q = String(query || '').trim().toLowerCase();
+
+    return list.filter((item) => {
+        if (!item) return false;
+        if (normalizedCat !== 'all' && String(item.category || '').toLowerCase() !== normalizedCat) {
+            return false;
+        }
+        if (!q) return true;
+        return (
+            String(item.title || '').toLowerCase().includes(q)
+            || String(item.source || '').toLowerCase().includes(q)
+            || String(item.category_label || '').toLowerCase().includes(q)
+        );
+    });
+};
+

@@ -7,6 +7,7 @@ use App\Models\ShipHealthSurveillance;
 use App\Models\ShipSanitationInspection;
 use App\Models\User;
 use App\Services\JavaSeaAisRadarService;
+use App\Services\TransportNewsFeedService;
 use App\Services\WestJavaFlightRadarService;
 use Database\Seeders\RolesAndPermissionsSeeder;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -342,5 +343,48 @@ class WestJavaFlightRadarTest extends TestCase
                 @unlink($snapshotPath);
             }
         }
+    }
+
+    public function test_guest_cannot_access_transport_news_endpoint(): void
+    {
+        $this->get('/dashboard/transport-news')->assertRedirect('/login');
+    }
+
+    public function test_authenticated_user_can_fetch_deduplicated_transport_news_feed(): void
+    {
+        Cache::forget(TransportNewsFeedService::CACHE_KEY);
+
+        $sampleRss = static fn (string $title, string $link, string $source) => <<<XML
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0">
+  <channel>
+    <title>Test Feed</title>
+    <item>
+      <title>{$title} - {$source}</title>
+      <link>{$link}</link>
+      <pubDate>Fri, 11 Dec 2026 10:00:00 GMT</pubDate>
+      <source url="https://example.test">{$source}</source>
+    </item>
+  </channel>
+</rss>
+XML;
+
+        Http::fake([
+            'https://news.google.com/rss/search*' => Http::sequence()
+                ->push($sampleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://example.test/1', 'Kompas.com'), 200)
+                ->push($sampleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://example.test/2', 'Kompas.com'), 200)
+                ->push($sampleRss('Pelabuhan Patimban Tambah Kapasitas Sandar Kapal', 'https://example.test/3', 'Antara News'), 200),
+        ]);
+
+        $res = $this->actingAs($this->admin)->getJson('/dashboard/transport-news');
+        $res->assertOk()
+            ->assertJsonStructure(['items', 'counts', 'fetched_at', 'provider', 'error']);
+
+        $items = $res->json('items');
+        $this->assertCount(2, $items);
+        $this->assertSame('Pesawat Garuda Tambah Rute Bandara Kertajati', $items[0]['title']);
+        $this->assertSame('Kompas.com', $items[0]['source']);
+        $this->assertSame('Pelabuhan Patimban Tambah Kapasitas Sandar Kapal', $items[1]['title']);
+        $this->assertSame(2, $res->json('counts.all'));
     }
 }

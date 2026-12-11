@@ -23,6 +23,7 @@ use App\Models\SkriningTerintegrasi;
 use App\Models\User;
 use App\Services\JavaSeaAisRadarService;
 use App\Services\SinkarkesDashboardService;
+use App\Services\TransportNewsFeedService;
 use App\Services\WestJavaFlightRadarService;
 use App\Support\DashboardCache;
 use Illuminate\Http\JsonResponse;
@@ -336,6 +337,15 @@ class DashboardController extends Controller
     {
         $forceRefresh = $request->boolean('refresh');
         return response()->json($vesselRadar->getLiveVessels($forceRefresh));
+    }
+
+    /**
+     * Return cached aviation, airport, and maritime news feed for Fokus Radar.
+     */
+    public function transportNews(Request $request, TransportNewsFeedService $newsFeed): JsonResponse
+    {
+        $forceRefresh = $request->boolean('refresh');
+        return response()->json($newsFeed->getFeed($forceRefresh));
     }
 
     /**

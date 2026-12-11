@@ -172,6 +172,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/dashboard', [DashboardController::class, 'dashboard'])->name('dashboard');
     Route::get('/dashboard/flight-radar', [DashboardController::class, 'flightRadar'])->name('dashboard.flight-radar');
     Route::get('/dashboard/vessel-radar', [DashboardController::class, 'vesselRadar'])->name('dashboard.vessel-radar');
+    Route::get('/dashboard/transport-news', [DashboardController::class, 'transportNews'])->name('dashboard.transport-news');
 
     // Inertia.js Bridge Routes
     Route::prefix('inertia')->name('inertia.')->group(function () {
