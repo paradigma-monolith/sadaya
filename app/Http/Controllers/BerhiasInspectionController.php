@@ -4,9 +4,11 @@ namespace App\Http\Controllers;
 
 use App\Exports\BerhiasWorkbookExport;
 use App\Models\BerhiasInspection;
+use App\Models\KantorWilker;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
@@ -88,6 +90,7 @@ class BerhiasInspectionController extends Controller
                     'target_tanggal' => $fu['target_tanggal'] ?? null,
                     'status' => $status,
                     'tanggal_selesai' => $fu['tanggal_selesai'] ?? null,
+                    'fotos' => is_array($fu['fotos'] ?? null) ? array_values($fu['fotos']) : [],
                 ];
             }
         }
@@ -140,6 +143,7 @@ class BerhiasInspectionController extends Controller
                     'periods' => $periods,
                     'areas' => $areas,
                 ],
+                'area_options' => $this->resolveAreaOptions(),
                 'summary' => [
                     'total_inspections' => $totalInspections,
                     'avg_nilai' => $avgNilai,
@@ -175,6 +179,7 @@ class BerhiasInspectionController extends Controller
     {
         return Inertia::render('LayananPublik/Berhias/PublicForm', [
             'target_percent' => BerhiasInspection::TARGET_PERCENT,
+            'area_options' => $this->resolveAreaOptions(),
         ]);
     }
 
@@ -226,7 +231,11 @@ class BerhiasInspectionController extends Controller
         $this->validateChecklistRules($rawChecklist);
 
         $evaluated = BerhiasInspection::evaluateChecklist($rawChecklist);
-        $followUps = $this->normalizeFollowUps($this->decodeJsonArray($request->input('follow_ups')));
+        $followUps = $this->attachFollowUpPhotos(
+            $request,
+            $this->decodeJsonArray($request->input('follow_ups')),
+            is_array($inspection->follow_ups) ? $inspection->follow_ups : []
+        );
 
         $retainedPaths = $this->decodeJsonArray($request->input('retained_photos'));
         $existingPhotos = is_array($inspection->foto_dokumentasi) ? $inspection->foto_dokumentasi : [];
@@ -247,6 +256,7 @@ class BerhiasInspectionController extends Controller
             is_array($inspection->checklist) ? $inspection->checklist : []
         );
         $hasAnyChecklistPhotos = $this->hasChecklistPhotos($checklistWithPhotos);
+        $hasAnyFollowUpPhotos = $this->hasFollowUpPhotos($followUps);
 
         $inspection->update([
             'nama_instansi' => $validated['nama_instansi'],
@@ -265,7 +275,7 @@ class BerhiasInspectionController extends Controller
             'target_tercapai' => $evaluated['summary']['target_tercapai'],
             'follow_ups' => $followUps,
             'catatan_pemeriksa' => $validated['catatan_pemeriksa'] ?? null,
-            'dokumentasi_terlampir' => (! empty($mergedPhotos) || $hasAnyChecklistPhotos)
+            'dokumentasi_terlampir' => (! empty($mergedPhotos) || $hasAnyChecklistPhotos || $hasAnyFollowUpPhotos)
                 ? 'Ya'
                 : ($validated['dokumentasi_terlampir'] ?? 'Tidak'),
             'temuan_keselamatan' => $validated['temuan_keselamatan'] ?? 'Tidak ada',
@@ -357,9 +367,10 @@ class BerhiasInspectionController extends Controller
 
         $evaluated = BerhiasInspection::evaluateChecklist($rawChecklist);
         $checklistWithPhotos = $this->attachChecklistPhotos($request, $evaluated['checklist']);
-        $followUps = $this->normalizeFollowUps($this->decodeJsonArray($request->input('follow_ups')));
+        $followUps = $this->attachFollowUpPhotos($request, $this->decodeJsonArray($request->input('follow_ups')));
         $photos = $this->processPhotoUploads($request);
         $hasAnyChecklistPhotos = $this->hasChecklistPhotos($checklistWithPhotos);
+        $hasAnyFollowUpPhotos = $this->hasFollowUpPhotos($followUps);
 
         return BerhiasInspection::create([
             'nama_instansi' => $validated['nama_instansi'],
@@ -378,7 +389,7 @@ class BerhiasInspectionController extends Controller
             'target_tercapai' => $evaluated['summary']['target_tercapai'],
             'follow_ups' => $followUps,
             'catatan_pemeriksa' => $validated['catatan_pemeriksa'] ?? null,
-            'dokumentasi_terlampir' => (! empty($photos) || $hasAnyChecklistPhotos)
+            'dokumentasi_terlampir' => (! empty($photos) || $hasAnyChecklistPhotos || $hasAnyFollowUpPhotos)
                 ? 'Ya'
                 : ($validated['dokumentasi_terlampir'] ?? 'Tidak'),
             'temuan_keselamatan' => $validated['temuan_keselamatan'] ?? 'Tidak ada',
@@ -423,10 +434,24 @@ class BerhiasInspectionController extends Controller
             }
         }
 
+        $followUpPhotoMap = [];
+        foreach (array_values($inspection->follow_ups ?? []) as $idx => $fu) {
+            $encodedList = [];
+            foreach ($fu['fotos'] ?? [] as $photo) {
+                if ($encoded = $this->encodeStoragePhoto($photo)) {
+                    $encodedList[] = $encoded;
+                }
+            }
+            if (! empty($encodedList)) {
+                $followUpPhotoMap[$idx] = $encodedList;
+            }
+        }
+
         $pdf = Pdf::loadView('pdf.berhias-inspection-pdf', [
             'inspection' => $inspection,
             'photoImages' => $photoImages,
             'checklistPhotoMap' => $checklistPhotoMap,
+            'followUpPhotoMap' => $followUpPhotoMap,
         ])
             ->setPaper('a4', 'portrait')
             ->setOption(['isRemoteEnabled' => true, 'isHtml5ParserEnabled' => true]);
@@ -517,6 +542,9 @@ class BerhiasInspectionController extends Controller
             'checklist_photos' => ['nullable', 'array'],
             'checklist_photos.*' => ['nullable', 'array'],
             'checklist_photos.*.*' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:12288'],
+            'follow_up_photos' => ['nullable', 'array'],
+            'follow_up_photos.*' => ['nullable', 'array'],
+            'follow_up_photos.*.*' => ['nullable', 'file', 'image', 'mimes:jpeg,png,jpg,webp', 'max:12288'],
         ]);
     }
 
@@ -556,15 +584,91 @@ class BerhiasInspectionController extends Controller
         }
     }
 
+    /**
+     * Merge retained existing photos with newly uploaded files per follow-up row.
+     */
+    protected function attachFollowUpPhotos(Request $request, array $rawFollowUps, array $existingFollowUps = []): array
+    {
+        $allowedByPath = [];
+        foreach ($existingFollowUps as $row) {
+            foreach ($row['fotos'] ?? [] as $photo) {
+                if (is_array($photo) && ! empty($photo['path'])) {
+                    $allowedByPath[$photo['path']] = $photo;
+                }
+            }
+        }
+
+        $uploadedFiles = $request->file('follow_up_photos', []);
+
+        $withPhotos = collect($rawFollowUps)
+            ->values()
+            ->map(function ($row, int $idx) use ($allowedByPath, $uploadedFiles) {
+                if (! is_array($row)) {
+                    return $row;
+                }
+
+                $retained = [];
+                foreach ($row['fotos'] ?? [] as $candidate) {
+                    $path = is_array($candidate) ? ($candidate['path'] ?? null) : null;
+                    if ($path && isset($allowedByPath[$path])) {
+                        $retained[] = $allowedByPath[$path];
+                    }
+                }
+
+                $uploadKey = $row['upload_key'] ?? $idx;
+                $filesForRow = $uploadedFiles[$uploadKey] ?? ($uploadedFiles[(string) $uploadKey] ?? []);
+                if (! is_array($filesForRow)) {
+                    $filesForRow = $filesForRow ? [$filesForRow] : [];
+                }
+
+                foreach ($filesForRow as $file) {
+                    if ($stored = $this->storeUploadedPhoto($file, 'berhias_fu')) {
+                        $retained[] = $stored;
+                    }
+                }
+
+                $row['fotos'] = array_values($retained);
+
+                return $row;
+            })
+            ->all();
+
+        return $this->normalizeFollowUps($withPhotos);
+    }
+
+    protected function hasFollowUpPhotos(array $followUps): bool
+    {
+        foreach ($followUps as $row) {
+            if (! empty($row['fotos'])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
     protected function normalizeFollowUps(array $rows): array
     {
         return collect($rows)
-            ->filter(fn ($row) => is_array($row) && (trim((string) ($row['kriteria_area'] ?? '')) !== '' || trim((string) ($row['tindakan_perbaikan'] ?? '')) !== ''))
+            ->filter(function ($row) {
+                if (! is_array($row)) {
+                    return false;
+                }
+
+                return trim((string) ($row['kriteria_area'] ?? '')) !== ''
+                    || trim((string) ($row['tindakan_perbaikan'] ?? '')) !== ''
+                    || ! empty($row['fotos']);
+            })
             ->map(function (array $row) {
                 $status = (string) ($row['status'] ?? 'Belum ditindaklanjuti');
                 if (! in_array($status, BerhiasInspection::FOLLOW_UP_STATUSES, true)) {
                     $status = 'Belum ditindaklanjuti';
                 }
+
+                $fotos = collect($row['fotos'] ?? [])
+                    ->filter(fn ($photo) => is_array($photo) && ! empty($photo['path']))
+                    ->values()
+                    ->all();
 
                 return [
                     'kriteria_area' => trim((string) ($row['kriteria_area'] ?? '')),
@@ -573,6 +677,7 @@ class BerhiasInspectionController extends Controller
                     'target_tanggal' => ! empty($row['target_tanggal']) ? (string) $row['target_tanggal'] : null,
                     'status' => $status,
                     'tanggal_selesai' => ! empty($row['tanggal_selesai']) ? (string) $row['tanggal_selesai'] : null,
+                    'fotos' => $fotos,
                 ];
             })
             ->values()
@@ -666,5 +771,35 @@ class BerhiasInspectionController extends Controller
             'original_name' => $file->getClientOriginalName(),
             'uploaded_at' => now()->toIso8601String(),
         ];
+    }
+
+    /**
+     * Resolve active Induk & Wilker options for the BERHIAS area dropdown.
+     */
+    protected function resolveAreaOptions(): array
+    {
+        if (Schema::hasTable('kantor_wilkers')) {
+            $items = KantorWilker::active()->get(['kode', 'nama', 'nama_pendek', 'tipe', 'is_induk']);
+            if ($items->isNotEmpty()) {
+                return $items->map(fn ($w) => [
+                    'kode' => $w->kode,
+                    'nama' => $w->nama,
+                    'nama_pendek' => $w->nama_pendek,
+                    'tipe' => $w->tipe,
+                    'is_induk' => (bool) $w->is_induk,
+                ])->all();
+            }
+        }
+
+        return collect(KantorWilker::DEFAULT_OFFICES)
+            ->map(fn ($w) => [
+                'kode' => $w['kode'],
+                'nama' => $w['nama'],
+                'nama_pendek' => $w['nama_pendek'],
+                'tipe' => $w['tipe'],
+                'is_induk' => (bool) ($w['is_induk'] ?? false),
+            ])
+            ->values()
+            ->all();
     }
 }

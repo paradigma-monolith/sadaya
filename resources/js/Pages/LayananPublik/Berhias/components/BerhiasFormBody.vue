@@ -4,8 +4,8 @@ import { router, usePage } from '@inertiajs/vue3';
 import SignatureCanvasBox from '../../../ShipSurveillance/components/SignatureCanvasBox.vue';
 import BerhiasRowPhotoField from './BerhiasRowPhotoField.vue';
 import {
-  BERHIAS_AREA_SUGGESTIONS,
   BERHIAS_FOLLOWUP_STATUSES,
+  BERHIAS_OFFICE_OPTIONS,
   BERHIAS_SCORE_OPTIONS,
   calculateBerhiasSummary,
   createDefaultChecklist,
@@ -27,6 +27,7 @@ import {
 const props = defineProps({
   active: { type: Boolean, default: true },
   editingItem: { type: Object, default: null },
+  areaOptions: { type: Array, default: () => [] },
   submitUrl: { type: String, default: '' },
   submitLabel: { type: String, default: '' },
   cancelLabel: { type: String, default: 'Batal' },
@@ -39,19 +40,57 @@ const emit = defineEmits(['cancel', 'saved']);
 const page = usePage();
 const currentUserName = computed(() => page?.props?.auth?.user?.name || '');
 
+const resolvedAreaOptions = computed(() => {
+  const source = Array.isArray(props.areaOptions) && props.areaOptions.length > 0
+    ? props.areaOptions
+    : BERHIAS_OFFICE_OPTIONS;
+
+  return source
+    .map((item) => {
+      if (typeof item === 'string') {
+        const lower = item.toLowerCase();
+        return {
+          kode: item,
+          nama: item,
+          is_induk: lower.includes('induk'),
+        };
+      }
+      return {
+        kode: item?.kode || item?.nama || '',
+        nama: item?.nama || '',
+        is_induk: Boolean(item?.is_induk),
+      };
+    })
+    .filter((item) => item.nama);
+});
+
+const indukAreaOptions = computed(() => resolvedAreaOptions.value.filter((item) => item.is_induk));
+const wilkerAreaOptions = computed(() => resolvedAreaOptions.value.filter((item) => !item.is_induk));
+const legacyAreaOption = computed(() => {
+  const current = String(form.gedung_area || '').trim();
+  if (!current) return '';
+  const exists = resolvedAreaOptions.value.some((item) => item.nama === current);
+  return exists ? '' : current;
+});
+
 const todayStr = () => formatLocalDate(new Date());
 const nowTimeStr = () => {
   const now = new Date();
   return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
 };
 
+let nextFollowUpUid = 1;
+const allocateFollowUpUid = () => `fu_${nextFollowUpUid++}`;
+
 const createEmptyFollowUp = () => ({
+  _uid: allocateFollowUpUid(),
   kriteria_area: '',
   tindakan_perbaikan: '',
   penanggung_jawab: '',
   target_tanggal: '',
   status: 'Belum ditindaklanjuti',
   tanggal_selesai: '',
+  fotos: [],
 });
 
 const form = reactive({
@@ -82,18 +121,25 @@ const form = reactive({
 const legacyExistingPhotos = ref([]);
 const rowNewFiles = reactive({});
 const rowNewPreviews = reactive({});
+const followUpNewFiles = reactive({});
+const followUpNewPreviews = reactive({});
 const clientError = ref('');
 const serverErrors = ref({});
 const isSubmitting = ref(false);
 
+const clearPhotoMap = (filesMap, previewsMap) => {
+  for (const key of Object.keys(previewsMap)) {
+    (previewsMap[key] || []).forEach((url) => URL.revokeObjectURL(url));
+    delete previewsMap[key];
+  }
+  for (const key of Object.keys(filesMap)) {
+    delete filesMap[key];
+  }
+};
+
 const clearChecklistNewPhotos = () => {
-  for (const key of Object.keys(rowNewPreviews)) {
-    (rowNewPreviews[key] || []).forEach((url) => URL.revokeObjectURL(url));
-    delete rowNewPreviews[key];
-  }
-  for (const key of Object.keys(rowNewFiles)) {
-    delete rowNewFiles[key];
-  }
+  clearPhotoMap(rowNewFiles, rowNewPreviews);
+  clearPhotoMap(followUpNewFiles, followUpNewPreviews);
 };
 
 const resetStateFromItem = (item) => {
@@ -152,12 +198,14 @@ const resetStateFromItem = (item) => {
 
   form.follow_ups = (item.follow_ups && item.follow_ups.length > 0)
     ? item.follow_ups.map((f) => ({
+        _uid: allocateFollowUpUid(),
         kriteria_area: f.kriteria_area || '',
         tindakan_perbaikan: f.tindakan_perbaikan || '',
         penanggung_jawab: f.penanggung_jawab || '',
         target_tanggal: f.target_tanggal || '',
         status: f.status || 'Belum ditindaklanjuti',
         tanggal_selesai: f.tanggal_selesai || '',
+        fotos: Array.isArray(f.fotos) ? [...f.fotos] : [],
       }))
     : [createEmptyFollowUp()];
 
@@ -206,6 +254,12 @@ const addFollowUpRow = () => {
 };
 
 const removeFollowUpRow = (idx) => {
+  const removed = form.follow_ups[idx];
+  if (removed?._uid) {
+    (followUpNewPreviews[removed._uid] || []).forEach((url) => URL.revokeObjectURL(url));
+    delete followUpNewPreviews[removed._uid];
+    delete followUpNewFiles[removed._uid];
+  }
   if (form.follow_ups.length <= 1) {
     form.follow_ups[0] = createEmptyFollowUp();
     return;
@@ -222,19 +276,25 @@ const syncFindingsToFollowUps = () => {
   );
 
   const populated = form.follow_ups.filter(
-    (f) => f.kriteria_area.trim() || f.tindakan_perbaikan.trim()
+    (f) =>
+      f.kriteria_area.trim()
+      || f.tindakan_perbaikan.trim()
+      || (f.fotos && f.fotos.length > 0)
+      || (followUpNewFiles[f._uid] && followUpNewFiles[f._uid].length > 0)
   );
 
   for (const row of findings) {
     const label = `${row.no}. ${row.aspek}${row.catatan ? ' — ' + row.catatan : ''}`;
     if (!existingKeys.has(label)) {
       populated.push({
+        _uid: allocateFollowUpUid(),
         kriteria_area: label,
         tindakan_perbaikan: '',
         penanggung_jawab: '',
         target_tanggal: '',
         status: 'Belum ditindaklanjuti',
         tanggal_selesai: '',
+        fotos: [],
       });
     }
   }
@@ -242,14 +302,25 @@ const syncFindingsToFollowUps = () => {
   form.follow_ups = populated.length > 0 ? populated : [createEmptyFollowUp()];
 };
 
-const onRowPhotosSelected = (rowNo, files) => {
-  if (!rowNewFiles[rowNo]) rowNewFiles[rowNo] = [];
-  if (!rowNewPreviews[rowNo]) rowNewPreviews[rowNo] = [];
+const appendPhotosToMap = (filesMap, previewsMap, key, files) => {
+  if (!filesMap[key]) filesMap[key] = [];
+  if (!previewsMap[key]) previewsMap[key] = [];
   for (const file of files) {
-    rowNewFiles[rowNo].push(file);
-    rowNewPreviews[rowNo].push(URL.createObjectURL(file));
+    filesMap[key].push(file);
+    previewsMap[key].push(URL.createObjectURL(file));
   }
   form.dokumentasi_terlampir = 'Ya';
+};
+
+const removeNewPhotoFromMap = (filesMap, previewsMap, key, idx) => {
+  const previews = previewsMap[key] || [];
+  if (previews[idx]) URL.revokeObjectURL(previews[idx]);
+  previews.splice(idx, 1);
+  (filesMap[key] || []).splice(idx, 1);
+};
+
+const onRowPhotosSelected = (rowNo, files) => {
+  appendPhotosToMap(rowNewFiles, rowNewPreviews, rowNo, files);
 };
 
 const removeRowExistingPhoto = (row, idx) => {
@@ -259,10 +330,21 @@ const removeRowExistingPhoto = (row, idx) => {
 };
 
 const removeRowNewPhoto = (rowNo, idx) => {
-  const previews = rowNewPreviews[rowNo] || [];
-  if (previews[idx]) URL.revokeObjectURL(previews[idx]);
-  previews.splice(idx, 1);
-  (rowNewFiles[rowNo] || []).splice(idx, 1);
+  removeNewPhotoFromMap(rowNewFiles, rowNewPreviews, rowNo, idx);
+};
+
+const onFollowUpPhotosSelected = (uid, files) => {
+  appendPhotosToMap(followUpNewFiles, followUpNewPreviews, uid, files);
+};
+
+const removeFollowUpExistingPhoto = (fu, idx) => {
+  if (Array.isArray(fu.fotos)) {
+    fu.fotos.splice(idx, 1);
+  }
+};
+
+const removeFollowUpNewPhoto = (uid, idx) => {
+  removeNewPhotoFromMap(followUpNewFiles, followUpNewPreviews, uid, idx);
 };
 
 const resolvedSubmitLabel = computed(() => {
@@ -299,8 +381,19 @@ const submitForm = () => {
   fd.append('jabatan_pemeriksa', form.jabatan_pemeriksa || '');
   fd.append('periode_triwulan', form.periode_triwulan.trim());
   fd.append('pemeriksaan_ke', String(form.pemeriksaan_ke || 1));
+  const followUpsPayload = form.follow_ups.map((fu, idx) => ({
+    upload_key: String(idx),
+    kriteria_area: fu.kriteria_area,
+    tindakan_perbaikan: fu.tindakan_perbaikan,
+    penanggung_jawab: fu.penanggung_jawab,
+    target_tanggal: fu.target_tanggal,
+    status: fu.status,
+    tanggal_selesai: fu.tanggal_selesai,
+    fotos: Array.isArray(fu.fotos) ? fu.fotos : [],
+  }));
+
   fd.append('checklist', JSON.stringify(form.checklist));
-  fd.append('follow_ups', JSON.stringify(form.follow_ups));
+  fd.append('follow_ups', JSON.stringify(followUpsPayload));
   fd.append('catatan_pemeriksa', form.catatan_pemeriksa || '');
   fd.append('dokumentasi_terlampir', form.dokumentasi_terlampir);
   fd.append('temuan_keselamatan', form.temuan_keselamatan);
@@ -320,6 +413,13 @@ const submitForm = () => {
       fd.append(`checklist_photos[${row.no}][]`, file);
     }
   }
+
+  form.follow_ups.forEach((fu, idx) => {
+    const files = followUpNewFiles[fu._uid] || [];
+    for (const file of files) {
+      fd.append(`follow_up_photos[${idx}][]`, file);
+    }
+  });
 
   const targetUrl = props.submitUrl
     || (props.editingItem ? `/layanan-publik/berhias/${props.editingItem.id}` : '/layanan-publik/berhias');
@@ -381,16 +481,25 @@ const submitForm = () => {
             <label class="block text-[11px] font-semibold text-slate-600 dark:text-slate-300 mb-1">
               Gedung / lantai / area <span class="text-rose-500">*</span>
             </label>
-            <input
+            <select
               v-model="form.gedung_area"
-              list="berhias-area-suggestions"
-              type="text"
-              placeholder="Contoh: Kantor Induk Bandung — Area Pelayanan Terpadu"
               class="w-full rounded-lg border border-slate-300 dark:border-slate-600 bg-white dark:bg-[#0D1419] px-3 py-2 sm:py-1.5 text-sm sm:text-xs text-slate-800 dark:text-slate-100 focus:ring-2 focus:ring-[#00A99D] outline-none"
-            />
-            <datalist id="berhias-area-suggestions">
-              <option v-for="opt in BERHIAS_AREA_SUGGESTIONS" :key="opt" :value="opt" />
-            </datalist>
+            >
+              <option value="" disabled>Pilih Induk / Wilker...</option>
+              <optgroup v-if="indukAreaOptions.length > 0" label="Induk">
+                <option v-for="opt in indukAreaOptions" :key="opt.kode" :value="opt.nama">
+                  {{ opt.nama }}
+                </option>
+              </optgroup>
+              <optgroup v-if="wilkerAreaOptions.length > 0" label="Wilker">
+                <option v-for="opt in wilkerAreaOptions" :key="opt.kode" :value="opt.nama">
+                  {{ opt.nama }}
+                </option>
+              </optgroup>
+              <optgroup v-if="legacyAreaOption" label="Data Sebelumnya">
+                <option :value="legacyAreaOption">{{ legacyAreaOption }}</option>
+              </optgroup>
+            </select>
           </div>
 
           <div class="grid grid-cols-2 gap-2.5 sm:contents">
@@ -690,7 +799,7 @@ const submitForm = () => {
         <div class="space-y-2.5">
           <div
             v-for="(fu, idx) in form.follow_ups"
-            :key="idx"
+            :key="fu._uid || idx"
             class="rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111820] p-3 grid grid-cols-1 md:grid-cols-12 gap-2.5 md:items-end"
           >
             <div class="md:hidden flex items-center justify-between border-b border-slate-200 dark:border-slate-700/70 pb-1.5">
@@ -761,6 +870,22 @@ const submitForm = () => {
                     <Trash2 class="w-3.5 h-3.5" />
                   </button>
                 </div>
+              </div>
+            </div>
+            <div class="md:col-span-12 pt-2 border-t border-slate-200/70 dark:border-slate-700/60 flex flex-col sm:flex-row sm:items-start gap-2 sm:gap-3">
+              <span class="text-[10.5px] font-semibold text-slate-500 dark:text-slate-400 sm:pt-1 shrink-0">
+                Upload Foto Dokumentasi
+              </span>
+              <div class="flex-1 min-w-0">
+                <BerhiasRowPhotoField
+                  :criterion-no="idx + 1"
+                  label-prefix="tindak lanjut"
+                  :existing-photos="fu.fotos || []"
+                  :new-previews="followUpNewPreviews[fu._uid] || []"
+                  @select="onFollowUpPhotosSelected(fu._uid, $event)"
+                  @remove-existing="removeFollowUpExistingPhoto(fu, $event)"
+                  @remove-new="removeFollowUpNewPhoto(fu._uid, $event)"
+                />
               </div>
             </div>
           </div>

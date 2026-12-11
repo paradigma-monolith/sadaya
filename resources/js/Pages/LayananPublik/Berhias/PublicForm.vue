@@ -8,6 +8,10 @@ defineProps({
     type: Number,
     default: 90,
   },
+  area_options: {
+    type: Array,
+    default: () => [],
+  },
 });
 
 const handleKopError = (event) => {
@@ -62,6 +66,7 @@ const handleKopError = (event) => {
 
         <BerhiasFormBody
           :active="true"
+          :area-options="area_options"
           submit-url="/travelconsent/submit_berhias"
           submit-label="Kirim Pemeriksaan BERHIAS"
           :show-cancel="false"

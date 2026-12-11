@@ -3,6 +3,7 @@ import { Camera, X } from 'lucide-vue-next';
 
 defineProps({
   criterionNo: { type: Number, required: true },
+  labelPrefix: { type: String, default: 'kriteria' },
   existingPhotos: { type: Array, default: () => [] },
   newPreviews: { type: Array, default: () => [] },
 });
@@ -33,7 +34,7 @@ const onChange = (event) => {
           multiple
           accept="image/jpeg,image/png,image/jpg,image/webp"
           class="hidden"
-          :aria-label="`Upload foto kriteria ${criterionNo}`"
+          :aria-label="`Upload foto ${labelPrefix} ${criterionNo}`"
           @change="onChange"
         />
       </label>
@@ -57,7 +58,7 @@ const onChange = (event) => {
       >
         <img
           :src="photo.url"
-          :alt="photo.original_name || `Foto Kriteria ${criterionNo}`"
+          :alt="photo.original_name || `Foto ${labelPrefix} ${criterionNo}`"
           class="w-full h-full object-cover"
         />
         <button
@@ -78,7 +79,7 @@ const onChange = (event) => {
       >
         <img
           :src="src"
-          :alt="`Preview foto kriteria ${criterionNo}`"
+          :alt="`Preview foto ${labelPrefix} ${criterionNo}`"
           class="w-full h-full object-cover"
         />
         <button

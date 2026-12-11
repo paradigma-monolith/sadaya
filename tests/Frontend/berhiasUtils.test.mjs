@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
   BERHIAS_CRITERIA,
+  BERHIAS_OFFICE_OPTIONS,
   BERHIAS_TARGET_PERCENT,
   createDefaultChecklist,
   calculateBerhiasSummary,
@@ -92,4 +93,10 @@ test('summarizeFollowUps counts open, in-progress, and done follow-up rows', () 
     selesai: 1,
     terbuka: 2,
   });
+});
+
+test('BERHIAS_OFFICE_OPTIONS includes Induk and Wilker entries', () => {
+  assert.equal(BERHIAS_OFFICE_OPTIONS.length, 7);
+  assert.equal(BERHIAS_OFFICE_OPTIONS.filter((o) => o.is_induk).length, 1);
+  assert.equal(BERHIAS_OFFICE_OPTIONS.filter((o) => !o.is_induk).length, 6);
 });

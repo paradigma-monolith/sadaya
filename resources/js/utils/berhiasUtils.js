@@ -72,17 +72,59 @@ export const BERHIAS_FOLLOWUP_STATUSES = [
   'Selesai',
 ];
 
-export const BERHIAS_AREA_SUGGESTIONS = [
-  'Kantor Induk Bandung — Area Pelayanan Terpadu',
-  'Kantor Induk Bandung — Ruang Kerja & Tata Usaha',
-  'Kantor Induk Bandung — Ruang Rapat, Pantry & Toilet',
-  'Wilker Bandara Husein Sastranegara',
-  'Wilker Bandara Kertajati (BIJB)',
-  'Wilker Pelabuhan Cirebon',
-  'Wilker Pelabuhan Patimban',
-  'Wilker Pelabuhan Indramayu',
-  'Wilker Pelabuhan Pangandaran / Bojong Salawe',
+export const BERHIAS_OFFICE_OPTIONS = [
+  {
+    kode: 'BKK-BDG-01',
+    nama: 'Balai Kekarantinaan Kesehatan Kelas I Bandung (Induk)',
+    nama_pendek: 'Induk BKK Bandung',
+    tipe: 'Kantor Induk',
+    is_induk: true,
+  },
+  {
+    kode: 'POS-BDO-02',
+    nama: 'POS Bandara Husen Sastranegara',
+    nama_pendek: 'POS Bandara Husen',
+    tipe: 'Pos Bandara',
+    is_induk: false,
+  },
+  {
+    kode: 'WLK-CBN-03',
+    nama: 'Wilayah Kerja Cirebon',
+    nama_pendek: 'Wilker Cirebon',
+    tipe: 'Wilayah Kerja',
+    is_induk: false,
+  },
+  {
+    kode: 'WLK-IDM-04',
+    nama: 'Wilayah Kerja Indramayu',
+    nama_pendek: 'Wilker Indramayu',
+    tipe: 'Wilayah Kerja',
+    is_induk: false,
+  },
+  {
+    kode: 'WLK-KJT-05',
+    nama: 'Wilayah Kerja Kertajati',
+    nama_pendek: 'Wilker Kertajati',
+    tipe: 'Wilayah Kerja',
+    is_induk: false,
+  },
+  {
+    kode: 'WLK-PTB-06',
+    nama: 'Wilayah Kerja Patimban',
+    nama_pendek: 'Wilker Patimban',
+    tipe: 'Wilayah Kerja',
+    is_induk: false,
+  },
+  {
+    kode: 'WLK-PLR-07',
+    nama: 'Wilayah Kerja Pelabuharatu',
+    nama_pendek: 'Wilker Pelabuharatu',
+    tipe: 'Wilayah Kerja',
+    is_induk: false,
+  },
 ];
+
+export const BERHIAS_AREA_SUGGESTIONS = BERHIAS_OFFICE_OPTIONS.map((item) => item.nama);
 
 export function createDefaultChecklist() {
   return BERHIAS_CRITERIA.map((item) => ({

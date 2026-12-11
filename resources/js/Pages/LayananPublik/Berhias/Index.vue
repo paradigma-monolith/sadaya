@@ -627,7 +627,21 @@ const areaChartOption = computed(() => {
                   <div class="text-[11px] text-slate-500 dark:text-slate-400">{{ fu.gedung_area }}</div>
                 </td>
                 <td class="px-3.5 py-2.5 font-medium text-slate-900 dark:text-slate-100">{{ fu.kriteria_area }}</td>
-                <td class="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">{{ fu.tindakan_perbaikan }}</td>
+                <td class="px-3.5 py-2.5 text-slate-700 dark:text-slate-300 space-y-1.5">
+                  <div>{{ fu.tindakan_perbaikan }}</div>
+                  <div v-if="(fu.fotos || []).length > 0" class="flex flex-wrap gap-1.5">
+                    <a
+                      v-for="(photo, pIdx) in fu.fotos"
+                      :key="pIdx"
+                      :href="photo.url"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      class="block w-12 h-9 rounded overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-[#00A99D]"
+                    >
+                      <img :src="photo.url" :alt="photo.original_name || `Foto Tindak Lanjut #${idx + 1}`" class="w-full h-full object-cover" />
+                    </a>
+                  </div>
+                </td>
                 <td class="px-3.5 py-2.5 text-slate-700 dark:text-slate-300">{{ fu.penanggung_jawab }}</td>
                 <td class="px-3.5 py-2.5 text-center clinical-num text-slate-600 dark:text-slate-300">{{ fu.target_tanggal || '-' }}</td>
                 <td class="px-3.5 py-2.5 text-center">
@@ -655,6 +669,7 @@ const areaChartOption = computed(() => {
     <BerhiasFormModal
       :open="showFormModal"
       :editing-item="editingItem"
+      :area-options="berhias.area_options || []"
       @close="showFormModal = false"
       @saved="editingItem = null"
     />

@@ -334,17 +334,31 @@ const printReceiptQr = () => {
               <div
                 v-for="(fu, idx) in inspection.follow_ups"
                 :key="idx"
-                class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111820] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+                class="rounded-xl border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-[#111820] px-3.5 py-2.5 space-y-2 text-xs"
               >
-                <div>
-                  <div class="font-semibold text-slate-900 dark:text-slate-100">{{ fu.kriteria_area || '-' }}</div>
-                  <div class="text-[11px] text-slate-500 dark:text-slate-400">
-                    {{ fu.tindakan_perbaikan || '-' }} &bull; PIC: {{ fu.penanggung_jawab || '-' }}
+                <div class="flex flex-wrap items-center justify-between gap-2">
+                  <div>
+                    <div class="font-semibold text-slate-900 dark:text-slate-100">{{ fu.kriteria_area || '-' }}</div>
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">
+                      {{ fu.tindakan_perbaikan || '-' }} &bull; PIC: {{ fu.penanggung_jawab || '-' }}
+                    </div>
                   </div>
+                  <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
+                    {{ fu.status }}
+                  </span>
                 </div>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-slate-200 dark:bg-slate-700 text-slate-800 dark:text-slate-200">
-                  {{ fu.status }}
-                </span>
+                <div v-if="(fu.fotos || []).length > 0" class="flex flex-wrap gap-1.5">
+                  <a
+                    v-for="(photo, pIdx) in fu.fotos"
+                    :key="pIdx"
+                    :href="photo.url"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    class="block w-16 h-12 rounded-lg overflow-hidden border border-slate-200 dark:border-slate-700 hover:border-[#00A99D]"
+                  >
+                    <img :src="photo.url" :alt="photo.original_name || `Foto Tindak Lanjut #${idx + 1}`" class="w-full h-full object-cover" />
+                  </a>
+                </div>
               </div>
             </div>
           </div>

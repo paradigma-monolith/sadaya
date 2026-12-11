@@ -229,7 +229,16 @@
             <tr>
                 <td class="center">{{ $loop->iteration }}</td>
                 <td>{{ $item['kriteria_area'] ?? '-' }}</td>
-                <td>{{ $item['tindakan_perbaikan'] ?? '-' }}</td>
+                <td>
+                    <div>{{ $item['tindakan_perbaikan'] ?? '-' }}</div>
+                    @if(!empty($followUpPhotoMap[$loop->index]))
+                        <div class="photo-grid" style="margin-top: 4px;">
+                            @foreach($followUpPhotoMap[$loop->index] as $img)
+                                <img src="{{ $img['src'] }}" alt="{{ $img['name'] }}" style="max-height: 46px; max-width: 68px; object-fit: cover; border: 1px solid #cbd5e1; border-radius: 3px;">
+                            @endforeach
+                        </div>
+                    @endif
+                </td>
                 <td>{{ $item['penanggung_jawab'] ?? '-' }}</td>
                 <td class="center">{{ $item['target_tanggal'] ?? '-' }}</td>
                 <td class="center">{{ $item['status'] ?? 'Belum ditindaklanjuti' }}</td>

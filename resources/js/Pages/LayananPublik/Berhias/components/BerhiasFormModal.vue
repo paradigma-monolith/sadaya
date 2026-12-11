@@ -6,6 +6,7 @@ import { ClipboardCheck, X } from 'lucide-vue-next';
 const props = defineProps({
   open: { type: Boolean, default: false },
   editingItem: { type: Object, default: null },
+  areaOptions: { type: Array, default: () => [] },
 });
 
 const emit = defineEmits(['close', 'saved']);
@@ -55,6 +56,7 @@ const handleSaved = () => {
       <BerhiasFormBody
         :active="open"
         :editing-item="editingItem"
+        :area-options="areaOptions"
         @cancel="emit('close')"
         @saved="handleSaved"
       />
