@@ -401,17 +401,24 @@ XML;
                     'Penerbangan langsung di Bandara Kertajati ditambah mulai pekan ini.'
                 ), 200)
                 ->push('', 200)
+                ->push('', 200)
+                ->push('', 200)
                 ->push($bingRss(
                     'Pelabuhan Patimban Tambah Kapasitas Sandar Kapal',
                     urlencode('https://antaranews.com/patimban'),
                     'Antara News',
-                    'http://www.bing.com/th?id=ONUT.vessel456&pid=News',
+                    '',
                     'Dermaga baru siap layani kapal ekspor kendaraan.'
-                ), 200),
+                ), 200)
+                ->push('', 200),
             'https://news.google.com/rss/search*' => Http::sequence()
                 ->push($googleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://news.google.com/rss/articles/dup1', 'Kompas.com'), 200)
                 ->push($googleRss('Pesawat Garuda Tambah Rute Bandara Kertajati', 'https://news.google.com/rss/articles/dup2', 'Kompas.com'), 200)
                 ->push('', 200),
+            'https://antaranews.com/patimban' => Http::response(
+                '<html><head><meta property="og:image" content="https://img.antaranews.com/patimban-cover.jpg"></head></html>',
+                200
+            ),
         ]);
 
         $res = $this->actingAs($this->admin)->getJson('/dashboard/transport-news');
@@ -428,6 +435,7 @@ XML;
         $this->assertSame('Kompas.com', $items[0]['source']);
         $this->assertSame('Pelabuhan Patimban Tambah Kapasitas Sandar Kapal', $items[1]['title']);
         $this->assertSame('kapal', $items[1]['category']);
+        $this->assertSame('https://img.antaranews.com/patimban-cover.jpg', $items[1]['image_url']);
         $this->assertSame(2, $res->json('counts.all'));
         $this->assertSame(1, $res->json('counts.udara'));
         $this->assertSame(1, $res->json('counts.kapal'));

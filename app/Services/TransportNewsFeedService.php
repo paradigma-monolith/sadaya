@@ -11,13 +11,13 @@ use Illuminate\Support\Facades\Log;
 
 class TransportNewsFeedService
 {
-    public const CACHE_KEY = 'transport_news_feed:v3';
+    public const CACHE_KEY = 'transport_news_feed:v4';
 
     public const CACHE_TTL_SECONDS = 600;
 
     /**
-     * Curated Indonesian aviation, airport, and maritime/port search streams.
-     * Combines Bing News ID RSS (with thumbnails & summaries) and Google News ID RSS fallback.
+     * Curated natural-keyword Bing News ID RSS streams (rich with thumbnails & summaries)
+     * paired with Google News ID RSS fallback queries.
      *
      * @var array<string, array{category: string, label: string, query: string, google_query: string}>
      */
@@ -25,25 +25,43 @@ class TransportNewsFeedService
         'pesawat' => [
             'category' => 'udara',
             'label' => 'Pesawat & Bandara',
-            'query' => 'pesawat maskapai penerbangan indonesia',
+            'query' => 'pesawat maskapai indonesia',
             'google_query' => '(pesawat OR maskapai OR penerbangan) indonesia when:7d',
+        ],
+        'penerbangan' => [
+            'category' => 'udara',
+            'label' => 'Pesawat & Bandara',
+            'query' => 'penerbangan indonesia',
+            'google_query' => '',
         ],
         'bandara' => [
             'category' => 'udara',
             'label' => 'Pesawat & Bandara',
-            'query' => 'bandara kertajati husein soekarno hatta indonesia',
-            'google_query' => '(bandara OR "Bandara Kertajati" OR "Bandara Husein" OR "Soekarno-Hatta" OR "InJourney Airports") when:7d',
+            'query' => 'bandara indonesia',
+            'google_query' => '(bandara OR "Bandara Kertajati" OR "Bandara Husein" OR "Soekarno-Hatta") when:7d',
+        ],
+        'bandara_jabar' => [
+            'category' => 'udara',
+            'label' => 'Pesawat & Bandara',
+            'query' => 'bandara kertajati',
+            'google_query' => '',
         ],
         'kapal' => [
             'category' => 'kapal',
             'label' => 'Kapal & Pelabuhan',
-            'query' => 'kapal pelabuhan pelindo patimban cirebon indonesia',
-            'google_query' => '("kapal laut" OR pelabuhan OR Pelindo OR Patimban OR "Pelabuhan Cirebon" OR pelayaran) indonesia when:7d',
+            'query' => 'kapal pelabuhan indonesia',
+            'google_query' => '("kapal laut" OR pelabuhan OR Pelindo OR Patimban OR "Pelabuhan Cirebon") indonesia when:7d',
+        ],
+        'pelabuhan' => [
+            'category' => 'kapal',
+            'label' => 'Kapal & Pelabuhan',
+            'query' => 'pelabuhan patimban',
+            'google_query' => '',
         ],
     ];
 
     /**
-     * Fetch, parse, deduplicate, and cache transport news feed items.
+     * Fetch, parse, deduplicate, enrich thumbnails, and cache transport news feed items.
      *
      * @return array<string, mixed>
      */
@@ -59,60 +77,84 @@ class TransportNewsFeedService
     }
 
     /**
-     * Query Bing News ID RSS (primary with thumbnails) + Google News ID RSS in parallel.
+     * Query Bing News ID RSS streams in parallel, enrich missing thumbnails via OpenGraph tags,
+     * and supplement from Google News ID RSS only when primary coverage is low.
      *
      * @return array<string, mixed>
      */
     protected function fetchFromSources(): array
     {
         $items = [];
-        $failedRequests = 0;
-        $totalRequests = count(self::FEEDS) * 2;
+        $failedPrimary = 0;
 
         try {
-            $responses = Http::pool(function (Pool $pool) {
+            $bingResponses = Http::pool(function (Pool $pool) {
                 $calls = [];
                 foreach (self::FEEDS as $key => $cfg) {
                     $bingUrl = 'https://www.bing.com/news/search?q='
                         .urlencode($cfg['query'])
                         .'&format=rss&mkt=id-ID';
 
-                    $calls["bing_{$key}"] = $pool->as("bing_{$key}")
+                    $calls[$key] = $pool->as($key)
                         ->timeout(7)
                         ->connectTimeout(4)
                         ->withHeaders([
-                            'User-Agent' => 'Mozilla/5.0 (compatible; SADAYA-BKK/1.0; +https://sadaya.bkkbandung.net)',
+                            'User-Agent' => 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36',
                             'Accept' => 'application/rss+xml, application/xml, text/xml;q=0.9',
                         ])
                         ->get($bingUrl);
-
-                    $googleUrl = 'https://news.google.com/rss/search?q='
-                        .urlencode($cfg['google_query'])
-                        .'&hl=id&gl=ID&ceid=ID:id';
-
-                    $calls["google_{$key}"] = $pool->as("google_{$key}")
-                        ->timeout(7)
-                        ->connectTimeout(4)
-                        ->withHeaders([
-                            'User-Agent' => 'SADAYA-BKK-Bandung/1.0 (+https://sadaya.bkkbandung.net)',
-                            'Accept' => 'application/rss+xml, application/xml, text/xml;q=0.9',
-                        ])
-                        ->get($googleUrl);
                 }
 
                 return $calls;
             });
 
             foreach (self::FEEDS as $key => $cfg) {
-                foreach (['bing', 'google'] as $sourceKey) {
-                    $response = $responses["{$sourceKey}_{$key}"] ?? null;
+                $response = $bingResponses[$key] ?? null;
+                if ($response instanceof Response && $response->successful()) {
+                    foreach ($this->parseRssXml($response->body(), $cfg['category'], $cfg['label']) as $article) {
+                        $items[] = $article;
+                    }
+                } else {
+                    $failedPrimary++;
+                }
+            }
+
+            $dedupedPrimary = $this->deduplicateAndSort($items);
+
+            // Fallback to Google News ID RSS when primary streams return sparse coverage
+            if (count($dedupedPrimary) < 18) {
+                $googleResponses = Http::pool(function (Pool $pool) {
+                    $calls = [];
+                    foreach (self::FEEDS as $key => $cfg) {
+                        if ($cfg['google_query'] === '') {
+                            continue;
+                        }
+                        $googleUrl = 'https://news.google.com/rss/search?q='
+                            .urlencode($cfg['google_query'])
+                            .'&hl=id&gl=ID&ceid=ID:id';
+
+                        $calls[$key] = $pool->as($key)
+                            ->timeout(6)
+                            ->connectTimeout(3)
+                            ->withHeaders([
+                                'User-Agent' => 'SADAYA-BKK-Bandung/1.0 (+https://sadaya.bkkbandung.net)',
+                                'Accept' => 'application/rss+xml, application/xml, text/xml;q=0.9',
+                            ])
+                            ->get($googleUrl);
+                    }
+
+                    return $calls;
+                });
+
+                foreach (self::FEEDS as $key => $cfg) {
+                    if ($cfg['google_query'] === '') {
+                        continue;
+                    }
+                    $response = $googleResponses[$key] ?? null;
                     if ($response instanceof Response && $response->successful()) {
-                        $parsed = $this->parseRssXml($response->body(), $cfg['category'], $cfg['label']);
-                        foreach ($parsed as $article) {
+                        foreach ($this->parseRssXml($response->body(), $cfg['category'], $cfg['label']) as $article) {
                             $items[] = $article;
                         }
-                    } else {
-                        $failedRequests++;
                     }
                 }
             }
@@ -123,6 +165,8 @@ class TransportNewsFeedService
         }
 
         $deduped = $this->deduplicateAndSort($items);
+        $deduped = $this->enrichMissingThumbnails($deduped);
+
         $counts = [
             'all' => count($deduped),
             'udara' => count(array_filter($deduped, fn ($i) => $i['category'] === 'udara')),
@@ -130,7 +174,7 @@ class TransportNewsFeedService
         ];
 
         $error = null;
-        if (empty($deduped) && $failedRequests === $totalRequests) {
+        if (empty($deduped) && $failedPrimary === count(self::FEEDS)) {
             $error = 'Sumber berita sedang tidak merespons. Silakan coba segarkan kembali.';
         }
 
@@ -141,6 +185,97 @@ class TransportNewsFeedService
             'provider' => 'Bing & Google News ID (RSS)',
             'error' => $error,
         ];
+    }
+
+    /**
+     * Fetch OpenGraph/Twitter image metadata in parallel for direct-URL articles still missing a preview image.
+     *
+     * @param  array<int, array<string, mixed>>  $items
+     * @return array<int, array<string, mixed>>
+     */
+    protected function enrichMissingThumbnails(array $items): array
+    {
+        $targets = [];
+        foreach ($items as $idx => $item) {
+            if (! empty($item['image_url'])) {
+                continue;
+            }
+            $link = (string) ($item['link'] ?? '');
+            if ($link === '' || str_contains($link, 'news.google.com')) {
+                continue;
+            }
+            $targets[$idx] = $link;
+            if (count($targets) >= 12) {
+                break;
+            }
+        }
+
+        if ($targets === []) {
+            return $items;
+        }
+
+        try {
+            $responses = Http::pool(function (Pool $pool) use ($targets) {
+                $calls = [];
+                foreach ($targets as $idx => $url) {
+                    $calls[(string) $idx] = $pool->as((string) $idx)
+                        ->timeout(3)
+                        ->connectTimeout(2)
+                        ->withHeaders([
+                            'User-Agent' => 'Mozilla/5.0 (compatible; SADAYA-Preview/1.0)',
+                            'Accept' => 'text/html,application/xhtml+xml',
+                            'Range' => 'bytes=0-45000',
+                        ])
+                        ->get($url);
+                }
+
+                return $calls;
+            });
+
+            foreach ($targets as $idx => $url) {
+                $resp = $responses[(string) $idx] ?? null;
+                if (! ($resp instanceof Response) || ! $resp->successful()) {
+                    continue;
+                }
+
+                $ogImg = $this->extractMetaImageFromHtml(substr($resp->body(), 0, 50000));
+                if ($ogImg !== null) {
+                    $items[$idx]['image_url'] = $ogImg;
+                }
+            }
+        } catch (\Throwable) {
+            // Keep graceful fallback banners when individual publisher hosts fail
+        }
+
+        return $items;
+    }
+
+    /**
+     * Extract og:image or twitter:image URL from an HTML head fragment.
+     */
+    protected function extractMetaImageFromHtml(string $html): ?string
+    {
+        if ($html === '') {
+            return null;
+        }
+
+        $patterns = [
+            '/<meta[^>]+property=["\']og:image["\'][^>]+content=["\'](https?:\/\/[^"\']+)["\']/i',
+            '/<meta[^>]+content=["\'](https?:\/\/[^"\']+)["\'][^>]+property=["\']og:image["\']/i',
+            '/<meta[^>]+name=["\']twitter:image["\'][^>]+content=["\'](https?:\/\/[^"\']+)["\']/i',
+            '/<meta[^>]+content=["\'](https?:\/\/[^"\']+)["\'][^>]+name=["\']twitter:image["\']/i',
+        ];
+
+        foreach ($patterns as $pattern) {
+            if (preg_match($pattern, $html, $matches)) {
+                $img = html_entity_decode(trim($matches[1]), ENT_QUOTES | ENT_HTML5, 'UTF-8');
+                if (preg_match('#^https?://#i', $img)) {
+                    return preg_replace('#^http://#i', 'https://', $img);
+                }
+            }
+        }
+
+        return null;
     }
 
     /**
